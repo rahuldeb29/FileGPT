@@ -1,0 +1,140 @@
+import { detectDoc } from "./detectDoc";
+import { runDocJob } from "./docClient";
+import { WorkerClient, createProcessingWorker } from "./workerClient";
+import { isImageFormat } from "@/core/contracts/file";
+import { docOp, opAcceptsFiles } from "@/core/docs/ops";
+import { registry } from "@/core/registry/registry";
+import { planSchema, type Plan } from "@/core/assistant";
+import { LIMITS } from "@/core/limits";
+import { executionSchema } from "@/core/execution";
+import { DOC_OPS } from "@/core/docs/ops";
+const operations = executionSchema(
+  [...DOC_OPS, ...registry.list()].map((o) => o.id),
+);
+
+export async function execute(files: File[], plan: Plan) {
+  const client = new WorkerClient(createProcessingWorker);
+  try {
+    for (const step of planSchema.parse(plan)) {
+      if (
+        !files.length ||
+        files.length > 50 ||
+        files.reduce((a, f) => a + f.size, 0) > LIMITS.maxDocTotalBytes
+      )
+        throw Error("Check file count and combined size.");
+      const inputs = await Promise.all(
+        files.map(async (f) => {
+          const d = await detectDoc(f);
+          if (!d.ok) throw Error(f.name + " · " + d.message);
+          return { name: f.name, bytes: d.bytes, kind: d.kind };
+        }),
+      );
+      const kind = inputs[0].kind;
+      if (
+        step.op !== "zip" &&
+        !inputs.every(
+          (i) =>
+            i.kind === kind || (isImageFormat(kind) && isImageFormat(i.kind)),
+        )
+      )
+        throw Error("Choose files of the same type.");
+      if (
+        step.op === "resize" ||
+        step.op === "convert" ||
+        (step.op === "compress" && isImageFormat(kind))
+      ) {
+        const operation =
+          step.op === "resize"
+            ? "resize"
+            : step.op === "compress"
+              ? "compress-target"
+              : (("convert-" + step.format) as
+                  "convert-jpeg" | "convert-webp" | "convert-png");
+        const params = registry.get(operation)!.params.parse(
+          operations.step.parse({
+            id: operation,
+            params:
+              step.op === "resize"
+                ? { width: step.width }
+                : step.op === "compress"
+                  ? { targetKB: step.targetKB }
+                  : {},
+          }).params,
+        );
+        const next: File[] = [];
+        for (const i of inputs) {
+          if (!isImageFormat(i.kind))
+            throw Error("Choose JPEG, PNG or WebP images.");
+          const out = await client.run({
+            operation,
+            params,
+            input: {
+              name: i.name,
+              format: i.kind,
+              bytes: i.bytes.slice().buffer,
+            },
+          });
+          next.push(new File([out.bytes], out.filename, { type: out.mime }));
+        }
+        files = next;
+      } else {
+        const id =
+          step.op === "pdf"
+            ? kind + "-to-pdf"
+            : step.op === "merge"
+              ? kind + "-merge"
+              : step.op === "metadata"
+                ? (isImageFormat(kind) ? "image" : "pdf") + "-remove-metadata"
+                : step.op === "zip"
+                  ? "zip-create"
+                  : step.op === "background"
+                    ? "image-background"
+                    : step.op === "compress"
+                      ? kind + "-compress"
+                      : "";
+        const op = docOp(id);
+        if (!op)
+          throw Error(
+            "Use the PDF or PowerPoint organizer for page and slide commands.",
+          );
+        const params = op.params.parse(
+          operations.step.parse({
+            id,
+            params:
+              step.op === "compress"
+                ? { preset: "custom", targetKB: step.targetKB }
+                : {},
+          }).params,
+        );
+        const next: File[] = [];
+        for (const group of op.maxFiles === 1
+          ? inputs.map((i) => [i])
+          : [inputs]) {
+          if (
+            !opAcceptsFiles(
+              op,
+              group.map((i) => i.kind),
+            )
+          )
+            throw Error("Check the file types and count for " + op.name + ".");
+          const result = await runDocJob(id, group, params, () => {}).promise;
+          for (const out of result.outputs)
+            next.push(
+              new File([out.bytes.slice().buffer], out.name, {
+                type: out.mime,
+              }),
+            );
+        }
+        files = next;
+      }
+      if (
+        step.op === "compress" &&
+        files.some((f) => f.size >= step.targetKB * 1024)
+      )
+        throw Error("Could not reach the requested limit. Try a larger size.");
+    }
+    return files;
+  } finally {
+    client.dispose();
+  }
+}

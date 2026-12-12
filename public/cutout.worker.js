@@ -1,0 +1,89 @@
+import * as ort from "./mask-core/ort.wasm.min.mjs";
+import { segmenter } from "./mask-core/mask.js";
+async function load() {
+  ort.env.wasm.wasmPaths = location.origin + "/mask-core/";
+  const response = await fetch("/models/u2netp");
+  if (!response.ok)
+    throw Error("Cannot load the model. Check the connection and try again.");
+  const reader = response.body.getReader();
+  const model = new Uint8Array(4574861);
+  let offset = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    model.set(value, offset);
+    offset += value.length;
+    self.postMessage({
+      progress: (offset / model.length) * 0.25,
+      message:
+        "Loading model · " + Math.round((100 * offset) / model.length) + "%",
+    });
+  }
+  if (offset !== model.length) throw Error("Incomplete model.");
+  return segmenter(ort, model);
+}
+let session;
+self.onmessage = async ({ data: { inputs, settings } }) => {
+  try {
+    const engine = await (session ??= load());
+    const outputs = [];
+    let total = 0;
+    for (const [n, bytes] of inputs.entries()) {
+      self.postMessage({
+        progress: 0.25 + (0.7 * n) / inputs.length,
+        message: "Separating image " + (n + 1) + " of " + inputs.length,
+      });
+      const image = await createImageBitmap(new Blob([bytes]));
+      if (image.width * image.height > 40000000)
+        throw Error("Choose images up to 40 MP.");
+      const small = new OffscreenCanvas(320, 320);
+      const ctx = small.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(image, 0, 0, 320, 320);
+      const pixels = ctx.getImageData(0, 0, 320, 320);
+      const alpha = await engine.mask(pixels.data, Number(settings.edge));
+      for (let i = 0; i < alpha.length; i++) pixels.data[4 * i + 3] = alpha[i];
+      ctx.putImageData(pixels, 0, 0);
+      const factor = Math.min(
+        1,
+        (Number(settings.resolution) || 16384) /
+          Math.max(image.width, image.height),
+      );
+      const target = new OffscreenCanvas(
+        Math.max(1, Math.round(image.width * factor)),
+        Math.max(1, Math.round(image.height * factor)),
+      );
+      const out = target.getContext("2d");
+      out.drawImage(image, 0, 0, target.width, target.height);
+      image.close();
+      out.globalCompositeOperation = "destination-in";
+      out.drawImage(small, 0, 0, target.width, target.height);
+      if (settings.backdrop) {
+        const bg = await createImageBitmap(settings.backdrop);
+        const s = Math.max(target.width/bg.width,target.height/bg.height);
+        out.globalCompositeOperation = "destination-over";
+        out.drawImage(bg,(target.width-bg.width*s)/2,(target.height-bg.height*s)/2,bg.width*s,bg.height*s);
+        bg.close();
+      } else if (settings.background !== "transparent") {
+        out.globalCompositeOperation = "destination-over";
+        out.fillStyle = settings.background;
+        out.fillRect(0, 0, target.width, target.height);
+      }
+      const blob = await target.convertToBlob({ type: "image/png" });
+      if ((total += blob.size) > 100000000)
+        throw Error("Use a smaller batch or resolution.");
+      const check = await createImageBitmap(blob);
+      if (check.width !== target.width || check.height !== target.height)
+        throw Error("Invalid PNG.");
+      check.close();
+      outputs.push(new Uint8Array(await blob.arrayBuffer()));
+      target.width = 1;
+      target.height = 1;
+    }
+    self.postMessage(
+      { outputs },
+      outputs.map((b) => b.buffer),
+    );
+  } catch (e) {
+    self.postMessage({ error: e.message });
+  }
+};

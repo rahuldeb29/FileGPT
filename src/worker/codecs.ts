@@ -1,0 +1,129 @@
+/**
+ * Pixel I/O for the processing worker.
+ *   decode  — createImageBitmap (browser-native, honours EXIF orientation)
+ *   render  — OffscreenCanvas resample with stepwise halving for large downscales
+ *   encode  — jSquash WASM codecs (MozJPEG, libwebp, OxiPNG / squoosh PNG), lazy-loaded
+ */
+import type { ImageFormat } from "@/core/contracts/file";
+import { JobFailure, jobError } from "@/core/contracts/job";
+import { FORMATS } from "@/core/detect/signatures";
+
+export async function decode(
+  bytes: ArrayBuffer,
+  format: ImageFormat,
+): Promise<ImageBitmap> {
+  try {
+    return await createImageBitmap(
+      new Blob([bytes], { type: FORMATS[format].mime }),
+    );
+  } catch {
+    throw new JobFailure(
+      jobError(
+        "DECODE_FAILED",
+        `This ${FORMATS[format].label} couldn't be decoded. The file may be damaged.`,
+      ),
+    );
+  }
+}
+
+function context2d(canvas: OffscreenCanvas): OffscreenCanvasRenderingContext2D {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx)
+    throw new JobFailure(
+      jobError("INTERNAL", "2D canvas is not available in this browser."),
+    );
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  return ctx;
+}
+
+/**
+ * Resample `source` to exactly width×height and return RGBA pixels.
+ * When `background` is given the result is fully opaque (used for JPEG output).
+ */
+export function render(
+  source: ImageBitmap,
+  width: number,
+  height: number,
+  background?: string,
+): ImageData {
+  let current: ImageBitmap | OffscreenCanvas = source;
+  let cw = source.width;
+  let ch = source.height;
+
+  // Halve repeatedly while still ≥ 2× the target: avoids aliasing from single-pass bilinear.
+  while (cw >= width * 2 && ch >= height * 2) {
+    const nw = Math.max(width, Math.floor(cw / 2));
+    const nh = Math.max(height, Math.floor(ch / 2));
+    const step: OffscreenCanvas = new OffscreenCanvas(nw, nh);
+    context2d(step).drawImage(current, 0, 0, nw, nh);
+    current = step;
+    cw = nw;
+    ch = nh;
+  }
+
+  const canvas = new OffscreenCanvas(width, height);
+  const ctx = context2d(canvas);
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, width, height);
+  }
+  ctx.drawImage(current, 0, 0, width, height);
+  return ctx.getImageData(0, 0, width, height);
+}
+
+let oxipngReady: Promise<unknown> | undefined;
+
+export interface EncodeOptions {
+  /** 1..100, lossy formats only. */
+  readonly quality?: number;
+  /** WebP only. */
+  readonly lossless?: boolean;
+  /** PNG only: run OxiPNG. */
+  readonly optimise?: boolean;
+}
+
+export async function encode(
+  image: ImageData,
+  format: ImageFormat,
+  opts: EncodeOptions = {},
+): Promise<ArrayBuffer> {
+  try {
+    switch (format) {
+      case "jpeg": {
+        const { default: encodeJpeg } = await import("@jsquash/jpeg/encode");
+        return await encodeJpeg(image, { quality: opts.quality ?? 85 });
+      }
+      case "webp": {
+        const { default: encodeWebp } = await import("@jsquash/webp/encode");
+        return await encodeWebp(image, {
+          quality: opts.quality ?? 82,
+          lossless: opts.lossless ? 1 : 0,
+        });
+      }
+      case "png": {
+        if (opts.optimise ?? true) {
+          // Single-threaded build on purpose: the multi-threaded one (wasm-bindgen-rayon) needs
+          // cross-origin isolation and its recursive worker helpers stall the bundler.
+          const oxipng =
+            await import("@jsquash/oxipng/codec/pkg/squoosh_oxipng.js");
+          await (oxipngReady ??= oxipng.default());
+          return oxipng
+            .optimise_raw(image.data, image.width, image.height, 2, false, true)
+            .slice().buffer;
+        }
+        const { default: encodePng } = await import("@jsquash/png/encode");
+        return await encodePng(image);
+      }
+    }
+  } catch (err) {
+    if (err instanceof JobFailure) throw err;
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new JobFailure(
+      jobError(
+        "ENCODE_FAILED",
+        `Encoding to ${FORMATS[format].label} failed: ${reason}`,
+      ),
+    );
+  }
+}

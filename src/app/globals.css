@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+#workbench:has([data-testid="organizer"]) .workspace-command {
+  display: none;
+}
+
+/* Class-based dark mode: <html class="dark">, set before paint by the inline script in layout.tsx. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * FileForge design tokens.
+ * Light grey page, white surfaces, near-black ink and one ember accent. Each token is a CSS
+ * variable so dark mode only swaps values. Text tokens meet WCAG AA on both page and surface.
+ */
+:root {
+  --paper: #f4f5f7;
+  --paper-deep: #e9ebef;
+  --surface: #ffffff;
+  --ink: #17181c;
+  --ink-soft: #3b3d45;
+  --muted: #5f626b;
+  --line: #e3e5ea;
+  --line-strong: #cdd0d7;
+  --ember: #c2410c;
+  --ember-hover: #9a3412;
+  --ember-text: #b13a0a;
+  --ember-soft: #fdeee6;
+  --ok: #166534;
+  --ok-soft: #e7f4ec;
+  --bad: #b42318;
+  --bad-soft: #fdeceb;
+  --warn: #8a5a00;
+  --warn-soft: #fdf4dd;
+  --checker: #eceef2;
+  color-scheme: light;
+}
+
+.dark {
+  --paper: #111215;
+  --paper-deep: #17181c;
+  --surface: #1b1c21;
+  --ink: #f3f4f6;
+  --ink-soft: #d3d5db;
+  --muted: #a0a3ad;
+  --line: #2a2c33;
+  --line-strong: #3b3e47;
+  --ember: #c2410c;
+  --ember-hover: #d9541c;
+  --ember-text: #fb8f5f;
+  --ember-soft: #34190e;
+  --ok: #6fd69a;
+  --ok-soft: #13291c;
+  --bad: #ff8a80;
+  --bad-soft: #35171a;
+  --warn: #f3c864;
+  --warn-soft: #2f2612;
+  --checker: #24262c;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ember: var(--ember);
+  --color-ember-hover: var(--ember-hover);
+  --color-ember-text: var(--ember-text);
+  --color-ember-soft: var(--ember-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+@theme {
+  /* File-type category colours. Used as tile backgrounds behind white glyphs (≥ 3:1). */
+  --color-cat-pdf: #d92d20;
+  --color-cat-word: #2160d8;
+  --color-cat-powerpoint: #e2570f;
+  --color-cat-excel: #14833f;
+  --color-cat-images: #7a3fe0;
+  --color-cat-video: #4b45d6;
+  --color-cat-audio: #d42a78;
+  --color-cat-archives: #c27006;
+  --color-cat-data: #0b8478;
+
+  --shadow-card: 0 1px 2px rgb(16 18 24 / 0.06), 0 1px 1px rgb(16 18 24 / 0.03);
+  --shadow-lift:
+    0 2px 4px rgb(16 18 24 / 0.04), 0 12px 28px -8px rgb(16 18 24 / 0.16);
+
+  --animate-fade: fade 0.25s ease-out both;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--ember-soft);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+}
+
+/* Transparency checkerboard behind image previews. */
+.checker {
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(45deg, var(--checker) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--checker) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--checker) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--checker) 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+}
+
+input[type="range"] {
+  accent-color: var(--ember);
+}
+
+dialog::backdrop {
+  background: rgb(10 11 14 / 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+main:has(#workbench :is([data-testid="doc-workbench"],[data-testid="organizer"],[data-testid="pdf-editor"],[data-testid="comparison"],[data-testid="compress-preview"])) :is(#hero-title,#tool-title){font-size:1.35rem;line-height:1.25}
+main:has(#workbench :is([data-testid="doc-workbench"],[data-testid="organizer"],[data-testid="pdf-editor"],[data-testid="comparison"],[data-testid="compress-preview"])) :is(#hero-title,#tool-title)+p{display:none}
+
+main:has([data-testid="pdf-editor"]) section:has(>#workbench) > div:first-child{margin-bottom:0}

@@ -1,0 +1,252 @@
+/**
+ * PowerPoint, Word and Excel compression that keeps documents editable.
+ *
+ * Only embedded raster images and the ZIP container change:
+ *   - JPEG media are re-encoded (MozJPEG) at the chosen quality, optionally capped in pixels;
+ *   - PNG media are optimised losslessly (OxiPNG), or downscaled when a pixel cap applies;
+ *     transparency is kept;
+ *   - byte-identical media are stored once and every relationship is pointed at that copy;
+ *   - XML parts are deflated at level 9.
+ * Text, shapes, charts, tables, formulas, masters, layouts, themes and notes are untouched.
+ * Each media part keeps its name and format, so no relationship or content type changes
+ * except for removed duplicates. Slides and pages are never flattened into pictures.
+ */
+import { JobFailure, jobError } from "@/core/contracts/job";
+import { formatBytes } from "@/core/limits";
+import {
+  readContentTypes,
+  readPkg,
+  readRels,
+  relativeTarget,
+  resolveTarget,
+  writePkg,
+  writeRels,
+  type Pkg,
+} from "./ooxml";
+import {
+  DOC_LADDER,
+  DOC_PRESETS,
+  type CompressLevel,
+} from "@/core/compress/levels";
+import {
+  stem,
+  type EngineInput,
+  type EngineResult,
+  type Progress,
+} from "./types";
+
+export type OfficeKind = "pptx" | "docx" | "xlsx";
+
+export interface OfficeImageCodec {
+  recodeJpeg(
+    bytes: Uint8Array,
+    quality: number,
+    maxDim: number | null,
+  ): Promise<{ bytes: Uint8Array; width: number; height: number } | null>;
+  /** Lossless PNG optimisation, downscaled first when `maxDim` is set. Null = leave as is. */
+  optimisePng(
+    bytes: Uint8Array,
+    maxDim: number | null,
+  ): Promise<{ bytes: Uint8Array; width: number; height: number } | null>;
+}
+
+const MEDIA_DIR: Record<OfficeKind, string> = {
+  pptx: "ppt/media/",
+  docx: "word/media/",
+  xlsx: "xl/media/",
+};
+
+const MIME: Record<OfficeKind, string> = {
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+};
+
+export const OFFICE_PRESETS = DOC_PRESETS;
+const LADDER = DOC_LADDER;
+
+const isJpeg = (b: Uint8Array) => b[0] === 0xff && b[1] === 0xd8;
+const isPng = (b: Uint8Array) =>
+  b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+
+function hashBytes(b: Uint8Array): string {
+  // FNV-1a plus the length: only finds candidates, which are then compared byte for byte.
+  let h = 0x811c9dc5;
+  for (let i = 0; i < b.length; i++) {
+    h ^= b[i]!;
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${b.length}:${(h >>> 0).toString(16)}`;
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** Source part of a .rels file: ppt/slides/_rels/slide1.xml.rels → ppt/slides/slide1.xml. */
+function sourceOfRels(relsPath: string): string | null {
+  const m = /^(.*?)_rels\/([^/]+)\.rels$/.exec(relsPath);
+  if (!m) return null;
+  return `${m[1]}${m[2]}`;
+}
+
+/** Stores byte-identical media once. Returns how many duplicate parts were removed. */
+function dedupeMedia(pkg: Pkg, dir: string): number {
+  const ct = readContentTypes(pkg);
+  const byHash = new Map<string, string[]>();
+  for (const [name, bytes] of pkg) {
+    if (!name.startsWith(dir) || ct.overrides.has(name)) continue;
+    const h = hashBytes(bytes);
+    byHash.set(h, [...(byHash.get(h) ?? []), name]);
+  }
+  const replace = new Map<string, string>();
+  for (const names of byHash.values()) {
+    if (names.length < 2) continue;
+    const keep = names[0]!;
+    for (const other of names.slice(1))
+      if (sameBytes(pkg.get(keep)!, pkg.get(other)!)) replace.set(other, keep);
+  }
+  if (replace.size === 0) return 0;
+  for (const relsPath of [...pkg.keys()]) {
+    if (!relsPath.endsWith(".rels")) continue;
+    const source = sourceOfRels(relsPath);
+    if (!source) continue; // the package root never points at media
+    const rels = readRels(pkg, source);
+    let changed = false;
+    const next = rels.map((r) => {
+      if (r.external) return r;
+      const to = replace.get(resolveTarget(source, r.target));
+      if (!to) return r;
+      changed = true;
+      return { ...r, target: relativeTarget(source, to) };
+    });
+    if (changed) writeRels(pkg, source, next);
+  }
+  for (const dup of replace.keys()) pkg.delete(dup);
+  return replace.size;
+}
+
+export interface OfficeCompressStats {
+  readonly bytes: Uint8Array;
+  readonly images: number;
+  readonly recoded: number;
+  readonly deduped: number;
+  readonly level: CompressLevel;
+}
+
+/** One compression pass at a fixed level. */
+export async function compressOfficeOnce(
+  input: EngineInput,
+  kind: OfficeKind,
+  level: CompressLevel,
+  codec: OfficeImageCodec,
+): Promise<OfficeCompressStats> {
+  const pkg = readPkg(input.bytes, input.name);
+  const dir = MEDIA_DIR[kind];
+  let images = 0;
+  let recoded = 0;
+  for (const [name, bytes] of [...pkg]) {
+    if (!name.startsWith(dir)) continue;
+    let out: { bytes: Uint8Array } | null = null;
+    if (isJpeg(bytes)) {
+      images++;
+      if (level.quality === null) continue; // lossless: JPEG data is never re-encoded
+      out = await codec.recodeJpeg(bytes, level.quality, level.maxDim);
+    } else if (isPng(bytes)) {
+      images++;
+      out = await codec.optimisePng(bytes, level.maxDim);
+    } else continue; // EMF, WMF, GIF, TIFF, SVG, video and audio are copied as they are
+    // Keep the original unless the new bytes are meaningfully smaller.
+    if (out && out.bytes.length < bytes.length * 0.97) {
+      pkg.set(name, out.bytes);
+      recoded++;
+    }
+  }
+  const deduped = dedupeMedia(pkg, dir);
+  return {
+    bytes: writePkg(pkg, { level: 9 }),
+    images,
+    recoded,
+    deduped,
+    level,
+  };
+}
+
+export async function compressOffice(
+  input: EngineInput,
+  kind: OfficeKind,
+  opts: { level?: CompressLevel; targetBytes?: number },
+  codec: OfficeImageCodec,
+  progress: Progress = () => {},
+): Promise<EngineResult> {
+  const original = input.bytes.length;
+  const levels = opts.targetBytes
+    ? LADDER
+    : [opts.level ?? OFFICE_PRESETS.balanced];
+  let best: OfficeCompressStats | null = null;
+  for (let i = 0; i < levels.length; i++) {
+    const level = levels[i]!;
+    progress(
+      i / levels.length,
+      level.quality === null
+        ? "Optimising the package"
+        : `Re-encoding images at quality ${level.quality}`,
+    );
+    const r = await compressOfficeOnce(input, kind, level, codec);
+    if (!best || r.bytes.length < best.bytes.length) best = r;
+    if (opts.targetBytes && r.bytes.length <= opts.targetBytes) {
+      best = r; // the gentlest step that fits
+      break;
+    }
+    if (opts.targetBytes && r.images === 0) break; // nothing further to squeeze
+  }
+  const b = best!;
+  const useOriginal = b.bytes.length >= original;
+  const outBytes = useOriginal ? input.bytes.slice() : b.bytes;
+  if (opts.targetBytes && outBytes.length > opts.targetBytes) {
+    throw new JobFailure(
+      jobError(
+        "TARGET_UNREACHABLE",
+        `The smallest this ${kind.toUpperCase()} gets while staying editable is ${formatBytes(outBytes.length)}, above your ${formatBytes(opts.targetBytes)} target.${b.images === 0 ? " It has no JPEG or PNG images to shrink; its size is text, formatting or other media." : " The rest is text, formatting, fonts or media FileForge can't re-encode (such as video, EMF or GIF)."}`,
+        { bestBytes: outBytes.length, target: opts.targetBytes },
+      ),
+    );
+  }
+  const notes: string[] = [];
+  if (useOriginal)
+    notes.push(
+      "No smaller version could be produced, so the original bytes are returned unchanged.",
+    );
+  notes.push(
+    b.level.quality === null
+      ? `Lossless: ${b.recoded} of ${b.images} image${b.images === 1 ? "" : "s"} optimised without changing a pixel; JPEG data kept as is.`
+      : `${b.recoded} of ${b.images} image${b.images === 1 ? "" : "s"} re-encoded (JPEG quality ${b.level.quality}${b.level.maxDim ? `, longest side at most ${b.level.maxDim}px` : ""}; PNG kept lossless${b.level.maxDim ? " and capped to the same size" : ""}).`,
+  );
+  if (b.deduped)
+    notes.push(
+      `${b.deduped} duplicate image${b.deduped === 1 ? " was" : "s were"} stored once and shared.`,
+    );
+  notes.push(
+    kind === "pptx"
+      ? "Slides stay editable: text, shapes, charts, layouts, masters, themes and speaker notes are untouched."
+      : kind === "docx"
+        ? "Text, tables, styles and document structure are untouched."
+        : "Cell values, formulas, sheets (including hidden ones) and formatting are untouched.",
+  );
+  return {
+    outputs: [
+      {
+        name: `${stem(input.name)}-compressed.${kind}`,
+        mime: MIME[kind],
+        bytes: outBytes,
+      },
+    ],
+    notes,
+    facts: {
+      "Images optimised": `${b.recoded} / ${b.images}`,
+      ...(b.level.quality ? { Quality: b.level.quality } : {}),
+    },
+  };
+}

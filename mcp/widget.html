@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        font: 15px/1.5 system-ui;
+      }
+      body {
+        margin: auto;
+        max-width: 540px;
+        padding: 16px;
+      }
+      h2 {
+        margin: 0;
+      }
+      form,
+      label {
+        display: grid;
+        gap: 8px;
+      }
+      form {
+        gap: 14px;
+      }
+      input,
+      select,
+      button,
+      a {
+        font: inherit;
+        padding: 10px;
+        border: 1px solid #8887;
+        border-radius: 10px;
+        min-width: 0;
+      }
+      button,
+      a {
+        background: #bd401c;
+        color: white;
+        cursor: pointer;
+        text-align: center;
+        font-weight: 600;
+      }
+      img {
+        display: block;
+        max-width: 100%;
+        max-height: 240px;
+        margin: 16px auto;
+      }
+      a {
+        display: block;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>FileForge · Image Studio</h2>
+    <p>Pick a file on this device. Your image stays in this panel.</p>
+    <form>
+      <input
+        aria-label="Image"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        required
+      />
+      <label
+        >Maximum width in pixels<input
+          type="number"
+          min="1"
+          max="16384"
+          value="1200"
+          required
+      /></label>
+      <label
+        >Save as<select>
+          <option>PNG</option>
+          <option>JPEG</option>
+          <option>WebP</option>
+        </select></label
+      >
+      <button>Convert image</button>
+    </form>
+    <p role="status"></p>
+    <img hidden alt="Converted preview" /><a hidden>Download image</a>
+    <script>
+      const form = document.querySelector("form"),
+        [picker, width, format, submit] = form.elements;
+      const link = document.querySelector("a"),
+        preview = document.querySelector("img"),
+        message = document.querySelector("p[role]");
+      let version = 0;
+      function clearOutput() {
+        version++;
+        if (link.hasAttribute("href")) URL.revokeObjectURL(link.href);
+        link.removeAttribute("href");
+        preview.removeAttribute("src");
+        preview.hidden = link.hidden = true;
+        message.textContent = "";
+      }
+      form.oninput = clearOutput;
+      window.addEventListener("pagehide", clearOutput);
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        clearOutput();
+        const current = version;
+        submit.disabled = true;
+        let image;
+        try {
+          const file = picker.files[0];
+          if (!file || file.size > 25000000)
+            throw Error("Choose a file under 25 MB.");
+          const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+          const ascii = String.fromCharCode(...header);
+          if (!(
+            (header[0] === 255 && header[1] === 216) ||
+            ascii.startsWith("\x89PNG\r\n\x1a\n") ||
+            (ascii.startsWith("RIFF") && ascii.endsWith("WEBP"))
+          ))
+            throw Error("Choose a JPEG, PNG or WebP.");
+          image = await createImageBitmap(file);
+          if (image.width * image.height > 40000000)
+            throw Error("Choose an image under 40 megapixels.");
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.min(width.valueAsNumber, image.width);
+          canvas.height = Math.max(
+            1,
+            Math.round((image.height * canvas.width) / image.width),
+          );
+          const ctx = canvas.getContext("2d");
+          const ext = format.value.toLowerCase();
+          if (ext === "jpeg") {
+            ctx.fillStyle = "white";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+          const blob = await new Promise((resolve) =>
+            canvas.toBlob(resolve, "image/" + ext, 0.9),
+          );
+          if (!blob || blob.type !== "image/" + ext)
+            throw Error("This browser cannot encode that format.");
+          const check = await createImageBitmap(blob);
+          const valid =
+            check.width === canvas.width && check.height === canvas.height;
+          check.close();
+          if (!valid) throw Error("Output validation failed.");
+          if (version !== current) return;
+          link.href = preview.src = URL.createObjectURL(blob);
+          link.download = "FileForge." + ext;
+          link.hidden = preview.hidden = false;
+          message.textContent =
+            canvas.width +
+            " × " +
+            canvas.height +
+            " pixels · " +
+            blob.size +
+            " bytes";
+        } catch (e) {
+          if (version === current) message.textContent = e.message;
+        } finally {
+          image?.close();
+          submit.disabled = false;
+        }
+      };
+    </script>
+  </body>
+</html>
