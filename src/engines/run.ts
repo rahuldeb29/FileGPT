@@ -22,11 +22,13 @@ import type {
 
 /** Capabilities that need a platform (canvas in the browser worker, sharp in tests). */
 export interface Platform {
+  qpdf?: import("./security").Qpdf;
   toPng(bytes: Uint8Array, mime: string): Promise<Uint8Array>;
   recodeJpeg(
     bytes: Uint8Array,
     quality: number,
     maxDim: number | null,
+    raw?: { width: number; height: number; channels: 1 | 3 },
   ): Promise<{ bytes: Uint8Array; width: number; height: number } | null>;
   transformImage(
     bytes: Uint8Array,
@@ -56,7 +58,7 @@ export async function measureCompressLevel(
     kind === "pdf"
       ? await (
           await import("./pdf")
-        ).compressOnce(input, level, platform.recodeJpeg)
+        ).compressOnce(input, level, platform.recodeJpeg, platform.qpdf)
       : await (
           await import("./officeCompress")
         ).compressOfficeOnce(input, kind, level, platform);
@@ -214,13 +216,21 @@ async function execute(
       return p.preset === "custom"
         ? pdf.compressPdf(
             one,
-            { targetBytes: Math.round(Number(p.targetKB) * 1024) },
+            {
+              qpdf: platform.qpdf,
+              downsample: p.downsample !== false,
+              targetBytes: Math.max(1, Math.floor(Number(p.targetKB) * 1024)),
+            },
             platform.recodeJpeg,
             progress,
           )
         : pdf.compressPdf(
             one,
-            { level: compressLevel(p, pdf.PDF_PRESETS) },
+            {
+              qpdf: platform.qpdf,
+              downsample: p.downsample !== false,
+              level: compressLevel(p, pdf.PDF_PRESETS),
+            },
             platform.recodeJpeg,
             progress,
           );

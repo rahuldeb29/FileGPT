@@ -2,7 +2,12 @@ import { parsePages } from "@/core/docs/pages";
 import { validateOutputs, type RunInput } from "@/engines/run";
 import { stem, type EngineOutput } from "@/engines/types";
 import { pdfWord } from "@/engines/pdfWord";
-export async function readPdf(input: RunInput, id: string, pages: string) {
+export async function readPdf(
+  input: RunInput,
+  id: string,
+  pages: string,
+  mode?: string,
+) {
   if (input.kind !== "pdf") throw Error("UNSUPPORTED_FORMAT");
   const pdf = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const task = pdf.getDocument({ data: input.bytes.slice(), verbosity: 0 });
@@ -17,6 +22,7 @@ export async function readPdf(input: RunInput, id: string, pages: string) {
         indices,
         () => {},
         new AbortController().signal,
+        { mode },
       );
     else {
       const lines = [];

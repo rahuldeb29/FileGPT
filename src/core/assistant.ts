@@ -21,6 +21,9 @@ const step = z.discriminatedUnion("op", [
       "metadata",
       "zip",
       "background",
+      "word",
+      "scanWord",
+      "strongPdf",
       "pdf",
     ]),
   }),
@@ -76,7 +79,11 @@ function number(s: string) {
 }
 const reference = (s: string) => (s === "selected" ? "selected" : number(s));
 export function parseCommand(text: string): Plan {
-  const parts = clauses(text);
+  const parts = clauses(
+    text
+      .replace(/ and preserve (?:its )?formatting\.?$/i, "")
+      .replace(/ without losing selectable text\.?$/i, ""),
+  );
   return planSchema.parse(
     parts.map(({ raw: s, sequential }) => {
       if (
@@ -85,6 +92,18 @@ export function parseCommand(text: string): Plan {
         )
       )
         return { op: "pdf" };
+      if (
+        /^convert (?:this |my )?(?:scanned )?(?:pdf|document) to (?:an )?(?:editable )?word(?: document)?(?: using ocr)?$/.test(
+          s,
+        )
+      )
+        return { op: /using ocr/.test(s) ? "scanWord" : "word" };
+      if (
+        /^compress (?:this )?pdf as much as possible(?: while preserving readability)?$/.test(
+          s,
+        )
+      )
+        return { op: "strongPdf" };
       const normalized = action(s);
       if (normalized)
         return sequential && ["move", "remove"].includes(normalized.op)

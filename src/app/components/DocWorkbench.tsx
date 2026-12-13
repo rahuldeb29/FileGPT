@@ -35,6 +35,9 @@ import { MediaPair, MediaPreview } from "./MediaPreview";
 import { ImageStage } from "./ImageStage";
 import { CropPanel } from "./CropPanel";
 import dynamic from "next/dynamic";
+const WordPair = dynamic(() => import("./PdfPair").then((m) => m.WordPair), {
+  ssr: false,
+});
 const PdfPair = dynamic(() => import("./PdfPair").then((m) => m.PdfPair), {
   ssr: false,
 });
@@ -403,13 +406,24 @@ export function DocWorkbench({
               disabled={busy || phase.s === "done"}
             />
           )}
-        {phase.s === "done" &&
+        {op?.id === "pdf-to-word" &&
         ready.length === 1 &&
-        ready[0].kind === "pdf" &&
-        phase.result.outputs[0].mime === "application/pdf" &&
-        ["pdf-compress", "pdf-watermark", "pdf-page-numbers"].includes(
-          op?.id ?? "",
-        ) ? (
+        ready[0].kind === "pdf" ? (
+          <WordPair
+            key={ready[0].id}
+            before={ready[0].bytes!}
+            after={
+              phase.s === "done" ? phase.result.outputs[0].bytes : undefined
+            }
+            pages={String(formValues.pages ?? "")}
+          />
+        ) : phase.s === "done" &&
+          ready.length === 1 &&
+          ready[0].kind === "pdf" &&
+          phase.result.outputs[0].mime === "application/pdf" &&
+          ["pdf-compress", "pdf-watermark", "pdf-page-numbers"].includes(
+            op?.id ?? "",
+          ) ? (
           <PdfPair
             before={ready[0].bytes!}
             after={phase.result.outputs[0].bytes}
@@ -423,7 +437,7 @@ export function DocWorkbench({
           op?.id !== "pdf-unlock" && <DocumentPreview items={ready} />
         )}
         {phase.s === "done" &&
-          ["docx-to-pdf", "xlsx-to-pdf", "pptx-to-pdf", "pdf-to-word"].includes(
+          ["docx-to-pdf", "xlsx-to-pdf", "pptx-to-pdf"].includes(
             op?.id ?? "",
           ) && (
             <section className="min-w-0">
@@ -436,7 +450,7 @@ export function DocWorkbench({
                     id: phase.urls[0],
                     file: new File([], phase.result.outputs[0].name),
                     bytes: phase.result.outputs[0].bytes,
-                    kind: op?.id === "pdf-to-word" ? "docx" : "pdf",
+                    kind: "pdf",
                   },
                 ]}
               />
@@ -937,7 +951,11 @@ export function ResultPanel({
           <span className="flex size-6 items-center justify-center rounded-full bg-ok-soft">
             <CheckIcon size={15} />
           </span>
-          Done.{" "}
+          {op.id === "pdf-compress" && ratio >= 1
+            ? "Original unchanged. "
+            : op.id === "pdf-compress" && result.facts?.["Target met"] === "No"
+              ? "Above target. "
+              : "Done. "}
           {many
             ? `${result.outputs.length} files are ready.`
             : "Your file is ready."}
@@ -976,7 +994,7 @@ export function ResultPanel({
                     className={`ml-1.5 text-xs ${ratio < 1 ? "text-ok" : "text-muted"}`}
                   >
                     {ratio < 1
-                      ? `−${Math.round((1 - ratio) * 100)}%`
+                      ? `−${Math.round((1 - ratio) * 1000) / 10}%`
                       : "no smaller"}
                   </span>
                 )}
@@ -1025,7 +1043,10 @@ export function ResultPanel({
               }
             >
               <DownloadIcon size={16} />
-              {!many && "Download"}
+              {!many &&
+                (op.id === "pdf-to-word"
+                  ? "Download Word Document"
+                  : "Download")}
             </a>
           </li>
         ))}

@@ -28,6 +28,43 @@ export function runDocJob(
   progress: Progress,
 ): DocJob {
   const def = docOp(op);
+  if (op === "pdf-compress" && def) {
+    const parsed = def.params.safeParse(params);
+    if (parsed.success) {
+      const settings = parsed.data as import("./pdfExtreme").Settings;
+      if (
+        settings.rasterize &&
+        ["custom", "max"].includes(settings.preset) &&
+        !settings.preserveText &&
+        !settings.preserveVectors &&
+        !settings.preserveLinks &&
+        !settings.preserveForms
+      ) {
+        const job = runDocJob(
+          op,
+          inputs,
+          { ...settings, rasterize: false },
+          (f, s) => progress(f * 0.45, s),
+        );
+        const controller = new AbortController();
+        return {
+          promise: job.promise.then(async (result) =>
+            (await import("./pdfExtreme")).extreme(
+              inputs[0],
+              settings,
+              result,
+              progress,
+              controller.signal,
+            ),
+          ),
+          cancel() {
+            controller.abort();
+            job.cancel();
+          },
+        };
+      }
+    }
+  }
   if (def?.runtime === "segmentation")
     return cutoutJob(inputs, params, progress);
   if (def?.runtime === "media")
@@ -37,7 +74,17 @@ export function runDocJob(
     const promise = import("./pdfRender").then((m) =>
       m.runMainOp(op, inputs, params, progress, controller.signal),
     );
-    return { promise, cancel: () => controller.abort() };
+    const stopped = new Promise<never>((_, reject) =>
+      controller.signal.addEventListener(
+        "abort",
+        () => reject(new JobFailure(jobError("CANCELLED", "Cancelled."))),
+        { once: true },
+      ),
+    );
+    return {
+      promise: Promise.race([promise, stopped]),
+      cancel: () => controller.abort(),
+    };
   }
 
   const id = ++seq;

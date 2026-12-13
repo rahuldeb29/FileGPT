@@ -1,12 +1,14 @@
 import sharp from "sharp";
 import type { Platform } from "@/engines/run";
+import { qpdf } from "./qpdf";
 export const nodePlatform: Platform = {
+  qpdf,
   toPng: async (bytes) =>
     new Uint8Array(
       await sharp(bytes, { limitInputPixels: 40000000 }).png().toBuffer(),
     ),
-  recodeJpeg: async (bytes, quality, maxDim) => {
-    let img = sharp(bytes, { limitInputPixels: 40000000 });
+  recodeJpeg: async (bytes, quality, maxDim, raw) => {
+    let img = sharp(bytes, { raw, limitInputPixels: 40000000 });
     if (maxDim)
       img = img.resize({
         width: maxDim,

@@ -3,30 +3,47 @@ import { StandardFonts } from "pdf-lib";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { renderPage } from "./pdfRender";
 
-const cache = new WeakMap<Uint8Array, Map<number, Edit[]>>();
+const cache = new WeakMap<Uint8Array, Map<string, Edit[]>>();
 export async function scanPage(
   source: Uint8Array,
   page: number,
+
   signal: AbortSignal,
+  doc?: PDFDocumentProxy,
+  language = "eng",
+  boxes: import("@/engines/pdfAnalysis").Box[] = [],
+  progress?: (s: string) => void,
 ) {
-  const saved = cache.get(source) ?? new Map<number, Edit[]>();
+  const saved = cache.get(source) ?? new Map<string, Edit[]>();
   cache.set(source, saved);
-  if (saved.has(page)) return saved.get(page)!;
-  const { openPdf } = await import("./pdfRender");
-  const reader = await openPdf(source);
+  const key = JSON.stringify([page, language, boxes]);
+  if (saved.has(key)) return saved.get(key)!;
+  const reader = doc
+    ? undefined
+    : await (await import("./pdfRender")).openPdf(source);
   try {
-    signal.throwIfAborted();
-    const results = await recognize(reader.doc, page, signal);
-    saved.set(page, results);
+    const results = await recognize(
+      doc ?? reader!.doc,
+      page,
+      signal,
+      language,
+      boxes,
+      progress,
+    );
+    if (saved.size >= 40) saved.clear();
+    saved.set(key, results);
     return results;
   } finally {
-    reader.close();
+    reader?.close();
   }
 }
 async function recognize(
   doc: PDFDocumentProxy,
   page: number,
   signal: AbortSignal,
+  language: string,
+  boxes: import("@/engines/pdfAnalysis").Box[],
+  progress?: (s: string) => void,
 ) {
   const p = await doc.getPage(page + 1),
     v = p.getViewport({ scale: 1 });
@@ -36,10 +53,31 @@ async function recognize(
     Math.min(3, Math.sqrt(6500000 / (v.width * v.height))),
   );
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+
+  if (boxes.length) {
+    const copy = document.createElement("canvas");
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    const out = copy.getContext("2d")!;
+    out.fillStyle = "white";
+    out.fillRect(0, 0, copy.width, copy.height);
+    for (const b of boxes) {
+      const x = (b.x * canvas.width) / v.width,
+        y = (b.y * canvas.height) / v.height,
+        w = (b.width * canvas.width) / v.width,
+        h = (b.height * canvas.height) / v.height;
+      out.drawImage(canvas, x, y, w, h, x, y, w, h);
+    }
+    ctx.drawImage(copy, 0, 0);
+    copy.width = 1;
+  }
+  progress?.("Loading local OCR engine and language data");
   const { createWorker, OEM, PSM } = await import("tesseract.js");
   signal.throwIfAborted();
   const base = location.origin + "/ocr";
-  const worker = await createWorker("eng", OEM.LSTM_ONLY, {
+  const worker = await createWorker(language, OEM.LSTM_ONLY, {
+    logger: (m) =>
+      progress?.(m.status + " " + Math.round(m.progress * 100) + "%"),
     workerPath: base + "/worker.min.js",
     corePath: base,
     langPath: base,
@@ -50,11 +88,15 @@ async function recognize(
   try {
     signal.throwIfAborted();
     await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
-    const { data } = await worker.recognize(
-      canvas,
-      {},
-      { blocks: true, text: true },
-    );
+    let abort: () => void = () => {};
+    const cancelled = new Promise<never>((_, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener("abort", abort, { once: true });
+    });
+    const { data } = await Promise.race([
+      worker.recognize(canvas, {}, { blocks: true, text: true }),
+      cancelled,
+    ]).finally(() => signal.removeEventListener("abort", abort));
     const sx = v.width / canvas.width,
       sy = v.height / canvas.height;
     const results: Edit[] = [];

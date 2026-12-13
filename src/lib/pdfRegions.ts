@@ -12,13 +12,19 @@ type Glyph = {
   isInFont?: boolean;
 };
 const compact = (text: string) => text.normalize("NFKC").replace(/\s/g, "");
-export async function regions(doc: PDFDocument, page: number, p: PDFPageProxy) {
-  const { OPS } = await import("pdfjs-dist");
+export async function regions(
+  doc: PDFDocument,
+  page: number,
+  p: PDFPageProxy,
+  api?: Pick<typeof import("pdfjs-dist"), "OPS">,
+) {
+  const { OPS } = api ?? (await import("pdfjs-dist"));
   const [text, ops, links] = await Promise.all([
     p.getTextContent(),
     p.getOperatorList(),
     p.getAnnotations().catch(() => []),
   ]);
+  if (text.items.length > 20000) throw Error("Page has too many text items.");
   const raw = shows(doc, page);
   const matchable =
     raw.length === ops.fnArray.filter((n) => n === OPS.showText).length &&
@@ -246,23 +252,30 @@ export async function regions(doc: PDFDocument, page: number, p: PDFPageProxy) {
       },
     });
   }
-  for (const t of items) {
-    const end = t.x + t.width;
-    if (
-      end > p.view[0] + (p.view[2] - p.view[0]) * 0.64 &&
-      items.some(
-        (o) =>
-          o !== t && o.x + o.width < t.x && Math.abs(o.y - t.y) < t.size * 0.55,
-      ) &&
-      (/^\d{4}\b|^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i.test(
-        t.text,
-      ) ||
-        items.some((o) => o !== t && Math.abs(o.x + o.width - end) < 1))
-    )
-      t.align = "right";
-  }
+  if (!api)
+    for (const t of items) {
+      const end = t.x + t.width;
+      if (
+        end > p.view[0] + (p.view[2] - p.view[0]) * 0.64 &&
+        items.some(
+          (o) =>
+            o !== t &&
+            o.x + o.width < t.x &&
+            Math.abs(o.y - t.y) < t.size * 0.55,
+        ) &&
+        (/^\d{4}\b|^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i.test(
+          t.text,
+        ) ||
+          items.some((o) => o !== t && Math.abs(o.x + o.width - end) < 1))
+      )
+        t.align = "right";
+    }
   return {
     items,
+    text,
+    ops,
+    links,
+    faces,
     hasNative: lines.length > 0,
     image: ops.fnArray.some(
       (n) => n === OPS.paintImageXObject || n === OPS.paintInlineImageXObject,

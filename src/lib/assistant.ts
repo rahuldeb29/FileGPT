@@ -79,19 +79,24 @@ export async function execute(files: File[], plan: Plan) {
         files = next;
       } else {
         const id =
-          step.op === "pdf"
-            ? kind + "-to-pdf"
-            : step.op === "merge"
-              ? kind + "-merge"
-              : step.op === "metadata"
-                ? (isImageFormat(kind) ? "image" : "pdf") + "-remove-metadata"
-                : step.op === "zip"
-                  ? "zip-create"
-                  : step.op === "background"
-                    ? "image-background"
-                    : step.op === "compress"
-                      ? kind + "-compress"
-                      : "";
+          step.op === "word" || step.op === "scanWord"
+            ? "pdf-to-word"
+            : step.op === "strongPdf"
+              ? "pdf-compress"
+              : step.op === "pdf"
+                ? kind + "-to-pdf"
+                : step.op === "merge"
+                  ? kind + "-merge"
+                  : step.op === "metadata"
+                    ? (isImageFormat(kind) ? "image" : "pdf") +
+                      "-remove-metadata"
+                    : step.op === "zip"
+                      ? "zip-create"
+                      : step.op === "background"
+                        ? "image-background"
+                        : step.op === "compress"
+                          ? kind + "-compress"
+                          : "";
         const op = docOp(id);
         if (!op)
           throw Error(
@@ -103,7 +108,11 @@ export async function execute(files: File[], plan: Plan) {
             params:
               step.op === "compress"
                 ? { preset: "custom", targetKB: step.targetKB }
-                : {},
+                : step.op === "scanWord"
+                  ? { mode: "ocr" }
+                  : step.op === "strongPdf"
+                    ? { preset: "max" }
+                    : {},
           }).params,
         );
         const next: File[] = [];
@@ -129,7 +138,7 @@ export async function execute(files: File[], plan: Plan) {
       }
       if (
         step.op === "compress" &&
-        files.some((f) => f.size >= step.targetKB * 1024)
+        files.some((f) => f.size > step.targetKB * 1024)
       )
         throw Error("Could not reach the requested limit. Try a larger size.");
     }

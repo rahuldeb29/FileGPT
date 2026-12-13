@@ -295,7 +295,7 @@ Measured in the e2e run (Chromium, production build):
 
 - Drops are tested with real `DragEvent`s carrying real `File`s in Chromium; an OS-level drag from File Explorer can't be automated by Playwright and was not done by hand. No physical phones or tablets were used.
 - No video or audio compression (no FFmpeg.wasm bundled) and no AVIF encoder: they stay "Coming soon". No PNG palette reduction.
-- PDF compression never rasterises; there is no opt-in "convert pages to images" mode yet.
+- The earlier text-only compression path is superseded by the opt-in Extreme mode documented below.
 - Batch image compression with per-file results and ZIP download is not built: several images open as a queue and are compressed one at a time.
 - Document compression has no before/after page preview; sizes are measured, visual quality is not shown.
 - The organizer has no docked right-hand preview panel or separate thumbnail-size slider (column count 2/3/4/6/auto acts as size); PPTX previews remain FileForge's own layout drawings.
@@ -313,3 +313,59 @@ Planned only. Do not begin until Phase 2 is approved.
 - Cross-browser e2e (WebKit, Firefox) and an axe accessibility audit in CI
 - Dark theme
 - CI pipeline running `npm run verify`
+
+## PDF conversion and compression verification, December 2026
+
+The original 389 KB PDF was unavailable. The repository LaTeX fixture yielded five nonblank native runs. Its text passed the previous horizontal filter. A synthetic 90-degree transform reproduced the rejection of valid text. Image-only pages reproduced the other path to the same error. The converter now uses viewport coordinates and local OCR when needed.
+
+- Checked generated Word XML, relationships, headings, list numbering, date tabs, links, tables and running text with `node --import tsx scripts/pdf-regression.ts`. Microsoft Word opened five exported documents, including the two-page fixture with real header and footer parts. The MCP native adapter also exported the LaTeX fixture. The script uses only synthetic files and writes under .model-cache.
+- The previous JPEG-only search plus pdf-lib serialization returned 397,107 bytes on a synthetic uncompressed stream with repetitive producer padding. Lossless, Balanced and Extreme without rasterization produced 2,973 bytes (99.3% reduction, 82 ms first pass). The fixture includes a link, native text, a vector line and a form field. PDF.js text and dimensions and the link and form survived. Synthetic file metadata can change the exact size by a few bytes. This deliberately compressible example is not a forecast for resumes.
+- The optimized Latin Modern PDF was unchanged at 9,603 bytes (6,231 bytes in font streams). A 1 KB request correctly returned the unchanged PDF above target. All five larger targets were met by both small outputs.
+- The two-page photo PDF started at 4,780,160 bytes. The Node adapter measured 4,780,160 lossless (2,316 ms), 713,949 Balanced (1,621 ms) and 109,548 Extreme preserving text (666 ms). Chromium measured 110,745 Extreme preserving text and 18,432 bytes after explicit page rasterization (60 DPI, JPEG quality 32, 99.6% reduction). The latter loses selectable text and vector detail. Browser and Node encoders differ.
+
+| Target KB (1024 bytes) | Node photo output bytes | Reduction | Time ms | Target met |
+| --- | ---: | ---: | ---: | --- |
+| 20 | 20,229 | 99.6% | 11,902 | Yes |
+| 49 | 43,630 | 99.1% | 18,407 | Yes |
+| 50 | 50,718 | 98.9% | 17,343 | Yes |
+| 100 | 100,433 | 97.9% | 17,259 | Yes |
+| 200 | 197,185 | 95.9% | 18,701 | Yes |
+
+79 targeted Vitest checks passed across engines, compression, Assistant and PDF pipelines. 16 production Chromium checks passed across pdf-pipelines.spec.ts and selected document and preset checks. These exercised imports, actual previews and downloads, native and scanned Assistant commands, desktop and mobile, quality changes, target misses, cancellation and retry. Lint, typecheck and the Next.js production build passed. Six focused Chromium checks passed again after preview changes. A second run with `node --import tsx scripts/pdf-photo-benchmark.ts` reproduced every output byte count above and checked each page for identical extracted text, dimensions and presence of image operators. Current limits are recorded in TOOL_STATUS.md.
+
+### Scanned tables in Word
+
+The follow-up run passed 431 unit tests, all 14 Chromium tests in `pdf-pipelines.spec.ts`, type checking, lint and the production build. A separate local 12-page scan passed in Chromium. Word opened the DOCX with 12 pages, seven tables and nine pictures. Word's PDF export stalled, so all 12 pages were checked through Word's print layout previews.
+
+The scan retained the merged total and the serial numbers on pages 6 and 8. Cell OCR now filters thin border fragments and uses a matching parenthetical number word to resolve a few low-confidence glyphs. The page 2 table reads “5(five)” correctly. Proofreading is still needed for Roman numerals, handwriting and narrow headings. The scan is an optional local fixture. Set `FILEFORGE_TEST_ADVERTISEMENT` to its absolute path to run the Chromium regression.
+
+### Editable Word fidelity review
+
+The previous writer measured all fonts with Times Roman, used ink bottoms for OCR baselines, inferred symmetric margins and estimated gaps from preceding flow. A wrapped line or inline signature pushed subsequent material downward. Repeated tab stops and group-wide centering also displaced short labels. A trial demonstrated the failure by wrapping two lines on page 2 and producing 13 pages. Cell padding beside a vertical merge clipped text in a synthetic form. Independent Word renders caught both problems.
+
+The converter now retains original word boxes and line baselines through grouping. It measures style-specific advances, estimates a consistent scan typeface, and assigns separate tab stops. Page-relative frames and anchored media supplement flowing text. Fixed Word grids use explicit geometry and cell paragraph indents. A word and a table cell were edited in copies of the notice and the synthetic form, saved, and confirmed after reopening in Word.
+
+#### Measurement protocol
+
+The original PDF.js render and the Word print-layout page metafiles are compared in grayscale at one sample per point, with no registration step. SSIM is the mean over 8 by 8 point windows. Ink Dice uses intensity below 205. Blank space inflates SSIM on sparse pages. Horizontal band error is the mean distance from source ink-band centers to the nearest output band center, averaged by page. It can match an adjacent line, and signatures, borders and skew also affect it. Local displacement compares ink-envelope centers in the same small window around each expected source region. It excludes windows without measurable ink on both sides. These are proxies for placement, not ground-truth baselines.
+
+The local command flags differences over one point in page dimensions, SSIM under 0.82, ink Dice under 0.50, mean band error above three points, missing local ink, and possible geometry problems. The model audit flags overflow above half a point and overlap exceeding 25% of the smaller non-picture block. Browser section counts do not certify pagination. Inspect complex pages even when these checks pass. The optional CLI uses at most three Word renders for optimization. An additional copy can be used for the edit test. See TOOL_STATUS.md for the command.
+
+| Fixture | PDF / Word pages | SSIM | Mean band error in points | Findings |
+| --- | --- | ---: | ---: | --- |
+| LaTeX subset résumé | 1 / 1 | 0.987 | 0.50 | Five runs, all 75 normalized non-space characters in order. Previous SSIM 0.984, ink Dice 0.424 to 0.509. Latin Modern subset fallback warning. |
+| Native résumé with columns | 1 / 1 | 0.986 | 0.50 | 111 of 112 characters stored literally, one list marker represented by numbering. Previous SSIM 0.980. |
+| Synthetic agency form | 1 / 1 | 0.962 | 5.50 | 88 of 88 characters in order, seven logical cells, both merge directions, two PNG objects, one rule and a rectangular background. |
+| Synthetic scan and same scan nested in a PDF form | 1 / 1 each | 0.981 | 0.25 | Recognized the two test words. |
+| Mixed native and scanned content | 1 / 1 | 0.979 | 3.13 | Heading and recognized text editable. |
+| Native PDF with a form field | 1 / 1 | 0.977 | 16.71 | Interactive field behavior is lost. Sparse marks make the band metric unstable. |
+| Rotated native page | 1 / 1 | 0.997 | 4.75 | Word retained landscape dimensions of 792 by 612 points. |
+
+All seven synthetic cases and the LaTeX file opened and survived edit/save/reopen checks. The Word adapter measures physical sizes at whole-point resolution. The synthetic column fixture uses aligned columns, not arbitrary newspaper reading order.
+
+#### Alternative engines
+
+- [PDF.js](https://github.com/mozilla/pdf.js) supplies native text, operators and page renders. Its browser runtime and Apache-2.0 license fit the existing app. Tesseract with local language data remains the default scan reader.
+- [PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html) 2.2 found 86 native characters including whitespace on the résumé and zero on the scan. [pdf2docx](https://github.com/ArtifexSoftware/pdf2docx) 0.5.13 produced a one-page résumé with SSIM 0.975 and ink Dice 0.127. It produced a 12-page notice with 12 pictures, zero editable characters and zero tables. Artifex no longer actively maintains pdf2docx. Its MIT license does not remove PyMuPDF's separate AGPL or commercial terms. See `scripts/word-alternatives.py`.
+- [PP-StructureV3](https://paddlepaddle.github.io/PaddleX/latest/en/pipeline_usage/tutorials/ocr_pipelines/PP-StructureV3.html) with PaddleOCR 3.8.0 and PaddlePaddle 3.3.1 detected 19 regions on page one, including both tables. The separate SLANeXt wired recognizer returned three header cells and 14 recruitment cells, including the three-row span. Mobile OCR made three edits in a 434-character normalized excerpt. The CPU run needed oneDNN disabled. The full default pipeline was stopped during optional model downloads. This is a page-one benchmark, not a full-document DOCX engine. The Python runtime and model downloads remain optional. See `scripts/word-paddle.py`.
+- [LibreOffice](https://www.libreoffice.org/about-us/licenses/) is a potential MPL-2.0 renderer. No usable bundled installation was present. This review used desktop Word and the independent browser preview. No LibreOffice score is claimed.

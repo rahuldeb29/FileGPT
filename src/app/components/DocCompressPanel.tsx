@@ -75,7 +75,18 @@ export function DocCompressPanel({
   const [unit, setUnit] = useState<SizeUnit>(
     file.size > 3 * 1024 * 1024 ? "MB" : "KB",
   );
-  const fileKey = `${file.name}|${file.size}|${file.lastModified}`;
+  const downsample = kind !== "pdf" || values.downsample !== false;
+  const protections = [
+    ["preserveText", "selectable text"],
+    ["preserveVectors", "vector graphics"],
+    ["preserveLinks", "links"],
+    ["preserveForms", "forms"],
+  ];
+  const raster =
+    kind === "pdf" &&
+    values.rasterize === true &&
+    ["custom", "max"].includes(String(values.preset));
+  const fileKey = `${downsample}|${file.name}|${file.size}|${file.lastModified}`;
   const [measured, setMeasured] = useState<{
     key: string;
     m: (LevelMeasurement | null)[];
@@ -94,7 +105,7 @@ export function DocCompressPanel({
     const job = measureLevels(
       kind,
       { name: file.name, bytes, kind },
-      MEASURED,
+      downsample ? MEASURED : MEASURED.map((l) => ({ ...l, maxDim: null })),
       (i, m) =>
         setMeasured((s) => {
           const base = s.key === fileKey ? [...s.m] : MEASURED.map(() => null);
@@ -112,7 +123,7 @@ export function DocCompressPanel({
       }));
     });
     return () => job.cancel();
-  }, [kind, file, bytes, fileKey]);
+  }, [kind, file, bytes, fileKey, downsample]);
 
   useEffect(() => {
     if (preset !== "quality") return;
@@ -121,7 +132,7 @@ export function DocCompressPanel({
       job = measureLevels(
         kind,
         { name: file.name, bytes, kind },
-        [{ quality, maxDim: maxDim > 0 ? maxDim : null }],
+        [{ quality, maxDim: downsample && maxDim > 0 ? maxDim : null }],
         (_i, m) => setTrial({ key: qKey, m }),
       );
       job.promise.catch(() => {});
@@ -130,12 +141,12 @@ export function DocCompressPanel({
       clearTimeout(t);
       job?.cancel();
     };
-  }, [preset, quality, maxDim, kind, file, bytes, qKey]);
+  }, [preset, quality, maxDim, kind, file, bytes, qKey, downsample]);
 
   const m = measured.key === fileKey ? measured.m : [];
   const busy = m.length < MEASURED.length || m.some((x) => x === null);
   const sizeOf = (i: number) => m[i]?.bytes ?? null;
-  const smallest = sizeOf(MEASURED.length - 1);
+  const smallest = busy ? null : Math.min(...m.map((x) => x!.bytes));
   // The lossless pass skips images, so count them from whichever pass saw the most.
   const images = m.some((x) => x)
     ? Math.max(...m.map((x) => x?.images ?? 0))
@@ -182,8 +193,14 @@ export function DocCompressPanel({
             id={p}
             checked={preset === p}
             onChoose={() => onChange({ preset: p })}
-            title={PRESET_INFO[p].title}
-            detail={PRESET_INFO[p].detail}
+            title={
+              kind === "pdf" && p === "max" ? "Extreme" : PRESET_INFO[p].title
+            }
+            detail={
+              !downsample && p !== "lossless"
+                ? "Re-encode without resizing"
+                : PRESET_INFO[p].detail
+            }
             size={sizeOf(i)}
             original={file.size}
           />
@@ -208,6 +225,85 @@ export function DocCompressPanel({
         />
       </div>
 
+      {kind === "pdf" && (
+        <details className="rounded-xl border border-line p-3 text-sm">
+          <summary className="cursor-pointer font-semibold">
+            Advanced preservation settings
+          </summary>
+          <p className="my-2">
+            Page dimensions are preserved. Requiring any feature below prevents
+            rasterization.
+          </p>
+          {preset !== "lossless" && (
+            <label className="block">
+              <input
+                type="checkbox"
+                checked={downsample}
+                onChange={(e) => onChange({ downsample: e.target.checked })}
+              />{" "}
+              Allow image downsampling
+            </label>
+          )}
+          {["max", "custom"].includes(preset) && (
+            <>
+              {protections.map(([key, label]) => (
+                <label className="block" key={key}>
+                  <input
+                    type="checkbox"
+                    checked={values[key] === true}
+                    onChange={(e) =>
+                      onChange({ [key]: e.target.checked, rasterize: false })
+                    }
+                  />{" "}
+                  Require {label}
+                </label>
+              ))}
+              <p className="my-2">
+                Rasterization removes selectable text, vectors, links, forms,
+                annotations and accessibility. Check small print before using
+                the result.
+              </p>
+              <label>
+                <input
+                  data-testid="allow-raster"
+                  type="checkbox"
+                  disabled={protections.some(([key]) => values[key] === true)}
+                  checked={raster}
+                  onChange={(e) => onChange({ rasterize: e.target.checked })}
+                />{" "}
+                Allow page rasterization
+              </label>
+              {raster && (
+                <>
+                  <label className="block">
+                    <input
+                      type="checkbox"
+                      checked={values.grayscale === true}
+                      onChange={(e) =>
+                        onChange({ grayscale: e.target.checked })
+                      }
+                    />{" "}
+                    Convert raster pages to grayscale
+                  </label>
+                  <RangeRow
+                    label="Starting resolution"
+                    min={60}
+                    max={200}
+                    display={String(values.dpi ?? 144) + " DPI"}
+                    value={Number(values.dpi ?? 144)}
+                    onChange={(dpi) => onChange({ dpi })}
+                    testId="pdf-dpi"
+                  />
+                  <p>
+                    Tries lower resolutions down to 60 DPI. Raster sizes are
+                    measured during export.
+                  </p>
+                </>
+              )}
+            </>
+          )}
+        </details>
+      )}
       {preset === "quality" && (
         <div className="flex flex-col gap-3 rounded-xl border border-line p-3.5">
           <RangeRow
@@ -229,8 +325,8 @@ export function DocCompressPanel({
             testId="doc-maxdim"
           />
           <p className="text-xs leading-relaxed text-muted">
-            Quality applies to photos (JPEG) inside the file. PNG images stay
-            lossless and are only resized when you set a largest side.
+            Quality applies to supported embedded images. Masked PDF images stay
+            intact.
           </p>
         </div>
       )}
@@ -244,7 +340,7 @@ export function DocCompressPanel({
           unit={unit}
           onUnit={setUnit}
           originalBytes={file.size}
-          minBytes={smallest}
+          minBytes={kind === "pdf" ? null : smallest}
           invalid={errorField === "targetKB"}
           help={
             <p className="text-xs leading-relaxed text-muted">
@@ -252,11 +348,10 @@ export function DocCompressPanel({
                 <span data-testid="min-achievable">
                   Smallest measured result while keeping the{" "}
                   {kind === "pdf" ? "PDF's text and vectors" : "file editable"}:{" "}
-                  {formatBytes(smallest)} (photos at quality{" "}
-                  {DOC_STRONGEST.quality}, at most {DOC_STRONGEST.maxDim} px).
+                  {formatBytes(smallest)} across tested settings.
                 </span>
               ) : (
-                "Measuring the smallest achievable size…"
+                "Measuring trial files…"
               )}
             </p>
           }
@@ -266,32 +361,45 @@ export function DocCompressPanel({
       <SizeEstimate
         original={file.size}
         estimate={unreachable ? null : est}
-        label={preset === "custom" ? "Expected result" : "Result"}
+        label={
+          raster
+            ? "Text-preserving trial"
+            : preset === "custom"
+              ? "Expected result"
+              : "Result"
+        }
         kind={exact ? "exact" : "estimate"}
         busy={preset === "quality" ? trial?.key !== qKey : busy && est === null}
-        pendingText={unreachable ? "Not reachable" : "Measuring…"}
+        pendingText={unreachable ? "Above target in trials" : "Measuring…"}
         detail={
           <>
             {preset === "custom" && est !== null && !unreachable
-              ? "At least this size and at most your target: the search keeps the best quality that fits. "
+              ? "A measured trial fits. The full search may choose a higher quality. "
               : ""}
-            {images === 0
-              ? "This file has no JPEG or PNG images, so only its structure can be optimised. "
+            {!busy && images === 0
+              ? kind === "pdf"
+                ? "No eligible embedded image found in these trials. "
+                : "No eligible image found. "
               : ""}
-            {WHAT[kind]}
+            {raster
+              ? "These trials preserve text. Rasterization is enabled for export."
+              : WHAT[kind]}
           </>
         }
       />
 
-      {unreachable && (
+      {unreachable && kind === "pdf" && (
+        <p className="text-sm">
+          The smallest text-preserving trial exceeds your target. Export to try
+          the full search, increase the target or allow rasterization under
+          Advanced settings.
+        </p>
+      )}
+      {unreachable && kind !== "pdf" && (
         <TargetWarning
           target={targetBytes!}
           smallest={smallest!}
-          detail={
-            kind === "pdf"
-              ? "without turning pages into pictures"
-              : "while keeping the file editable"
-          }
+          detail={"while keeping the file editable"}
           resizing={false}
           actions={[
             {

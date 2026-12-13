@@ -44,7 +44,9 @@ function pixels(
   return ctx.getImageData(0, 0, w, h);
 }
 
+import { browserQpdf } from "@/lib/browserSecurity";
 const platform: Platform = {
+  qpdf: browserQpdf(new AbortController().signal),
   async toPng(bytes, mime) {
     const bmp = await bitmap(bytes, mime);
     const canvas = new OffscreenCanvas(bmp.width, bmp.height);
@@ -54,10 +56,23 @@ const platform: Platform = {
       await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer(),
     );
   },
-  async recodeJpeg(bytes, quality, maxDim) {
+  async recodeJpeg(bytes, quality, maxDim, raw) {
     let bmp: ImageBitmap;
     try {
-      bmp = await bitmap(bytes, "image/jpeg");
+      if (raw) {
+        const data = new ImageData(raw.width, raw.height);
+        for (
+          let i = 0, j = 0;
+          i < data.data.length;
+          i += 4, j += raw.channels
+        ) {
+          data.data[i] = bytes[j];
+          data.data[i + 1] = bytes[j + (raw.channels === 3 ? 1 : 0)];
+          data.data[i + 2] = bytes[j + raw.channels - 1];
+          data.data[i + 3] = 255;
+        }
+        bmp = await createImageBitmap(data);
+      } else bmp = await bitmap(bytes, "image/jpeg");
     } catch {
       return null; // a JPEG variant the browser can't decode: leave that image as it is
     }

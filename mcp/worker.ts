@@ -98,7 +98,14 @@ async function processFiles({ root, files, steps }: Request) {
       outputs.push({ name, bytes });
     } else if (id === "pdf-to-word" || id === "pdf-to-text") {
       const { readPdf } = await import("./pdf");
-      outputs.push(await readPdf(inputs[0], id, String(params.pages ?? "")));
+      outputs.push(
+        await readPdf(
+          inputs[0],
+          id,
+          String(params.pages ?? ""),
+          String(params.mode ?? "layout"),
+        ),
+      );
     } else if (registry.get(id)) {
       for (const input of inputs) outputs.push(await image(id, input, params));
     } else {
@@ -112,6 +119,7 @@ async function processFiles({ root, files, steps }: Request) {
     )
       throw Error("LIMIT");
     if (
+      id !== "pdf-compress" &&
       params.preset === "custom" &&
       outputs.some((o) => o.bytes.length > Number(params.targetKB) * 1024)
     )

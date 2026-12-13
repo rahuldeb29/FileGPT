@@ -1085,7 +1085,15 @@ export function DocumentOrganizer({
             if (plan.length === 1 && plan[0].op === "undo") return doUndo();
             if (plan.length === 1 && plan[0].op === "redo") return doRedo();
             const cut = plan.findIndex((p) =>
-              ["compress", "metadata", "zip", "pdf"].includes(p.op),
+              [
+                "compress",
+                "word",
+                "scanWord",
+                "strongPdf",
+                "metadata",
+                "zip",
+                "pdf",
+              ].includes(p.op),
             );
             const next = organize(
               state,
@@ -1096,6 +1104,36 @@ export function DocumentOrganizer({
               newId,
             );
             if (cut >= 0) {
+              // Avoid rebuilding a single untouched PDF. Rebuilding strips forms,
+              // attachments and signatures before the actual operation can inspect them.
+              const source = next.sources[0];
+              if (
+                next.kind === "pdf" &&
+                next.sources.length === 1 &&
+                next.order.length === source.itemCount &&
+                next.order.every((id, i) => {
+                  const item = next.items[id];
+                  return (
+                    item.sourceId === source.id &&
+                    item.index === i &&
+                    !item.rotation
+                  );
+                })
+              ) {
+                const raw = bytes.current.get(source.id)!;
+                const { execute } = await import("@/lib/assistant");
+                onUseResults(
+                  await execute(
+                    [
+                      new File([raw.bytes.slice().buffer], raw.name, {
+                        type: "application/pdf",
+                      }),
+                    ],
+                    plan.slice(cut),
+                  ),
+                );
+                return;
+              }
               const layout = adapter.plan(next);
               const input = layout.sourceIds.map((id) => ({
                 ...bytes.current.get(id)!,

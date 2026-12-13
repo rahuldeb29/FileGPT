@@ -24,7 +24,9 @@ import {
 } from "pdf-lib";
 import { JobFailure, jobError } from "@/core/contracts/job";
 import { parsePages, parseRanges } from "@/core/docs/pages";
-import { formatBytes } from "@/core/limits";
+import { structural, geometry } from "./pdfStructure";
+import type { Qpdf } from "./security";
+import { unzlibSync } from "fflate";
 import {
   stem,
   type EngineInput,
@@ -631,11 +633,12 @@ export type JpegRecoder = (
   bytes: Uint8Array,
   quality: number,
   maxDim: number | null,
+  raw?: { width: number; height: number; channels: 1 | 3 },
 ) => Promise<{ bytes: Uint8Array; width: number; height: number } | null>;
 
 export type { CompressLevel } from "@/core/compress/levels";
 
-function isRecodableJpeg(stream: PDFRawStream): boolean {
+function isRecodableImage(stream: PDFRawStream): boolean {
   const d = stream.dict;
   if (d.lookup(PDFName.of("Subtype")) !== PDFName.of("Image")) return false;
   const filter = d.lookup(PDFName.of("Filter"));
@@ -644,40 +647,60 @@ function isRecodableJpeg(stream: PDFRawStream): boolean {
     (filter instanceof PDFArray &&
       filter.size() === 1 &&
       filter.lookup(0) === PDFName.of("DCTDecode"));
-  if (!isDct || d.has(PDFName.of("Decode")) || d.has(PDFName.of("Mask")))
+  if (
+    ["Decode", "Mask", "SMask", "ImageMask", "DecodeParms", "SMaskInData"].some(
+      (k) => d.has(PDFName.of(k)),
+    )
+  )
     return false;
   const cs = d.lookup(PDFName.of("ColorSpace"));
-  if (cs === PDFName.of("DeviceRGB") || cs === PDFName.of("DeviceGray"))
-    return true;
-  if (cs instanceof PDFArray && cs.lookup(0) === PDFName.of("ICCBased")) {
-    const profile = cs.lookup(1);
-    const n =
-      profile instanceof PDFRawStream
-        ? profile.dict.lookup(PDFName.of("N"))
-        : undefined;
-    return n instanceof PDFNumber && (n.asNumber() === 3 || n.asNumber() === 1);
-  }
-  return false; // CMYK, Indexed and others are left untouched
+  return (
+    (isDct ||
+      (filter === PDFName.of("FlateDecode") &&
+        Number(d.lookup(PDFName.of("BitsPerComponent"))) === 8)) &&
+    (cs === PDFName.of("DeviceRGB") || cs === PDFName.of("DeviceGray"))
+  );
 }
 
 export async function compressOnce(
   input: EngineInput,
   level: CompressLevel,
   recode: JpegRecoder,
-): Promise<{ bytes: Uint8Array; images: number; recoded: number }> {
-  const doc = await loadPdf(input);
+  qpdf?: Qpdf,
+) {
+  const base = await structural(input.bytes, qpdf);
+  const unchanged = { bytes: base.bytes, images: 0, recoded: 0 };
+  if (level.quality === null || !base.info.sizes.images) return unchanged;
+  const doc = await loadPdf({ ...input, bytes: base.bytes });
   let images = 0;
   let recoded = 0;
   if (level.quality !== null) {
     for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
-      if (!(obj instanceof PDFRawStream) || !isRecodableJpeg(obj)) continue;
+      if (!(obj instanceof PDFRawStream) || !isRecodableImage(obj)) continue;
       images++;
-      const hasSoftMask = obj.dict.has(PDFName.of("SMask"));
-      const result = await recode(
-        obj.contents,
-        level.quality,
-        hasSoftMask ? null : level.maxDim,
-      );
+      const width = Number(obj.dict.lookup(PDFName.of("Width"))),
+        height = Number(obj.dict.lookup(PDFName.of("Height")));
+      if (!(width > 0 && height > 0 && width * height <= 16000000)) continue;
+      const channels =
+        obj.dict.lookup(PDFName.of("ColorSpace")) === PDFName.of("DeviceGray")
+          ? 1
+          : 3;
+      const raw =
+        obj.dict.lookup(PDFName.of("Filter")) === PDFName.of("FlateDecode")
+          ? { width, height, channels: channels as 1 | 3 }
+          : undefined;
+      let result;
+      try {
+        const pixels = raw
+          ? unzlibSync(obj.contents, {
+              out: new Uint8Array(width * height * channels + 1),
+            })
+          : obj.contents;
+        if (raw && pixels.length !== width * height * channels) continue;
+        result = await recode(pixels, level.quality, level.maxDim, raw);
+      } catch {
+        continue;
+      }
       if (!result || result.bytes.length >= obj.contents.length * 0.95)
         continue;
       const dict = obj.dict.clone(doc.context);
@@ -691,7 +714,17 @@ export async function compressOnce(
       recoded++;
     }
   }
-  return { bytes: await save(doc), images, recoded };
+  if (!recoded) return { ...unchanged, images };
+  const bytes = await doc.save({
+    useObjectStreams: true,
+    updateFieldAppearances: false,
+  });
+  if (
+    bytes.length >= base.bytes.length ||
+    geometry(await loadPdf({ ...input, bytes })) !== base.shape
+  )
+    return { ...unchanged, images };
+  return { bytes, images, recoded };
 }
 
 export const PDF_PRESETS = DOC_PRESETS;
@@ -717,11 +750,19 @@ function interpolateLevel(
 
 export async function compressPdf(
   input: EngineInput,
-  opts: { level?: CompressLevel; targetBytes?: number },
+  opts: {
+    level?: CompressLevel;
+    targetBytes?: number;
+    qpdf?: Qpdf;
+    downsample?: boolean;
+  },
   recode: JpegRecoder,
   progress: Progress = noop,
 ): Promise<EngineResult> {
   const original = input.bytes.length;
+  progress(0, "Checking resources and optimising streams");
+  const base = await structural(input.bytes, opts.qpdf);
+  const start = Date.now();
   let best: {
     bytes: Uint8Array;
     images: number;
@@ -732,14 +773,16 @@ export async function compressPdf(
     ? LADDER
     : [opts.level ?? PDF_PRESETS.balanced];
   for (let i = 0; i < levels.length; i++) {
-    const level = levels[i]!;
+    if (i && Date.now() - start > 90000) break;
+    const level =
+      opts.downsample === false ? { ...levels[i], maxDim: null } : levels[i]!;
     progress(
       i / levels.length,
       level.quality === null
         ? "Optimising structure"
         : `Re-encoding images at quality ${level.quality}`,
     );
-    const r = await compressOnce(input, level, recode);
+    const r = await compressOnce(input, level, recode, opts.qpdf);
     if (!best || r.bytes.length < best.bytes.length) best = { ...r, level };
     if (opts.targetBytes && r.bytes.length <= opts.targetBytes) {
       best = { ...r, level }; // gentlest ladder step that meets the target
@@ -756,10 +799,9 @@ export async function compressPdf(
             (i + (k + 1) / 4) / levels.length,
             `Fine-tuning at quality ${between.quality}`,
           );
-          const rr = await compressOnce(input, between, recode);
+          const rr = await compressOnce(input, between, recode, opts.qpdf);
           if (rr.bytes.length <= opts.targetBytes) {
-            if (rr.bytes.length > best.bytes.length)
-              best = { ...rr, level: between };
+            if (rr.recoded) best = { ...rr, level: between };
             lo = t;
           } else hi = t;
         }
@@ -771,31 +813,48 @@ export async function compressPdf(
   const b = best!;
   const useOriginal = b.bytes.length >= original; // never hand back something bigger
   const outBytes = useOriginal ? input.bytes.slice() : b.bytes;
-  if (opts.targetBytes && outBytes.length > opts.targetBytes) {
-    throw new JobFailure(
-      jobError(
-        "TARGET_UNREACHABLE",
-        `The smallest this PDF gets without rasterising its pages is ${formatBytes(outBytes.length)}, above your ${formatBytes(opts.targetBytes)} target.${b.images === 0 ? " It has no JPEG images to re-encode; its size is mostly text, fonts or vector graphics." : ""}`,
-        { bestBytes: outBytes.length, target: opts.targetBytes },
-      ),
-    );
-  }
+  const missed =
+    opts.targetBytes !== undefined && outBytes.length > opts.targetBytes;
   const notes = [
-    b.level.quality === null
-      ? "Lossless structural optimisation: objects were packed into compressed object streams."
-      : `${b.recoded} of ${plural(b.images, "JPEG image")} re-encoded at quality ${b.level.quality}${b.level.maxDim ? `, longest side at most ${b.level.maxDim}px` : ""}.`,
-    "Text stays selectable and searchable. Links, bookmarks, form fields and document structure are untouched; only image data changes.",
+    b.recoded
+      ? `${b.recoded} images re-encoded at quality ${b.level.quality}${b.level.maxDim ? ", longest side at most " + b.level.maxDim + "px" : ""}.`
+      : "Structural trials completed without re-encoding images.",
   ];
   if (useOriginal)
     notes.unshift(
-      "No smaller version could be produced, so the original bytes are returned unchanged.",
+      "No additional size reduction was found with the current preservation settings. Returning the original file.",
+    );
+  if (missed)
+    notes.push(
+      "Above target. Try a larger limit or explicitly allow page rasterization in Extreme settings.",
+    );
+  if (base.failed)
+    notes.push(
+      "qpdf could not validate a rewrite. Used the remaining structural trials.",
     );
   return {
     outputs: [pdfOut(`${stem(input.name)}-compressed.pdf`, outBytes)],
     notes,
     facts: {
+      Strategy: base.engine + (b.recoded ? " + image optimization" : ""),
+      "Lossless bytes": base.bytes.length,
+      ...(b.recoded
+        ? { "Image side limit": b.level.maxDim ?? "Original" }
+        : {}),
+      "Text-preserving bytes": outBytes.length,
+      "Original bytes": original,
+      "Output bytes": outBytes.length,
+      Reduction: ((1 - outBytes.length / original) * 100).toFixed(1) + "%",
+      ...(opts.targetBytes
+        ? {
+            "Target bytes": opts.targetBytes,
+            "Target met": missed ? "No" : "Yes",
+          }
+        : {}),
+      "Image bytes": base.info.sizes.images,
+      "Font bytes": base.info.sizes.fonts,
       "Images re-encoded": `${b.recoded} / ${b.images}`,
-      ...(b.level.quality ? { Quality: b.level.quality } : {}),
+      ...(b.recoded && b.level.quality ? { Quality: b.level.quality } : {}),
     },
   };
 }

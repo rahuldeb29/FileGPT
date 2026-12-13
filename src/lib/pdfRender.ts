@@ -44,7 +44,12 @@ export async function openPdf(
   );
   const worker = m.PDFWorker.create({ port });
   // A copy: PDF.js transfers the buffer to its worker, and the original must stay intact.
-  const task = m.getDocument({ data: bytes.slice(), worker, password });
+  const task = m.getDocument({
+    data: bytes.slice(),
+    worker,
+    password,
+    verbosity: 0,
+  });
   const close = () => {
     void task.destroy().finally(() => {
       worker.destroy();
@@ -202,11 +207,44 @@ export async function runMainOp(
       facts = { Pages: pages.length };
     } else if (id === "pdf-to-word") {
       const { pdfWord } = await import("@/engines/pdfWord");
-      outputs.push(await pdfWord(input, doc, pages, progress, signal));
-      notes.push(
-        "Editable horizontal text, simple tables and supported JPEGs. Check reading order and layout in Word.",
+      const { wordRecognition } = await import("./wordRecognition");
+      const settings = parsed.data as { mode: string; language: string };
+      const session = wordRecognition(
+        input.bytes,
+        doc,
+        pages,
+        settings.language,
+        signal,
+        progress,
       );
-      facts = { Pages: pages.length };
+      try {
+        outputs.push(
+          await pdfWord(input, doc, pages, progress, signal, {
+            ...settings,
+            scan: session.scan,
+            decodeImage:session.decodeImage,
+            visual: session.visual,
+            notes,
+          }),
+        );
+      } finally {
+        session.close();
+      }
+      if (settings.mode !== "visual")
+        notes.push(
+          "Review small print, tables, fonts and pagination in Word. OCR can misread characters.",
+        );
+      facts = {
+        "Source pages": pages.length,
+        Conversion:
+          settings.mode === "visual"
+            ? "Visual copy (images)"
+            : settings.mode === "flow"
+              ? "Maximum editability"
+              : settings.mode === "ocr"
+                ? "OCR conversion"
+                : "Preserve layout",
+      };
     } else if (id === "pdf-to-text") {
       const parts: string[] = [];
       let empty = 0;

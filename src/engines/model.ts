@@ -1,6 +1,6 @@
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 const url =
   "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx";
 const sha = "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8";
@@ -8,8 +8,7 @@ const valid = (data: Uint8Array) =>
   data.length === 4574861 &&
   createHash("sha256").update(data).digest("hex") === sha;
 export async function model() {
-  const dir = join(process.cwd(), ".model-cache");
-  const file = join(dir, "u2netp.onnx");
+  const file = join(process.cwd(), ".model-cache", "u2netp.onnx");
   const local = await readFile(file).catch(() => null);
   if (local && valid(local)) return new Uint8Array(local);
   const response = await fetch(url, {
@@ -29,7 +28,7 @@ export async function model() {
   }
   if (!valid(bytes)) throw Error("Model integrity check failed.");
   try {
-    await mkdir(dir, { recursive: true });
+    await mkdir(dirname(file), { recursive: true });
     await writeFile(file, bytes, { flag: "wx" });
   } catch {
     /* Read-only deployments can still serve verified weights. */

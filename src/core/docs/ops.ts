@@ -130,7 +130,7 @@ export const COMPRESS_PRESETS = [
 ] as const;
 export type CompressPreset = (typeof COMPRESS_PRESETS)[number];
 
-const compressParams = () =>
+const compressParams = (pdf = false) =>
   z
     .object({
       preset: z.enum(COMPRESS_PRESETS).default("balanced"),
@@ -138,7 +138,21 @@ const compressParams = () =>
       quality: z.coerce.number().int().min(1).max(100).default(70),
       /** preset "quality": longest side of embedded images in pixels; 0 keeps their size. */
       maxDim: z.coerce.number().int().min(0).max(20000).default(0),
-      targetKB: z.coerce.number().min(1).max(512000).optional(),
+      targetKB: pdf
+        ? z.coerce.number().positive().optional()
+        : z.coerce.number().min(1).max(512000).optional(),
+      ...(pdf
+        ? {
+            rasterize: z.boolean().default(false),
+            grayscale: z.boolean().default(false),
+            downsample: z.boolean().default(true),
+            dpi: z.coerce.number().int().min(60).max(200).default(144),
+            preserveText: z.boolean().optional(),
+            preserveVectors: z.boolean().optional(),
+            preserveForms: z.boolean().optional(),
+            preserveLinks: z.boolean().optional(),
+          }
+        : {}),
     })
     .refine((v) => v.preset !== "custom" || v.targetKB !== undefined, {
       message: "Enter a maximum size.",
@@ -524,10 +538,10 @@ export const DOC_OPS: readonly DocOp[] = [
     glyph: "compress",
     mcp: "compress",
     description: "Shrink PDFs while keeping text selectable.",
-    lead: "Reduce PDF size by optimising its structure and re-encoding embedded photos. Text, links, bookmarks and forms are never removed, and pages are never turned into pictures.",
+    lead: "Optimize streams and embedded images. Text and vectors stay intact unless you explicitly allow page rasterization.",
     accepts: PDF,
     outputs: ["pdf"],
-    params: compressParams(),
+    params: compressParams(true),
     fields: compressFields("PDF"),
     keywords: ["reduce", "smaller", "optimise", "kb", "mb"],
   }),
@@ -662,13 +676,29 @@ export const DOC_OPS: readonly DocOp[] = [
     intent: "convert",
     glyph: "convert",
     mcp: "convert",
-    description: "Convert selectable text to editable Word paragraphs.",
-    lead: "Rebuild horizontal text, simple aligned tables and direct JPEG images. Images follow the text on each page. Scans, complex columns, exact spacing and other graphics are unsupported.",
+    description: "Convert native and scanned PDFs into editable Word documents.",
+    lead: "Use native text where possible and local OCR for scans. OCR loads about 4 MB of engine files plus 2 to 3 MB of language data from this app. Review fonts and reading order.",
     accepts: PDF,
     outputs: ["docx"],
     runtime: "main",
-    params: z.object({ pages: z.string().max(500).default("") }),
-    fields: [pagesField()],
+    params: z.object({
+      pages: z.string().max(500).default(""),
+      mode: z.enum(["layout", "flow", "ocr", "visual"]).default("layout"),
+      language: z.enum(["eng", "spa"]).default("eng"),
+    }),
+    fields: [
+      sel("mode", "Conversion mode", [
+        ["layout", "Preserve layout (recommended)"],
+        ["flow", "Maximum editability"],
+        ["ocr", "OCR conversion"],
+        ["visual", "Visual copy (page images, no editable text)"],
+      ]),
+      sel("language", "OCR language", [
+        ["eng", "English"],
+        ["spa", "Spanish"],
+      ]),
+      pagesField(),
+    ],
   }),
   op({
     id: "pdf-to-text",

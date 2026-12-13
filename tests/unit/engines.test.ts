@@ -180,14 +180,14 @@ describe("PDF engine", () => {
     expect(tiny.outputBytes).toBeLessThanOrEqual(
       fixture("text-3p.pdf").bytes.length,
     );
-    const err = await failure(
-      run("pdf-compress", ["photos-2p.pdf"], {
-        preset: "custom",
-        targetKB: 10,
-      }),
+    const missed = await run("pdf-compress", ["photos-2p.pdf"], {
+      preset: "custom",
+      targetKB: 10,
+    });
+    expect(missed.facts?.["Target met"]).toBe("No");
+    expect(missed.outputBytes).toBeLessThan(
+      fixture("photos-2p.pdf").bytes.length,
     );
-    expect(err?.code).toBe("TARGET_UNREACHABLE");
-    expect(err?.message).toMatch(/smallest this PDF gets/);
   }, 120_000);
   it("converts images to PDF, one page each", async () => {
     const r = await runDocOp(
