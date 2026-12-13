@@ -192,7 +192,7 @@ const compressTarget: Runner<z.output<typeof compressTargetParams>> = async (
 
   if (!result.ok) {
     const hint = !p.allowResize
-      ? "Try a larger target, allow lower quality, or allow FileForge to reduce the dimensions."
+      ? "Try a larger target, allow lower quality, or allow FileGPT to reduce the dimensions."
       : lossy
         ? "Try a larger target or allow a lower minimum quality."
         : "PNG is lossless: try JPEG or WebP, or a larger target.";

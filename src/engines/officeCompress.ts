@@ -209,7 +209,7 @@ export async function compressOffice(
     throw new JobFailure(
       jobError(
         "TARGET_UNREACHABLE",
-        `The smallest this ${kind.toUpperCase()} gets while staying editable is ${formatBytes(outBytes.length)}, above your ${formatBytes(opts.targetBytes)} target.${b.images === 0 ? " It has no JPEG or PNG images to shrink; its size is text, formatting or other media." : " The rest is text, formatting, fonts or media FileForge can't re-encode (such as video, EMF or GIF)."}`,
+        `The smallest this ${kind.toUpperCase()} gets while staying editable is ${formatBytes(outBytes.length)}, above your ${formatBytes(opts.targetBytes)} target.${b.images === 0 ? " It has no JPEG or PNG images to shrink; its size is text, formatting or other media." : " The rest is text, formatting, fonts or media FileGPT can't re-encode (such as video, EMF or GIF)."}`,
         { bestBytes: outBytes.length, target: opts.targetBytes },
       ),
     );

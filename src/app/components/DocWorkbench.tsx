@@ -663,7 +663,7 @@ function FileList({
           onDragStart={(e) => {
             setDrag(it.id);
             e.dataTransfer.effectAllowed = "move";
-            e.dataTransfer.setData("application/x-fileforge-item", it.id);
+            e.dataTransfer.setData("application/x-filegpt-item", it.id);
           }}
           onDragOver={(e) => {
             if (drag && drag !== it.id) e.preventDefault();
@@ -933,7 +933,7 @@ export function ResultPanel({
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = `fileforge-${op.slug}.zip`;
+    a.download = `filegpt-${op.slug}.zip`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   };

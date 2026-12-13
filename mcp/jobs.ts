@@ -58,7 +58,7 @@ export function start(
       clearTimeout(timer);
       signal.removeEventListener("abort", cancel);
       child.kill();
-      const folder = "FileForge-" + id;
+      const folder = "FileGPT-" + id;
       const dir = join(request.root, folder);
       let created = false;
       try {

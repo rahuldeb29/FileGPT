@@ -1,8 +1,8 @@
 import { MCPIntegrationCard } from "../components/MCPIntegrationCard";
 import { McpManifest } from "../components/McpManifest";
-export const metadata = { title: "MCP Integrations — FileForge" };
+export const metadata = { title: "MCP Integrations — FileGPT" };
 const args = [
-  "/absolute/path/to/FileForge/mcp/launch.cjs",
+  "/absolute/path/to/FileGPT/mcp/launch.cjs",
   "/absolute/path/to/inbox",
 ];
 const command = 'node "' + args.join('" "') + '"';
@@ -18,7 +18,7 @@ export default function McpPage() {
           Your files. Your favorite AI assistant.
         </h1>
         <p className="leading-relaxed text-muted">
-          Give your assistant access to a dedicated folder. FileForge processes
+          Give your assistant access to a dedicated folder. FileGPT processes
           files on your machine and returns file names, sizes and relative
           output paths to the client.
         </p>
@@ -28,7 +28,7 @@ export default function McpPage() {
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted">
           <li>
             Install Node.js 22.18 or newer and run <code>npm ci</code> in the
-            FileForge repository, including development dependencies.
+            FileGPT repository, including development dependencies.
           </li>
           <li>
             Create an inbox with only the files you want to share. The client
@@ -45,19 +45,19 @@ export default function McpPage() {
       <div className="grid gap-4 md:grid-cols-2">
         <MCPIntegrationCard
           name="Codex"
-          detail="Run in your terminal. Check registration with codex mcp get fileforge."
-          config={"codex mcp add fileforge -- " + command}
+          detail="Run in your terminal. Check registration with codex mcp get filegpt."
+          config={"codex mcp add filegpt -- " + command}
         />
         <MCPIntegrationCard
           name="Claude Code"
           detail="Run in the desired project. Check /mcp in Claude Code. Client verification pending."
-          config={"claude mcp add --transport stdio fileforge -- " + command}
+          config={"claude mcp add --transport stdio filegpt -- " + command}
         />
         <MCPIntegrationCard
           name="Claude Desktop"
           detail="Open Settings → Developer → Edit Config. Merge this entry into claude_desktop_config.json. Client verification pending."
           config={JSON.stringify(
-            { mcpServers: { fileforge: config } },
+            { mcpServers: { filegpt: config } },
             null,
             2,
           )}
@@ -110,7 +110,7 @@ export default function McpPage() {
         <p className="mt-2 leading-relaxed text-muted">
           If startup fails, use the full path to Node and check that both paths
           exist. For file errors, supply a plain file name and check the 50 MiB
-          total limit. Results appear in a new FileForge folder inside the
+          total limit. Results appear in a new FileGPT folder inside the
           inbox. Run <code>npm run test:mcp</code> from the repository to test
           both transports.
         </p>

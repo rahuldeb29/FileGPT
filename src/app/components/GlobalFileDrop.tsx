@@ -94,7 +94,7 @@ export function GlobalFileDrop() {
         if (ingestFiles(files, "drop", e) && !hadTarget)
           nav.current.router.push("/#workbench");
       } catch (err) {
-        console.error("FileForge: could not read the dropped files", err);
+        console.error("FileGPT: could not read the dropped files", err);
       }
     };
     const onPaste = (e: ClipboardEvent) => {
@@ -149,7 +149,7 @@ export function GlobalFileDrop() {
           <UploadIcon size={28} />
         </span>
         <p className="text-3xl font-bold tracking-tight text-ink">
-          Drop to open in FileForge
+          Drop to open in FileGPT
         </p>
         <p className="text-sm text-muted">Your files stay on this device.</p>
       </div>

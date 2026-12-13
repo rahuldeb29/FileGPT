@@ -78,7 +78,7 @@ export function parseJson(src: string): unknown {
 function guardXml(src: string): void {
   if (/<!ENTITY/i.test(src))
     throw fail(
-      "This XML declares entities. FileForge refuses entity declarations to prevent expansion attacks.",
+      "This XML declares entities. FileGPT refuses entity declarations to prevent expansion attacks.",
     );
   const valid = XMLValidator.validate(src);
   if (valid !== true)

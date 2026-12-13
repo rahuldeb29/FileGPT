@@ -73,13 +73,13 @@ export function Navbar() {
         <Link
           href="/"
           className="mr-2 flex shrink-0 items-center gap-2 rounded-lg text-ink xl:mr-4"
-          aria-label="FileForge home"
+          aria-label="FileGPT home"
         >
           <span className="flex size-8 items-center justify-center rounded-lg bg-ember text-white">
             <AnvilMark size={18} />
           </span>
           <span className="hidden text-lg font-bold tracking-tight min-[440px]:inline">
-            FileForge
+            FileGPT
           </span>
         </Link>
 

@@ -192,7 +192,7 @@ export function createProcessingWorker(): WorkerLike {
     new URL("../worker/processing.worker.ts", import.meta.url),
     {
       type: "module",
-      name: "fileforge-processing",
+      name: "filegpt-processing",
     },
   ) as unknown as WorkerLike;
 }

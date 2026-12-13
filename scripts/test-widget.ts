@@ -22,7 +22,7 @@ async function test() {
     });
     assert.ok(!result.isError);
     const { contents } = await client.readResource({
-      uri: "ui://fileforge/image-studio.html",
+      uri: "ui://filegpt/image-studio.html",
     });
     const browser = await chromium.launch();
     try {

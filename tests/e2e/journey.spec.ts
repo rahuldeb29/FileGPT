@@ -179,7 +179,7 @@ test("MCP navigation exposes local setups and distinguishes ChatGPT development"
     "Your files. Your favorite AI assistant.",
   );
   await expect(page.locator("main article")).toHaveCount(4);
-  await expect(page.getByText(/codex mcp add fileforge/)).toBeVisible();
+  await expect(page.getByText(/codex mcp add filegpt/)).toBeVisible();
   await expect(page.getByText(/ChatGPT · In development/)).toBeVisible();
   await page.locator("main summary").click();
   await expect(page.getByTestId("mcp-manifest")).toContainText("pdf-merge");

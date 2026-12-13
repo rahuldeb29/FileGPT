@@ -12,7 +12,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FileForge — Every tool you need for your files, in one place",
+  title: "FileGPT — Every tool you need for your files, in one place",
   description:
     "Merge, split, compress and convert PDFs, Word, PowerPoint and Excel files, images, archives and data, for free. Files are processed on your device and never uploaded.",
 };

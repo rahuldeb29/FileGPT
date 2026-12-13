@@ -4,11 +4,11 @@ import { createServer } from "node:http";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 
-const uri = "ui://fileforge/image-studio.html";
+const uri = "ui://filegpt/image-studio.html";
 const mimeType = "text/html;profile=mcp-app";
 const text = readFileSync(join(__dirname, "widget.html"), "utf8");
 export function widget() {
-  const server = new McpServer({ name: "fileforge-widget", version: "0.1.0" });
+  const server = new McpServer({ name: "filegpt-widget", version: "0.1.0" });
   server.registerResource("Image Studio", uri, { mimeType }, async () => ({
     contents: [
       {
@@ -23,7 +23,7 @@ export function widget() {
     "open_image_studio",
     {
       description:
-        "Open FileForge for local image resizing and conversion. Select a file in the panel.",
+        "Open FileGPT for local image resizing and conversion. Select a file in the panel.",
       inputSchema: {},
       annotations: {
         readOnlyHint: true,
@@ -36,7 +36,7 @@ export function widget() {
       content: [
         {
           type: "text",
-          text: "Choose an image in FileForge to process it locally.",
+          text: "Choose an image in FileGPT to process it locally.",
         },
       ],
     }),

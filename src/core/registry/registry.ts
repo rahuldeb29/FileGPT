@@ -4,7 +4,7 @@ import type { OperationDefinition, OperationId } from "../contracts/operation";
 import { BUILT_IN_OPERATIONS } from "./operations";
 
 /**
- * The operation registry: the single place that lists what FileForge can do.
+ * The operation registry: the single place that lists what FileGPT can do.
  * UI tool cards, parameter forms and worker dispatch are all derived from it.
  */
 export class OperationRegistry {

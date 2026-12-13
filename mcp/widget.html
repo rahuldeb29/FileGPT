@@ -57,7 +57,7 @@
     </style>
   </head>
   <body>
-    <h2>FileForge · Image Studio</h2>
+    <h2>FileGPT · Image Studio</h2>
     <p>Pick a file on this device. Your image stays in this panel.</p>
     <form>
       <input
@@ -148,7 +148,7 @@
           if (!valid) throw Error("Output validation failed.");
           if (version !== current) return;
           link.href = preview.src = URL.createObjectURL(blob);
-          link.download = "FileForge." + ext;
+          link.download = "FileGPT." + ext;
           link.hidden = preview.hidden = false;
           message.textContent =
             canvas.width +

@@ -1,4 +1,4 @@
-# FileForge local MCP
+# FileGPT local MCP
 
 Install Node 22.18+ and run `npm ci` in the checkout with dev dependencies. Generate fixtures with `npm run fixtures:docs` and `npm run fixtures:office` if missing. Use `npm run test:mcp` to exercise both transports. See /mcp for copyable configurations.
 
@@ -12,18 +12,18 @@ Create an empty, dedicated inbox outside the repository. Copy only authorized fi
 
 ```powershell
 $launcher = (Resolve-Path mcp/launch.cjs).Path
-$inbox = (Resolve-Path "$HOME/FileForgeInbox").Path
-codex mcp add fileforge -- node "$launcher" "$inbox"
-claude mcp add --transport stdio fileforge -- node "$launcher" "$inbox"
+$inbox = (Resolve-Path "$HOME/FileGPTInbox").Path
+codex mcp add filegpt -- node "$launcher" "$inbox"
+claude mcp add --transport stdio filegpt -- node "$launcher" "$inbox"
 ```
 
 Use the command for your client. Claude Desktop can use the following entry in its local configuration after replacing both absolute paths.
 
 ```json
-{"mcpServers":{"fileforge":{"command":"node","args":["C:/FileForge/mcp/launch.cjs","C:/Files/Inbox"]}}}
+{"mcpServers":{"filegpt":{"command":"node","args":["C:/FileGPT/mcp/launch.cjs","C:/Files/Inbox"]}}}
 ```
 
-The entire top level of that folder is granted at launch. Never point it at a shared writable directory or your home directory. Only plain file names are accepted. Links and subdirectories are excluded. File names, operation settings, sizes and output paths pass through the MCP client. For sensitive PDF passwords use the local web tools, since a chat client may retain tool arguments. FileForge does not log credentials.
+The entire top level of that folder is granted at launch. Never point it at a shared writable directory or your home directory. Only plain file names are accepted. Links and subdirectories are excluded. File names, operation settings, sizes and output paths pass through the MCP client. For sensitive PDF passwords use the local web tools, since a chat client may retain tool arguments. FileGPT does not log credentials.
 
 Call `discover` with no arguments for the runtime list, then with an id for the corresponding schema. Call `inspect` with an array of file names under `files`. Use `run` with one operation or `workflow` with ordered steps:
 
@@ -31,7 +31,7 @@ Call `discover` with no arguments for the runtime list, then with an id for the 
 {"files":["photo.jpg"],"steps":[{"id":"resize","params":{"width":800}},{"id":"compress-target","params":{"targetKB":200}}],"background":true}
 ```
 
-Use `status` or `cancel` with the returned id. Up to 100 jobs are remembered in memory. Each job runs in a separate Node process, with a two-minute timeout and a 384 MiB V8 old-space limit. That limit excludes native buffers. Two concurrent jobs, eight steps, twenty inputs, 50 MiB per stage and 100 outputs are supported. Each step receives the previous step's outputs. Final files go into a fresh FileForge-UUID folder. Failed writes trigger cleanup. Original files stay unchanged.
+Use `status` or `cancel` with the returned id. Up to 100 jobs are remembered in memory. Each job runs in a separate Node process, with a two-minute timeout and a 384 MiB V8 old-space limit. That limit excludes native buffers. Two concurrent jobs, eight steps, twenty inputs, 50 MiB per stage and 100 outputs are supported. Each step receives the previous step's outputs. Final files go into a fresh FileGPT-UUID folder. Failed writes trigger cleanup. Original files stay unchanged.
 
 ## HTTP
 

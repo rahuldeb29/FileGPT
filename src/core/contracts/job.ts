@@ -1,7 +1,7 @@
 import type { ImageFormat } from "./file";
 import type { OperationId } from "./operation";
 
-/** Every failure FileForge can report. Stable strings: the UI and tests key off them. */
+/** Every failure FileGPT can report. Stable strings: the UI and tests key off them. */
 export const JOB_ERROR_CODES = [
   "EMPTY_FILE",
   "FILE_TOO_LARGE",

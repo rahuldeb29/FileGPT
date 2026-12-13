@@ -66,7 +66,7 @@ const GLYPHS: Record<Glyph, React.ReactNode> = {
 
 /**
  * A tool's icon: a coloured tile in its file-type category colour with a white glyph, or a
- * short format label for conversions ("JPG", "PDF"). Original FileForge artwork.
+ * short format label for conversions ("JPG", "PDF"). Original FileGPT artwork.
  */
 export function ToolIcon({
   tool,

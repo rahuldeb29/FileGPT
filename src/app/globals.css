@@ -8,7 +8,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * FileForge design tokens.
+ * FileGPT design tokens.
  * Light grey page, white surfaces, near-black ink and one ember accent. Each token is a CSS
  * variable so dark mode only swaps values. Text tokens meet WCAG AA on both page and surface.
  */

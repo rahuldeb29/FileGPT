@@ -71,7 +71,7 @@ export default function Home() {
               All tools
             </h2>
             <p className="mt-2 text-muted">
-              Pick a tool to open it, or drop a file above and FileForge will
+              Pick a tool to open it, or drop a file above and FileGPT will
               suggest the right ones.
             </p>
           </div>
@@ -155,7 +155,7 @@ export default function Home() {
               Your files. Your favorite AI assistant.
             </h2>
             <p className="mt-3 max-w-xl leading-relaxed text-muted">
-              FileForge&apos;s tools are being made available to ChatGPT, Claude
+              FileGPT&apos;s tools are being made available to ChatGPT, Claude
               and other MCP-compatible apps, so you can ask for a conversion
               instead of clicking through one.
             </p>

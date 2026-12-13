@@ -74,7 +74,7 @@ const descriptions = {
 };
 function connect() {
   const server = new Server(
-    { name: "fileforge", version: "0.1.0" },
+    { name: "filegpt", version: "0.1.0" },
     { capabilities: { tools: {} } },
   );
   server.setRequestHandler(ListToolsRequestSchema, async () => ({

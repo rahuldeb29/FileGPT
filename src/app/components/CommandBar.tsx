@@ -46,7 +46,7 @@ export function CommandBar({
         </span>
         <input
           data-testid="command"
-          aria-label="FileForge Assistant"
+          aria-label="FileGPT Assistant"
           placeholder="What would you like to do with your files?"
           className="min-w-0 flex-1 rounded-lg bg-paper px-3 py-3 text-sm"
           value={text}

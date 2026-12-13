@@ -3,7 +3,7 @@
  * Pure types only — no runtime dependencies on the DOM.
  */
 
-/** Formats FileForge can both read and write in Phase 1. */
+/** Formats FileGPT can both read and write in Phase 1. */
 export const IMAGE_FORMATS = ["jpeg", "png", "webp"] as const;
 export type ImageFormat = (typeof IMAGE_FORMATS)[number];
 

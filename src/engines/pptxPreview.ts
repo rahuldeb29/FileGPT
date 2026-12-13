@@ -1,7 +1,7 @@
 /**
  * PowerPoint slide preview model. DOM-free: runs in the preview worker and in Node tests.
  *
- * FileForge draws slide previews itself from the slide XML: positioned text (with theme fonts,
+ * FileGPT draws slide previews itself from the slide XML: positioned text (with theme fonts,
  * sizes and colours), solid/gradient fills, pictures, tables, lines and the master/layout
  * decoration behind each slide. It is a faithful *layout* preview, not PowerPoint's renderer:
  * effects, exact text metrics, charts, SmartArt and EMF/WMF pictures are not drawn, and each
@@ -142,7 +142,7 @@ function parse(xml: string): XNode[] {
     throw new JobFailure(
       jobError(
         "UNSUPPORTED_FORMAT",
-        "This presentation contains a DOCTYPE, which FileForge doesn't process.",
+        "This presentation contains a DOCTYPE, which FileGPT doesn't process.",
       ),
     );
   return parser.parse(xml) as XNode[];

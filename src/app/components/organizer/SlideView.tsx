@@ -9,7 +9,7 @@ import type {
 import type { SlideDeck } from "@/lib/organizer/adapters";
 
 /**
- * Draws FileForge's simplified slide preview: positioned text, fills, pictures, tables and
+ * Draws FileGPT's simplified slide preview: positioned text, fills, pictures, tables and
  * lines from the slide XML. Everything is sized in container-query units, so one model renders
  * crisply at thumbnail and preview sizes.
  */

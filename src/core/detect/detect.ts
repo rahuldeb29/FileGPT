@@ -49,8 +49,8 @@ export function detectFile(
   if (!isImageFormat(kind)) {
     const message =
       kind === "unknown"
-        ? "We couldn't recognise this file. FileForge currently works with JPEG, PNG and WebP images."
-        : `${info.label} files aren't supported yet. FileForge currently works with JPEG, PNG and WebP images.`;
+        ? "We couldn't recognise this file. FileGPT currently works with JPEG, PNG and WebP images."
+        : `${info.label} files aren't supported yet. FileGPT currently works with JPEG, PNG and WebP images.`;
     return {
       ok: false,
       error: jobError("UNSUPPORTED_FORMAT", message, { kind }),
@@ -93,7 +93,7 @@ export function detectFile(
   } else if (!info.extensions.includes(ext)) {
     warnings.push({
       code: "EXTENSION_MISMATCH",
-      message: `Named .${ext} but the contents are ${info.label}. FileForge will treat it as ${info.label}.`,
+      message: `Named .${ext} but the contents are ${info.label}. FileGPT will treat it as ${info.label}.`,
     });
   }
 
