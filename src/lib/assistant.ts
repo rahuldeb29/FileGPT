@@ -12,10 +12,22 @@ const operations = executionSchema(
   [...DOC_OPS, ...registry.list()].map((o) => o.id),
 );
 
-export async function execute(files: File[], plan: Plan) {
+export async function execute(files: File[], plan: Plan, signal?: AbortSignal) {
   const client = new WorkerClient(createProcessingWorker);
+  let current: ReturnType<typeof runDocJob> | undefined;
+  const stop = () => {
+    client.cancel();
+    current?.cancel();
+  };
+  const documentJob = (...args: Parameters<typeof runDocJob>) => {
+    signal?.throwIfAborted();
+    current = runDocJob(...args);
+    return current.promise;
+  };
+  signal?.addEventListener("abort", stop, { once: true });
   try {
     for (const step of planSchema.parse(plan)) {
+      signal?.throwIfAborted();
       if (
         !files.length ||
         files.length > 50 ||
@@ -29,16 +41,44 @@ export async function execute(files: File[], plan: Plan) {
           return { name: f.name, bytes: d.bytes, kind: d.kind };
         }),
       );
+      signal?.throwIfAborted();
       const kind = inputs[0].kind;
       if (
         step.op !== "zip" &&
+        step.op !== "pdf" &&
         !inputs.every(
           (i) =>
             i.kind === kind || (isImageFormat(kind) && isImageFormat(i.kind)),
         )
       )
         throw Error("Choose files of the same type.");
-      if (
+      if (step.op === "pdf") {
+        const converted: File[] = [];
+        for (const [index, i] of inputs.entries()) {
+          if (i.kind === "pdf") {
+            converted.push(files[index]);
+            continue;
+          }
+          const id = ["jpeg", "png", "webp", "gif", "bmp"].includes(i.kind)
+            ? "images-to-pdf"
+            : i.kind + "-to-pdf";
+          const op = docOp(id);
+          if (!op || !opAcceptsFiles(op, [i.kind]))
+            throw Error("Cannot convert " + i.name + " to PDF.");
+          const step = operations.step.parse({ id, params: {} });
+          const result = await documentJob(
+            id,
+            [i],
+            op.params.parse(step.params),
+            () => {},
+          );
+          for (const o of result.outputs)
+            converted.push(
+              new File([o.bytes as BlobPart], o.name, { type: o.mime }),
+            );
+        }
+        files = converted;
+      } else if (
         step.op === "resize" ||
         step.op === "convert" ||
         (step.op === "compress" && isImageFormat(kind))
@@ -65,6 +105,7 @@ export async function execute(files: File[], plan: Plan) {
         for (const i of inputs) {
           if (!isImageFormat(i.kind))
             throw Error("Choose JPEG, PNG or WebP images.");
+          signal?.throwIfAborted();
           const out = await client.run({
             operation,
             params,
@@ -83,20 +124,17 @@ export async function execute(files: File[], plan: Plan) {
             ? "pdf-to-word"
             : step.op === "strongPdf"
               ? "pdf-compress"
-              : step.op === "pdf"
-                ? kind + "-to-pdf"
-                : step.op === "merge"
-                  ? kind + "-merge"
-                  : step.op === "metadata"
-                    ? (isImageFormat(kind) ? "image" : "pdf") +
-                      "-remove-metadata"
-                    : step.op === "zip"
-                      ? "zip-create"
-                      : step.op === "background"
-                        ? "image-background"
-                        : step.op === "compress"
-                          ? kind + "-compress"
-                          : "";
+              : step.op === "merge"
+                ? kind + "-merge"
+                : step.op === "metadata"
+                  ? (isImageFormat(kind) ? "image" : "pdf") + "-remove-metadata"
+                  : step.op === "zip"
+                    ? "zip-create"
+                    : step.op === "background"
+                      ? "image-background"
+                      : step.op === "compress"
+                        ? kind + "-compress"
+                        : "";
         const op = docOp(id);
         if (!op)
           throw Error(
@@ -126,7 +164,7 @@ export async function execute(files: File[], plan: Plan) {
             )
           )
             throw Error("Check the file types and count for " + op.name + ".");
-          const result = await runDocJob(id, group, params, () => {}).promise;
+          const result = await documentJob(id, group, params, () => {});
           for (const out of result.outputs)
             next.push(
               new File([out.bytes.slice().buffer], out.name, {
@@ -144,6 +182,7 @@ export async function execute(files: File[], plan: Plan) {
     }
     return files;
   } finally {
+    signal?.removeEventListener("abort", stop);
     client.dispose();
   }
 }

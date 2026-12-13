@@ -13,14 +13,14 @@
  * variable so dark mode only swaps values. Text tokens meet WCAG AA on both page and surface.
  */
 :root {
-  --paper: #f4f5f7;
-  --paper-deep: #e9ebef;
+  --paper: #f8f8f5;
+  --paper-deep: #efeee9;
   --surface: #ffffff;
-  --ink: #17181c;
-  --ink-soft: #3b3d45;
-  --muted: #5f626b;
-  --line: #e3e5ea;
-  --line-strong: #cdd0d7;
+  --ink: #24231f;
+  --ink-soft: #42423c;
+  --muted: #65645d;
+  --line: #e4e3de;
+  --line-strong: #c8c7bf;
   --ember: #c2410c;
   --ember-hover: #9a3412;
   --ember-text: #b13a0a;
@@ -31,19 +31,19 @@
   --bad-soft: #fdeceb;
   --warn: #8a5a00;
   --warn-soft: #fdf4dd;
-  --checker: #eceef2;
+  --checker: #efefeb;
   color-scheme: light;
 }
 
 .dark {
-  --paper: #111215;
+  --paper: #151513;
   --paper-deep: #17181c;
-  --surface: #1b1c21;
+  --surface: #20201e;
   --ink: #f3f4f6;
   --ink-soft: #d3d5db;
   --muted: #a0a3ad;
-  --line: #2a2c33;
-  --line-strong: #3b3e47;
+  --line: #343430;
+  --line-strong: #50504a;
   --ember: #c2410c;
   --ember-hover: #d9541c;
   --ember-text: #fb8f5f;
@@ -88,7 +88,7 @@
   --color-cat-word: #2160d8;
   --color-cat-powerpoint: #e2570f;
   --color-cat-excel: #14833f;
-  --color-cat-images: #7a3fe0;
+  --color-cat-images: #276f78;
   --color-cat-video: #4b45d6;
   --color-cat-audio: #d42a78;
   --color-cat-archives: #c27006;
@@ -171,7 +171,139 @@ dialog::backdrop {
   }
 }
 
-main:has(#workbench :is([data-testid="doc-workbench"],[data-testid="organizer"],[data-testid="pdf-editor"],[data-testid="comparison"],[data-testid="compress-preview"])) :is(#hero-title,#tool-title){font-size:1.35rem;line-height:1.25}
-main:has(#workbench :is([data-testid="doc-workbench"],[data-testid="organizer"],[data-testid="pdf-editor"],[data-testid="comparison"],[data-testid="compress-preview"])) :is(#hero-title,#tool-title)+p{display:none}
+main:has(
+    #workbench
+      :is(
+        [data-testid="doc-workbench"],
+        [data-testid="organizer"],
+        [data-testid="pdf-editor"],
+        [data-testid="comparison"],
+        [data-testid="compress-preview"]
+      )
+  )
+  :is(#hero-title, #tool-title) {
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+main:has(
+    #workbench
+      :is(
+        [data-testid="doc-workbench"],
+        [data-testid="organizer"],
+        [data-testid="pdf-editor"],
+        [data-testid="comparison"],
+        [data-testid="compress-preview"]
+      )
+  )
+  :is(#hero-title, #tool-title)
+  + p {
+  display: none;
+}
 
-main:has([data-testid="pdf-editor"]) section:has(>#workbench) > div:first-child{margin-bottom:0}
+main:has([data-testid="pdf-editor"])
+  section:has(> #workbench)
+  > div:first-child {
+  margin-bottom: 0;
+}
+
+.home-studio:has([data-loaded="true"]) {
+  padding-block: 1.25rem;
+}
+.home-studio:has([data-loaded="true"]) .home-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.home-studio [data-loaded="false"] {
+  max-width: 58rem;
+  margin-inline: auto;
+}
+[data-testid="source-preview"] [data-testid="document-preview"] {
+  max-width: 38rem;
+  margin-inline: auto;
+}
+[data-testid="source-preview"] .checker {
+  height: clamp(12rem, 35vh, 24rem);
+}
+[data-testid="source-preview"]
+  [data-testid="document-preview"]
+  > div
+  > div:first-child {
+  max-height: 36vh;
+}
+@media (max-width: 640px) {
+  input[type="range"] {
+    min-height: 2.5rem;
+  }
+  input[type="text"],
+  input[type="search"],
+  textarea {
+    font-size: 16px;
+  }
+  main {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+.home-files[data-single="true"] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.home-files[data-single="true"] .selection-label,
+.home-files[data-single="true"] [data-testid="doc-files"] input {
+  display: none;
+}
+.home-files[data-single="true"] [data-testid="doc-files"] li {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+.home-files[data-single="true"] [data-testid="doc-files"] button:first-of-type {
+  padding: 0;
+}
+.home-files[data-single="true"]:has([data-testid="file-format"])
+  [data-testid="doc-files"] {
+  display: none;
+}
+.home-files[data-single="true"] [data-testid="document-preview"] {
+  max-width: 100%;
+}
+.home-files[data-single="true"]
+  [data-testid="document-preview"]
+  > div:has([data-testid="org-frame"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-testid="suggestions"] button {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .home-files {
+    gap: 0.5rem;
+  }
+  .home-files .selection-label {
+    margin-bottom: 0.125rem;
+  }
+  .home-files [data-testid="file-queue"] > p {
+    display: none;
+  }
+  .home-files [data-testid="doc-files"] {
+    max-height: 9rem;
+  }
+  .home-files [data-testid="source-preview"] .checker {
+    height: clamp(10rem, 24vh, 14rem);
+  }
+  .home-files [data-testid="document-preview"] button {
+    width: 3.4rem;
+  }
+  .home-files [data-testid="document-preview"] > div > div:first-child {
+    max-height: 24vh;
+  }
+  .home-files
+    [data-testid="document-preview"]
+    > div:has([data-testid="org-frame"]) {
+    padding: 0.375rem;
+  }
+}

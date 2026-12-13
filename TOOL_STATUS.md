@@ -1,17 +1,25 @@
 # Tool status
 
-Updated 2026-12-12 against the code and the test suites. A tool is listed as available on the
+Updated 2026-12-13 against the code and the test suites. A tool is listed as available on the
 site only when it is registered (`src/core/registry` for pixel tools, `src/core/docs/ops.ts` for
 everything else) and its engine exists. Planned tools render as "Coming soon", have no page and
 can't be run.
 
-**69 registered browser tools** including three limited-fidelity local Office exporters.
+**69 registered browser tools** including three limited-fidelity local Office exporters. All 12 entries in the planned list have a registered counterpart. The production directory showed no disabled planned tools.
+
+## Homepage and results
+
+The homepage checks file contents before offering actions. Selecting a file name narrows the selection. Checkboxes combine files. Encrypted PDFs offer unlocking and archiving. Mixed inputs can be archived together. Compatible images and Office files can be converted locally before a PDF merge. Office conversion and PDF merge limitations below still apply.
+
+Use All actions to switch tools. Result undo and redo, previous downloads, editor drafts and organizer layouts are held in the current page only. Start over clears this workspace. Download important changes before leaving. Passwords are never stored with saved workflows.
+
+Audio Converter accepts a maximum size for lossy output. It budgets bitrate by duration, checks actual bytes and retries oversize encodes. WAV and FLAC do not support targets. Browser playback depends on available codecs.
 
 ## Additional tools and limits
 
 | Tool | Browser support |
 | --- | --- |
-| Edit PDF | Click a supported horizontal run or an English OCR word. Isolated WinAnsi Type 1 runs support content replacement. Dashed regions use visual replacement. Original pixels or text can remain recoverable. This is not secure redaction. Font and background estimates can differ. No general reflow, rotated-run editing or embedded font reconstruction. Add text, highlights, rectangles, images or a signature. |
+| Edit PDF | Click supported native runs or local English OCR words. The editor can rewrite isolated text runs and reuse eligible embedded glyphs, including supported rotated runs. Visual replacements can leave the original content recoverable. Never rely on them for secure redaction. Estimates can differ, especially with scans, unusual fonts and complex backgrounds. No general paragraph reflow. Fill writable single-line text fields, add text, highlights, rectangles, images and signatures. |
 | Protect and Unlock PDF | Local qpdf WASM AES-256, owner settings and password verification. Permission enforcement varies by reader. |
 | Crop Image | Drag, rotate and size JPEG, WebP and PNG crops. |
 | Remove Background | U²-Net small in a reusable single-threaded WASM worker. JPEG, PNG and WebP downloads and failure recovery passed Chromium. Up to four images. Inspect fine details manually. |
@@ -98,9 +106,9 @@ The comparison viewer uses the real before and after images, trial encodes or re
 
 The editor can add a fillable text field. A Chromium download was reopened to check the field value and a Unicode font mapping after editing Greek text. Local fallback fonts cover selected Latin, Greek and Cyrillic glyphs. Missing glyphs can still block export. Correcting OCR words adds searchable replacement text but does not clean an existing invisible text layer. Review the final page, especially tables, scans and colored backgrounds.
 
-The Assistant suites passed 219 checks including 203 in the compound command fixture suite. The 31 + 23 slide browser test read the downloaded PPTX relationships and compared all labels. The original items at 48 and 5 ended at 41 and 17. Additional downloads verified Office to PDF, a two-step WebP resize to 1080px, and PDF compression below 200 KB.
+The Assistant tests cover compound commands, misspellings and references to the current selection. The 31 + 23 slide browser test read the downloaded PPTX relationships and compared all labels. The original items at 48 and 5 ended at 41 and 17. Additional downloads verified Office to PDF, a two-step WebP resize to 1080px, and PDF compression below 200 KB.
 
-PDF and PowerPoint tools reuse the organizer renderers. Word shows extracted text, Excel shows up to 100 rows and 25 columns per sheet, and archive previews list up to 300 entries with snippets for supported text files. Audio waveform decoding is optional for files up to 12 MB. Preview errors are independent of processing.
+PDF and PowerPoint tools reuse the organizer renderers. Word renders DOCX locally inside a sandboxed frame with a text fallback. Fonts and pagination can differ. Excel shows up to 100 rows and 25 columns per sheet, and archive previews list up to 300 entries with snippets for supported text files. Audio waveform decoding is optional for files up to 12 MB. Preview errors are independent of processing.
 
 Assistant plans use local registries and workers. Browser tests covered original B04 moved to second, exact PDF/PPTX exports, range removal, undo, image compression and conversion, image width, DOCX and XLSX merges, ZIP after metadata removal, and PDF merge then compression. Complex references are limited to supported grammar. Recent sessions retain files and command history in memory, not unexported page rearrangements. Only saved workflow text persists across reloads.
 
@@ -112,6 +120,8 @@ See [MCP setup](docs/MCP.md) for the native registry, transport restrictions and
 Use discover to obtain the current operation IDs and schemas.
 
 ## PDF verification, December 2026
+
+The TPSC browser conversion retained 12 pages in desktop Word, with 7 editable tables and 9 pictures. Text and cell changes survived reopening. Review OCR, including numbering, spacing and punctuation. The one-page LaTeX sample kept its page count with heavier substituted text. Native PDF editing retained the Latin Modern bold face on the tested heading. These checks use different export engines.
 
 The Word and compression tools share document-operation contracts with Assistant and saved workflows. The MCP adapter supports native extraction and text-preserving compression. Local OCR in the app supports English and Spanish. The optional Windows command below uses the same trained data. Visual Copy requires the browser. The Word preview uses docx-preview 0.4.1 (Apache-2.0, JSZip) on FileForge-generated packages. Word may paginate differently.
 

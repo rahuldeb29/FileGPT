@@ -9,8 +9,8 @@ import { ToolIcon } from "./ToolIcon";
 export function ToolCard({ tool }: { tool: CatalogTool }) {
   const body = (
     <>
-      <ToolIcon tool={tool} />
-      <span className="mt-4 block text-[17px] leading-snug font-semibold tracking-tight text-ink">
+      <ToolIcon tool={tool} size="sm" />
+      <span className="mt-2 block text-[16px] leading-snug font-semibold tracking-tight text-ink">
         {tool.name}
       </span>
       <span className="mt-1.5 block text-sm leading-relaxed text-muted">
@@ -38,7 +38,7 @@ export function ToolCard({ tool }: { tool: CatalogTool }) {
     <Link
       href={`/tools/${tool.slug}`}
       data-testid={`card-${tool.slug}`}
-      className="group block h-full rounded-xl border border-line bg-surface p-5 shadow-card transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lift"
+      className="group block h-full rounded-xl border border-line bg-surface p-4 transition-colors duration-150 hover:border-ember"
     >
       {body}
     </Link>

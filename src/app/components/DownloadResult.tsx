@@ -7,7 +7,7 @@ import { formatBytes } from "@/core/limits";
 import { registry } from "@/core/registry/registry";
 import { toolForOperation } from "../catalog";
 import { FormatTag } from "./FormatTag";
-import { CheckIcon, CrossIcon, DownloadIcon } from "./icons";
+import { AlertIcon, CheckIcon, CrossIcon, DownloadIcon } from "./icons";
 import { ToolIcon } from "./ToolIcon";
 
 /**
@@ -33,8 +33,9 @@ export function DownloadResult({
 }) {
   const { stats } = result;
   const ratio = stats.outputBytes / stats.inputBytes;
-  const pct = Math.round(Math.abs(ratio - 1) * 100);
-  const smaller = ratio <= 1;
+  const pct = Math.round(Math.abs(ratio - 1) * 1000) / 10;
+  const smaller = ratio < 1;
+  const noSavings = operation === "compress-target" && !smaller;
   const passed = result.validation.checks.filter((c) => c.passed).length;
   const related = registry
     .list()
@@ -48,11 +49,22 @@ export function DownloadResult({
       aria-live="polite"
     >
       <div>
-        <p className="inline-flex items-center gap-2 text-sm font-semibold text-ok">
-          <span className="flex size-6 items-center justify-center rounded-full bg-ok-soft">
-            <CheckIcon size={15} />
-          </span>
-          Done. Your file is ready.
+        <p
+          className={
+            "inline-flex items-center gap-2 text-sm font-semibold " +
+            (noSavings ? "text-warn" : "text-ok")
+          }
+        >
+          {noSavings ? (
+            <AlertIcon size={18} />
+          ) : (
+            <span className="flex size-6 items-center justify-center rounded-full bg-ok-soft">
+              <CheckIcon size={15} />
+            </span>
+          )}
+          {noSavings
+            ? "No size reduction. Review the result or adjust settings."
+            : "Done. Your file is ready."}
         </p>
         <p className="mt-1 truncate text-sm text-muted" title={downloadName}>
           {downloadName}
@@ -86,7 +98,7 @@ export function DownloadResult({
           {smaller ? "−" : "+"}
           {pct}%
           <span className="ml-2 text-sm font-medium text-muted">
-            {smaller ? "smaller" : "larger"}
+            {smaller ? "smaller" : ratio === 1 ? "unchanged" : "larger"}
           </span>
         </p>
       </div>

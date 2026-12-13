@@ -126,12 +126,14 @@ for (const vp of VIEWPORTS) {
         .locator("#workbench")
         .screenshot({ path: shot(vp.name, "03-loaded"), style: UNSTICK });
 
+      await page.getByRole("button",{name:/^photo\.jpg/}).click();
       await page.getByTestId("tool-compress-target").click();
       await check(page);
       await page
         .locator("#workbench")
         .screenshot({ path: shot(vp.name, "04-compress"), style: UNSTICK });
 
+      await page.getByRole("button",{name:/All actions/}).click();
       await page.getByTestId("tool-convert-webp").click();
       await page.getByTestId("run").click();
       await expect(page.getByTestId("result")).toBeVisible({ timeout: 60_000 });

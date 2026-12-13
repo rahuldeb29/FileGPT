@@ -54,7 +54,17 @@ export async function pdfWord(
   // Promote only identical, unlinked running text on every selected page.
   const running = new Set<string>();
   const signature = (r: Run) =>
-    [r.text, Math.round(r.x), Math.round(r.y), r.family, r.size].join("|");
+    [
+      r.text,
+      Math.round(r.x),
+      Math.round(r.y),
+      r.family,
+      r.size,
+      r.bold,
+      r.italic,
+      r.color,
+      r.underline,
+    ].join("|");
   let references = "";
   if (
     pages.length > 1 &&

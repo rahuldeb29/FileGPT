@@ -53,12 +53,7 @@ test("homepage renders the drop zone and the registry-driven tool grid", async (
   await expect(
     page.locator("[data-testid=tools-available] a[href='/tools/merge-pdf']"),
   ).toHaveCount(1);
-  // Planned tools are not links.
-  await expect(page.getByTestId("card-word-to-pdf")).toHaveAttribute(
-    "aria-disabled",
-    "true",
-  );
-  await expect(page.locator("a[href='/tools/word-to-pdf']")).toHaveCount(0);
+  await expect(page.getByTestId("card-word-to-pdf")).toHaveAttribute("href","/tools/word-to-pdf");
   await expect(page.locator("[data-testid=tools-available] a[href='/tools/pdf-to-word']")).toHaveCount(1);
 });
 
@@ -90,10 +85,10 @@ test("a tool page preselects its tool and processes a file", async ({
   expect(r.meta.width).toBe(400);
 });
 
-test("planned tools have no page", async ({ page }) => {
+test("unknown tools have no page", async ({ page }) => {
   // With Cache Components an unlisted param streams the not-found UI after a 200 shell, marked
   // noindex (Next.js docs: loading.md "Status codes"). Assert what the user and crawlers get.
-  await page.goto("/tools/word-to-pdf");
+  await page.goto("/tools/unknown-tool");
   await expect(page.getByText("could not be found")).toBeVisible();
   await expect(
     page.locator('meta[name="robots"][content="noindex"]'),
@@ -345,6 +340,7 @@ test("cancel stops a long job, the UI stays responsive, and the next job works",
   await expect(page.getByTestId("notice")).toContainText("cancelled");
   await expect(page.getByTestId("progress")).toHaveCount(0);
 
+  await page.getByRole("button", { name: /All actions/ }).click();
   await page.getByTestId("tool-resize").click();
   await page.getByLabel("Width").fill("500");
   const r = await runAndDownload(page, testInfo);
@@ -358,6 +354,7 @@ test("adjust settings returns to the form and a second run works", async ({
   await page.getByTestId("tool-convert-jpeg").click();
   await runAndDownload(page, testInfo);
   await page.getByTestId("adjust").click();
+  await page.getByRole("button",{name:/All actions/}).click();
   await page.getByTestId("tool-convert-png").click();
   const r = await runAndDownload(page, testInfo);
   expect(r.meta.format).toBe("png");

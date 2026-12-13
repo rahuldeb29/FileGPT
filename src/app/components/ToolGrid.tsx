@@ -87,7 +87,7 @@ export function ToolGrid() {
               onChange={(e) => setTyped({ hash, value: e.currentTarget.value })}
               placeholder="Search by name, format or task — e.g. “png”, “smaller”, “pdf”"
               data-testid="tool-search"
-              className="w-full rounded-full border border-line-strong bg-surface py-2.5 pr-4 pl-10 text-[15px] text-ink placeholder:text-muted focus:border-ember focus:outline-none"
+              className="w-full rounded-lg border border-line-strong bg-surface py-2.5 pr-4 pl-10 text-[15px] text-ink placeholder:text-muted focus:border-ember focus:outline-none"
             />
           </div>
         </div>

@@ -45,6 +45,11 @@ const synonyms = new Map(
     top: "beginning",
     bg: "background",
     smaller: "below",
+    optimise: "compress",
+    optimize: "compress",
+    shrink: "compress",
+    pics: "images",
+    bgs: "backgrounds",
   }),
 );
 const numbers =
@@ -103,6 +108,8 @@ export function clauses(text: string) {
   if (text.length > 500) throw Error("Split this request into shorter steps.");
   const words =
     text
+      .replace(/^(?:can|could|would) you (?:please )?/i, "")
+      .replace(/\?$/, "")
       .trim()
       .replace(/[.!]+$/, "")
       .match(/@[^\s,;]+|[,;]|[^\s,;]+/g) ?? [];

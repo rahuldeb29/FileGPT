@@ -1,11 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { readFile,writeFile } from "node:fs/promises";
 import { pdfCase } from "../pdfCases";
 import { unzipSync, strFromU8 } from "fflate";
 import { PDFDocument } from "pdf-lib";
 test("local twelve-page advertisement keeps editable recruitment and serial tables", async ({
   page,
-}) => {
+},info) => {
   const file = process.env.FILEFORGE_TEST_ADVERTISEMENT;
   test.skip(
     !file,
@@ -22,7 +22,9 @@ test("local twelve-page advertisement keeps editable recruitment and serial tabl
   await expect(page.getByTestId("download").first()).toBeVisible({
     timeout: 420000,
   });
-  const parts = unzipSync(await download(page));
+  const downloaded=await download(page);
+  await writeFile(info.outputPath("converted.docx"),downloaded);
+  const parts = unzipSync(downloaded);
   const xml = strFromU8(parts["word/document.xml"]);
   const tables = xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>/g) ?? [];
   expect(tables.length).toBeGreaterThanOrEqual(6);

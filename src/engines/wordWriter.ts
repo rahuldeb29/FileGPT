@@ -102,7 +102,12 @@ export function writePage(
         ? cellIndent
         : Math.max(0, (lines[1]?.x ?? p.x) - margin);
     const firstLine =
-      cell || numbered || frame ? 0 : lines[0].x - margin - indent;
+      cell ||
+      numbered ||
+      frame ||
+      (flow && (align === "center" || align === "right"))
+        ? 0
+        : lines[0].x - margin - indent;
     const pitch = flow
       ? Math.max(p.size * 1.16, p.pitch)
       : Math.min(Math.max(4, limit), Math.max(4, p.pitch));
@@ -202,6 +207,8 @@ export function writePage(
               prev &&
               !tab &&
               (scan || gap > r.size * 0.13) &&
+              !/^[,.;:!?%)\]}]/.test(r.text) &&
+              !/[(\[{]$/.test(prev.text) &&
               !/\s$/.test(prev.text) &&
               !/^\s/.test(r.text);
             const font = clean(familyName(r.family));

@@ -2,6 +2,20 @@ import { expect, it } from "vitest";
 import { parseCommand } from "../../src/core/assistant";
 
 it.each([
+  ["Could you compres this image undr 50kb?", ["compress"]],
+  [
+    "Convert all images to WebP and remove their backgrounds.",
+    ["convert", "background"],
+  ],
+  [
+    "Merge these PDFs, remove the last two pages and compress below 200 KB.",
+    ["merge", "trim", "compress"],
+  ],
+  [
+    "Take the fourth slide from the second presentation and put it at position two.",
+    ["move"],
+  ],
+  ["Move the 48th slide to 41st and 5th slide to 17th.", ["move", "move"]],
   ["Merge these two PDFs.", ["merge"]],
   [
     "Merge both presentations and move the fourth slide of the second presentation to position two.",

@@ -1,16 +1,18 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { parseCommand, type Plan } from "@/core/assistant";
 
 export function CommandBar({
   run,
   initial = "",
+  autoRun = false,
   disabled = false,
   suggestions = [],
   save,
 }: {
   run: (plan: Plan, text: string) => void | Promise<void>;
   initial?: string;
+  autoRun?: boolean;
   disabled?: boolean;
   suggestions?: string[];
   save?: (text: string) => void;
@@ -19,13 +21,22 @@ export function CommandBar({
     [done, report] = useState(""),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!autoRun || disabled || sent.current || !initial || text !== initial)
+      return;
+    sent.current = true;
+    form.current?.requestSubmit();
+  }, [autoRun, disabled, initial, text]);
   let plan: Plan = [];
   try {
     plan = parseCommand(text);
   } catch {}
   return (
-    <div className="my-3 rounded-2xl border border-line bg-surface p-3 shadow-card">
+    <div className="mx-auto my-3 w-full rounded-xl border border-line bg-surface p-2">
       <form
+        ref={form}
         className="flex items-center gap-2"
         onSubmit={async (e) => {
           e.preventDefault();
@@ -41,13 +52,13 @@ export function CommandBar({
           }
         }}
       >
-        <span className="hidden pl-2 text-sm font-semibold text-ember sm:inline">
+        <span className="hidden pl-2 text-sm font-semibold text-ember-text sm:inline">
           Assistant
         </span>
         <input
           data-testid="command"
           aria-label="FileGPT Assistant"
-          placeholder="What would you like to do with your files?"
+          placeholder="Describe a file task"
           className="min-w-0 flex-1 rounded-lg bg-paper px-3 py-3 text-sm"
           value={text}
           onChange={(e) => {
@@ -60,7 +71,7 @@ export function CommandBar({
         <button
           data-testid="command-run"
           disabled={disabled || busy || !text.trim()}
-          className="rounded-xl bg-ember px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
+          className="rounded-lg bg-ink px-5 py-3 text-sm font-semibold text-surface disabled:opacity-50"
         >
           {busy ? "Working…" : "Run"}
         </button>

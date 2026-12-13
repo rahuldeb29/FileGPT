@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { zipSync } from "fflate";
 import type { JobError } from "@/core/contracts/job";
 import { isJobError } from "@/core/contracts/job";
-import { KIND_INFO, type UKind } from "@/core/docs/kinds";
+import { KIND_INFO, sniffUniversal, type UKind } from "@/core/docs/kinds";
 import {
   docDefaults,
   docOp,
@@ -46,6 +46,7 @@ const DocumentPreview = dynamic(
   { ssr: false },
 );
 const PdfEditor = dynamic(() => import("./PdfEditor"), { ssr: false });
+import type { InlineWorkspace } from "./Workbench";
 import { ToolIcon } from "./ToolIcon";
 
 export interface DocItem {
@@ -63,6 +64,45 @@ type Phase =
   | { s: "done"; result: ValidatedResult; urls: string[] }
   | { s: "failed"; error: JobError };
 
+function useOutputPreview(phase: Phase, op: DocOp | undefined) {
+  const previewOp = op?.id,
+    runtime = op?.runtime;
+  return useMemo(() => {
+    if (
+      phase.s !== "done" ||
+      !previewOp ||
+      runtime === "media" ||
+      runtime === "segmentation" ||
+      [
+        "pdf-to-word",
+        "pdf-protect",
+        "pdf-compress",
+        "pdf-watermark",
+        "pdf-page-numbers",
+        "image-rotate",
+        "image-crop",
+      ].includes(previewOp)
+    )
+      return [];
+    return phase.result.outputs.slice(0, 30).flatMap((o, i) => {
+      try {
+        const kind = sniffUniversal(o.bytes, o.name);
+        if (kind === "unknown") return [];
+        return [
+          {
+            id: phase.urls[i],
+            kind,
+            bytes: o.bytes,
+            file: new File([o.bytes as BlobPart], o.name, { type: o.mime }),
+          },
+        ];
+      } catch {
+        return [];
+      }
+    });
+  }, [phase, previewOp, runtime]);
+}
+
 const pending = new Set<string>();
 let resultSeq = 0;
 
@@ -74,11 +114,15 @@ let resultSeq = 0;
  */
 export function DocWorkbench({
   items,
+  inline,
+  command,
   onItems,
   initialOp,
   onAddFiles,
   onStartOver,
 }: {
+  inline?: InlineWorkspace;
+  command?: string;
   items: readonly DocItem[];
   onItems(update: (items: readonly DocItem[]) => readonly DocItem[]): void;
   initialOp?: string | undefined;
@@ -124,6 +168,7 @@ export function DocWorkbench({
     () => () => {
       urls.current.forEach((u) => URL.revokeObjectURL(u));
       job.current?.cancel();
+      job.current = null;
     },
     [],
   );
@@ -139,7 +184,16 @@ export function DocWorkbench({
     (chosen ? docOp(chosen) : undefined) ?? offered[0];
   const fits = op ? opAcceptsFiles(op, kinds) : false;
   const formValues =
-    op && values.op === op.id ? values.v : op ? docDefaults(op) : {};
+    op && values.op === op.id
+      ? values.v
+      : op
+        ? (inline?.settings.get(op.id) ?? docDefaults(op))
+        : {};
+  const settings = inline?.settings;
+  useEffect(() => {
+    if (values.op) settings?.set(values.op, values.v);
+  }, [values, settings]);
+  const outputPreview = useOutputPreview(phase, op);
   const busy = phase.s === "running";
   const hint = op && !detecting ? requirement(op, kinds) : null;
 
@@ -180,6 +234,11 @@ export function DocWorkbench({
       const bg = new FormData(e.currentTarget).get("backdrop");
       if (bg instanceof File && bg.size) params.backdrop = bg;
     }
+    if (
+      op.id === "audio-convert" &&
+      ["wav", "flac"].includes(String(params.format))
+    )
+      delete params.targetKB;
     if (op.id === "pdf-protect" || op.id === "pdf-unlock") {
       if (!(e?.currentTarget instanceof HTMLFormElement)) return;
       const data = new FormData(e.currentTarget);
@@ -223,6 +282,16 @@ export function DocWorkbench({
           ),
         );
         urls.current = made;
+        inline?.result(
+          result.outputs.map(
+            (o) =>
+              new File(
+                [o.bytes as BlobPart],
+                o.name.split("/").pop() ?? o.name,
+                { type: o.mime },
+              ),
+          ),
+        );
         setPhase({ s: "done", result, urls: made });
       },
       (err: unknown) => {
@@ -266,6 +335,7 @@ export function DocWorkbench({
     clearUrls();
     setChosen(null);
     setPhase({ s: "setup" });
+    if (inline) return inline.use(next.map((i) => i.file));
     onItems(() => next);
   };
 
@@ -297,21 +367,25 @@ export function DocWorkbench({
         key={ready[0].id}
         bytes={ready[0].bytes!}
         name={ready[0].file.name}
-        leave={() => setChosen(null)}
-        ocr={() => pick("pdf-ocr")}
+        onContinue={inline?.use}
+        leave={inline?.back ?? (() => setChosen(null))}
+        ocr={() => (inline?.pick ?? pick)("pdf-ocr")}
       />
     );
   if (op && organizerKind)
     return (
       <DocumentOrganizer
         key={`${op.id}:${ready[0]!.id}`}
+        command={command ?? ""}
+        autoCommand={!!command}
         kind={organizerKind}
         files={ready.map((i) => ({ id: i.id, file: i.file, bytes: i.bytes }))}
         toolName={toolForDocOp(op.id)?.name ?? op.name}
         suffix={op.id === "pdf-organize" ? "organized" : "merged"}
         onStartOver={onStartOver}
-        onLeave={() => setOrganizerOff(true)}
+        onLeave={inline?.back ?? (() => setOrganizerOff(true))}
         onUseResults={(files) => {
+          if (inline) return inline.use(files);
           const stamp = ++resultSeq;
           setOrganizerOff(false);
           setChosen(null);
@@ -383,7 +457,12 @@ export function DocWorkbench({
             />
           ) : (
             <MediaPreview
-              rate={formValues.targetKB ? 0 : Number(formValues.bitrate ?? 0)}
+              rate={
+                formValues.targetKB ||
+                ["wav", "flac"].includes(String(formValues.format))
+                  ? 0
+                  : Number(formValues.bitrate ?? 0)
+              }
               key={ready[0].id}
               file={ready[0].file}
               video={op.category === "video"}
@@ -436,26 +515,12 @@ export function DocWorkbench({
           !(op?.id === "image-rotate" && phase.s === "done") &&
           op?.id !== "pdf-unlock" && <DocumentPreview items={ready} />
         )}
-        {phase.s === "done" &&
-          ["docx-to-pdf", "xlsx-to-pdf", "pptx-to-pdf"].includes(
-            op?.id ?? "",
-          ) && (
-            <section className="min-w-0">
-              <h3 className="my-2 font-semibold">
-                Output preview · check layout
-              </h3>
-              <DocumentPreview
-                items={[
-                  {
-                    id: phase.urls[0],
-                    file: new File([], phase.result.outputs[0].name),
-                    bytes: phase.result.outputs[0].bytes,
-                    kind: "pdf",
-                  },
-                ]}
-              />
-            </section>
-          )}
+        {outputPreview.length > 0 && (
+          <section data-testid="processed-preview" className="min-w-0">
+            <h3 className="my-2 text-sm font-semibold">Output preview</h3>
+            <DocumentPreview items={outputPreview} />
+          </section>
+        )}
         <FileList
           items={items}
           ordered={Boolean(op?.ordered)}
@@ -471,23 +536,28 @@ export function DocWorkbench({
             op={op}
             result={phase.result}
             urls={phase.urls}
-            onAdjust={backToSettings}
+            onAdjust={() => {
+              inline?.clearResult();
+              backToSettings();
+            }}
             onUseResults={useResults}
             onNew={onStartOver}
           />
         ) : (
           <form onSubmit={submit} noValidate className="flex flex-col gap-5">
-            <OpPicker
-              offered={offered}
-              active={op}
-              disabled={busy}
-              detecting={detecting && ready.length === 0}
-              onPick={pick}
-            />
+            {!inline && (
+              <OpPicker
+                offered={offered}
+                active={op}
+                disabled={busy}
+                detecting={detecting && ready.length === 0}
+                onPick={pick}
+              />
+            )}
 
             {op && (
               <>
-                <hr className="border-line" />
+                {!inline && <hr className="border-line" />}
                 <div className="flex items-start gap-3">
                   <ToolIcon tool={toolForDocOp(op.id)} size="sm" />
                   <div className="min-w-0">
@@ -938,7 +1008,10 @@ export function ResultPanel({
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   };
   const ratio = result.inputBytes ? result.outputBytes / result.inputBytes : 1;
-  const showSize = op.intent === "compress" || op.intent === "merge";
+  const showSize =
+    op.intent === "compress" || op.intent === "merge" || op.runtime === "media";
+  const noSavings = op.intent === "compress" && ratio >= 1;
+  const missed = result.facts?.["Target met"] === "No";
 
   return (
     <div
@@ -947,15 +1020,29 @@ export function ResultPanel({
       aria-live="polite"
     >
       <div>
-        <p className="inline-flex items-center gap-2 text-sm font-semibold text-ok">
-          <span className="flex size-6 items-center justify-center rounded-full bg-ok-soft">
-            <CheckIcon size={15} />
-          </span>
-          {op.id === "pdf-compress" && ratio >= 1
-            ? "Original unchanged. "
-            : op.id === "pdf-compress" && result.facts?.["Target met"] === "No"
-              ? "Above target. "
-              : "Done. "}
+        <p
+          className={
+            "inline-flex items-center gap-2 text-sm font-semibold " +
+            (noSavings || missed ? "text-warn" : "text-ok")
+          }
+        >
+          {noSavings || missed ? (
+            <AlertIcon size={18} />
+          ) : (
+            <span className="flex size-6 items-center justify-center rounded-full bg-ok-soft">
+              <CheckIcon size={15} />
+            </span>
+          )}
+          {noSavings
+            ? ratio === 1 && op.id === "pdf-compress"
+              ? "Original unchanged. "
+              : ratio === 1
+                ? "No size reduction. "
+                : "Larger than the original. "
+            : !missed
+              ? "Done. "
+              : ""}
+          {missed && "Above target. "}
           {many
             ? `${result.outputs.length} files are ready.`
             : "Your file is ready."}
@@ -989,7 +1076,7 @@ export function ResultPanel({
                 data-testid="result-size"
               >
                 {formatBytes(result.outputBytes)}
-                {op.intent === "compress" && (
+                {(op.intent === "compress" || op.runtime === "media") && (
                   <span
                     className={`ml-1.5 text-xs ${ratio < 1 ? "text-ok" : "text-muted"}`}
                   >

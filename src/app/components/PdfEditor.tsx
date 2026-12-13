@@ -54,11 +54,13 @@ export default function PdfEditor({
   name,
   leave,
   ocr,
+  onContinue,
 }: {
   bytes: Uint8Array;
   name: string;
   leave: () => void;
   ocr: () => void;
+  onContinue?: ((files: File[]) => void) | undefined;
 }) {
   const [comparing, compare] = useState(false);
   const [recognition, status] = useState("");
@@ -83,6 +85,7 @@ export default function PdfEditor({
     width: number;
     height: number;
     items: Edit[];
+    barriers: { x: number; top: number; bottom: number }[];
     scan: boolean;
     page: number;
     zoom: number;
@@ -100,6 +103,7 @@ export default function PdfEditor({
   const preview = useRef<{ changes: Edit[]; bytes: Uint8Array } | undefined>(
     undefined,
   );
+  const scans = useRef(new Map<number, Edit[]>());
   const layers = useRef(
     new Map<number, Promise<Awaited<ReturnType<typeof regions>>>>(),
   );
@@ -107,6 +111,7 @@ export default function PdfEditor({
     let live = true;
     let opened: OpenPdf | undefined;
     layers.current.clear();
+    scans.current.clear();
     void (async () => {
       const original = await PDFDocument.load(bytes, { updateMetadata: false });
       const reader = await openPdf(bytes);
@@ -188,7 +193,12 @@ export default function PdfEditor({
             .getPage(page + 1)
             .then((original) => regions(source.original, page, original)),
         );
-      const { items: all, hasNative, image } = await layers.current.get(page)!;
+      const {
+        items: all,
+        barriers,
+        hasNative,
+        image,
+      } = await layers.current.get(page)!;
       if (!live) return;
       const onPage = changes.filter((c) => c.page === page);
       const items = all.filter((c) => !onPage.some((e) => e.key === c.key));
@@ -205,14 +215,24 @@ export default function PdfEditor({
           ...items,
           ...onPage.filter((c) => c.text || c.graphic || c.field),
         ],
+        barriers,
         scan: !hasNative,
       });
-      if (p.rotate || p.view[0] || p.view[1] || (!image && hasNative)) return;
+      if (
+        p.rotate ||
+        p.view[0] ||
+        p.view[1] ||
+        (!image && (hasNative || all.some((i) => i.existingField)))
+      )
+        return;
       status("Recognizing text locally…");
       try {
         const { scanPage } = await import("@/lib/editOcr");
-        const words = await scanPage(bytes, page, controller.signal);
+        const words =
+          scans.current.get(page) ??
+          (await scanPage(bytes, page, controller.signal));
         if (!live) return;
+        scans.current.set(page, words);
         const found = words.filter(
           (w) =>
             !onPage.some((e) => e.key === w.key) &&
@@ -259,11 +279,16 @@ export default function PdfEditor({
         c.key !== d.key &&
         Math.abs(c.y - d.y) < Math.max(c.size, d.size) * 0.82,
     );
+    const lines = layout.barriers.filter(
+      (l) => l.bottom < d.y + d.size * 0.65 && l.top > d.y,
+    );
     const left = Math.max(
+      ...lines.filter((l) => l.x <= d.x).map((l) => l.x + 1),
       rect?.x ?? 0,
       ...peers.filter((c) => c.x < d.x).map((c) => c.x + c.width + 1),
     );
     const right = Math.min(
+      ...lines.filter((l) => l.x >= d.x + d.width - 0.5).map((l) => l.x - 1),
       (rect?.x ?? 0) + (rect?.width ?? layout.width / zoom),
       ...peers.filter((c) => c.x > d.x).map((c) => c.x - 1),
     );
@@ -302,6 +327,9 @@ export default function PdfEditor({
       }));
       const approximation = [...metrics.values()].find((m) => m.approx);
       warn(approximation ? "Approximate font · " + approximation.label : "");
+      const checked = await PDFDocument.load(output, { updateMetadata: false });
+      if (checked.getPageCount() !== source?.original.getPageCount())
+        throw Error("Page count changed. The edit was not applied.");
       preview.current = { changes: next, bytes: output };
       setHistory([...history.slice(0, at + 1), next]);
       setAt(at + 1);
@@ -319,11 +347,14 @@ export default function PdfEditor({
     layout?.page === page && layout.zoom === zoom && layout.changes === changes;
   const matches =
     ready && query
-      ? layout.items.filter((c) => !c.cover && c.text.includes(query))
+      ? layout.items.filter(
+          (c) => !c.cover && !c.field && c.text.includes(query),
+        )
       : [];
   function replace() {
     const updates = matches.map((c) => ({
       ...c,
+      room: room(c),
       text: c.text.split(query).join(replacement),
     }));
     void commit([
@@ -362,6 +393,7 @@ export default function PdfEditor({
     <section
       className="rounded-2xl border border-line bg-surface p-2 text-ink"
       data-testid="pdf-editor"
+      spellCheck={false}
     >
       <div className="flex flex-wrap items-center gap-2">
         <button className={btn} onClick={leave}>
@@ -422,6 +454,23 @@ export default function PdfEditor({
         >
           Save PDF
         </button>
+        {onContinue && view && at > 0 && !draft && (
+          <button
+            className={btn}
+            disabled={busy || view.changes !== changes}
+            onClick={() =>
+              onContinue([
+                new File(
+                  [view.bytes as BlobPart],
+                  name.replace(/.pdf$/i, "") + "-edited.pdf",
+                  { type: "application/pdf" },
+                ),
+              ])
+            }
+          >
+            Use edited PDF
+          </button>
+        )}
         {at > 0 && !draft && (
           <button className={btn} onClick={() => compare(!comparing)}>
             {comparing ? "Return to editing" : "Compare edits"}
@@ -533,7 +582,7 @@ export default function PdfEditor({
       {draft && (
         <div
           data-pdf-controls
-          className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-2 shadow-card"
+          className="sticky top-14 z-10 max-h-[40dvh] overflow-y-auto flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-2 shadow-card"
         >
           {draft.typography && (
             <span className="text-xs" data-testid="detected-font">
@@ -546,6 +595,9 @@ export default function PdfEditor({
               {faceLabel && " · " + faceLabel}
             </span>
           )}
+          {!!draft.typography?.spans.length && !draft.cover && (
+            <span className="text-xs text-ok">Native text replacement</span>
+          )}
           {draft.cover && (
             <strong className="text-sm text-warn">
               {draft.confidence !== undefined && "Estimated scan typography. "}
@@ -557,7 +609,12 @@ export default function PdfEditor({
                   (draft.confidence < 75 ? " · check uncertain word" : "")}
             </strong>
           )}
-          {(draft.graphic || draft.field) && (
+          {draft.existingField && (
+            <span className="text-sm font-medium">
+              Fill field {draft.existingField}
+            </span>
+          )}
+          {(draft.graphic || draft.field) && !draft.existingField && (
             <button
               className={btn}
               onClick={() => commit(changes.filter((c) => c.key !== draft.key))}
@@ -565,94 +622,111 @@ export default function PdfEditor({
               Delete object
             </button>
           )}
-          <select
-            hidden={!!draft.graphic}
-            aria-label="Font"
-            value={draft.font}
-            className={btn}
-            onChange={(e) => update({ font: e.target.value as Edit["font"] })}
-          >
-            {Object.values(StandardFonts)
-              .slice(0, 12)
-              .map((f) => (
-                <option key={f}>{f}</option>
-              ))}
-          </select>
-          {!draft.graphic &&
-            ["Bold", "Italic"].map((style) => (
-              <button
-                key={style}
-                className={btn}
-                aria-pressed={
-                  draft.font.includes(style) ||
-                  (style === "Italic" && draft.font.includes("Oblique"))
-                }
-                onClick={() => {
-                  const base = draft.font.split("-")[0],
-                    bold = draft.font.includes("Bold") !== (style === "Bold"),
-                    italic =
-                      /Italic|Oblique/.test(draft.font) !==
-                      (style === "Italic");
-                  const suffix =
-                    (bold ? "Bold" : "") +
-                    (italic ? (base === "Times" ? "Italic" : "Oblique") : "");
-                  update({
-                    font: (base +
-                      (suffix
-                        ? "-" + suffix
-                        : base === "Times"
-                          ? "-Roman"
-                          : "")) as Edit["font"],
-                  });
-                }}
-              >
-                {style}
-              </button>
-            ))}
-          <details>
-            <summary className="cursor-pointer text-sm">Properties</summary>
-            {(["size", "width", "x", "y"] as const).map((k) => (
-              <label key={k} className="text-xs">
-                {draft.graphic && k === "size" ? "height" : k}{" "}
-                <input
-                  className="w-16 rounded border border-line p-2"
-                  type="number"
-                  value={draft[k]}
-                  onChange={(e) => update({ [k]: Number(e.target.value) })}
-                />
-              </label>
-            ))}
-          </details>
-          <input
-            aria-label="Color"
-            type="color"
-            value={draft.color}
-            onChange={(e) => update({ color: e.target.value })}
-          />
-          {!draft.graphic && (
+          {!draft.existingField && (
             <>
-              <button
-                className={btn}
-                aria-pressed={!!draft.underline}
-                onClick={() => update({ underline: !draft.underline })}
-              >
-                <u>Underline</u>
-              </button>
               <select
+                hidden={!!draft.graphic}
+                aria-label="Font"
+                value={draft.font}
                 className={btn}
-                aria-label="Alignment"
-                value={draft.align ?? "left"}
                 onChange={(e) =>
-                  update({ align: e.target.value as Edit["align"] })
+                  update({ font: e.target.value as Edit["font"] })
                 }
               >
-                {["left", "center", "right"].map((a) => (
-                  <option key={a}>{a}</option>
-                ))}
+                {Object.values(StandardFonts)
+                  .slice(0, 12)
+                  .map((f) => (
+                    <option key={f} value={f}>
+                      {draft.typography?.face.fallback === f
+                        ? "Match original"
+                        : f}
+                    </option>
+                  ))}
               </select>
-              <button className={btn} onClick={() => update({ text: "" })}>
-                Clear text
-              </button>
+              {!draft.graphic &&
+                ["Bold", "Italic"].map((style) => (
+                  <button
+                    key={style}
+                    className={
+                      btn + " aria-pressed:bg-ink aria-pressed:text-surface"
+                    }
+                    aria-pressed={
+                      draft.font.includes(style) ||
+                      (style === "Italic" && draft.font.includes("Oblique"))
+                    }
+                    onClick={() => {
+                      const base = draft.font.split("-")[0],
+                        bold =
+                          draft.font.includes("Bold") !== (style === "Bold"),
+                        italic =
+                          /Italic|Oblique/.test(draft.font) !==
+                          (style === "Italic");
+                      const suffix =
+                        (bold ? "Bold" : "") +
+                        (italic
+                          ? base === "Times"
+                            ? "Italic"
+                            : "Oblique"
+                          : "");
+                      update({
+                        font: (base +
+                          (suffix
+                            ? "-" + suffix
+                            : base === "Times"
+                              ? "-Roman"
+                              : "")) as Edit["font"],
+                      });
+                    }}
+                  >
+                    {style}
+                  </button>
+                ))}
+              <details>
+                <summary className="cursor-pointer text-sm">Properties</summary>
+                {(["size", "width", "x", "y"] as const).map((k) => (
+                  <label key={k} className="text-xs">
+                    {draft.graphic && k === "size" ? "height" : k}{" "}
+                    <input
+                      className="w-16 rounded border border-line p-2"
+                      type="number"
+                      value={draft[k]}
+                      onChange={(e) => update({ [k]: Number(e.target.value) })}
+                    />
+                  </label>
+                ))}
+              </details>
+              <input
+                aria-label="Color"
+                type="color"
+                value={draft.color}
+                onChange={(e) => update({ color: e.target.value })}
+              />
+              {!draft.graphic && (
+                <>
+                  <button
+                    className={btn}
+                    aria-pressed={!!draft.underline}
+                    onClick={() => update({ underline: !draft.underline })}
+                  >
+                    <u>Underline</u>
+                  </button>
+                  <select
+                    className={btn}
+                    aria-label="Alignment"
+                    value={draft.align ?? "left"}
+                    onChange={(e) =>
+                      update({ align: e.target.value as Edit["align"] })
+                    }
+                  >
+                    {["left", "center", "right"].map((a) => (
+                      <option key={a}>{a}</option>
+                    ))}
+                  </select>
+                  <button className={btn} onClick={() => update({ text: "" })}>
+                    Clear text
+                  </button>
+                </>
+              )}
             </>
           )}
           <button
@@ -755,7 +829,13 @@ export default function PdfEditor({
                   className="absolute cursor-text hover:outline hover:outline-1 hover:outline-ember"
                   style={frame(c, layout.transform)}
                   aria-label={
-                    "Edit " + (c.graphic || (c.field ? "form field" : c.text))
+                    "Edit " +
+                    (c.graphic ||
+                      (c.existingField
+                        ? "field " + c.existingField
+                        : c.field
+                          ? "form field"
+                          : c.text))
                   }
                   onClick={(e) => {
                     if (!draft && mode !== "Text" && !c.graphic && !c.field)

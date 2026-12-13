@@ -67,9 +67,9 @@ export function Navbar() {
   return (
     <header
       ref={headerRef}
-      className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur-sm"
+      className="sticky top-0 z-40 border-b border-line bg-surface"
     >
-      <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-2 px-4 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-2 px-4 sm:px-6">
         <Link
           href="/"
           className="mr-2 flex shrink-0 items-center gap-2 rounded-lg text-ink xl:mr-4"
@@ -78,7 +78,7 @@ export function Navbar() {
           <span className="flex size-8 items-center justify-center rounded-lg bg-ember text-white">
             <AnvilMark size={18} />
           </span>
-          <span className="hidden text-lg font-bold tracking-tight min-[440px]:inline">
+          <span className="hidden text-lg font-bold tracking-tight min-[360px]:inline">
             FileGPT
           </span>
         </Link>
@@ -98,7 +98,9 @@ export function Navbar() {
           <HashLink href={SHORTCUTS[2]!.href} className={link}>
             {SHORTCUTS[2]!.label}
           </HashLink>
-          <Link href="/assistant" className={link}>Assistant</Link>
+          <Link href="/assistant" className={link}>
+            Assistant
+          </Link>
           <HashLink href={SHORTCUTS[3]!.href} className={link}>
             {SHORTCUTS[3]!.label}
           </HashLink>
@@ -111,7 +113,7 @@ export function Navbar() {
             className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-[15px] font-semibold whitespace-nowrap text-ink transition-colors hover:bg-paper sm:px-3"
           >
             <span className="size-2 rounded-full bg-ember" aria-hidden />
-            MCP Integrations
+            MCP<span className="hidden sm:inline"> Integrations</span>
           </Link>
           <SearchDialog />
           <ThemeToggle className="hidden sm:inline-flex" />
@@ -182,7 +184,9 @@ export function Navbar() {
           <HashLink href="/#edit" onClick={closeDrawer} className={link}>
             Edit
           </HashLink>
-          <Link href="/assistant" onClick={closeDrawer} className={link}>Assistant</Link>
+          <Link href="/assistant" onClick={closeDrawer} className={link}>
+            Assistant
+          </Link>
           <HashLink href="/#workflows" onClick={closeDrawer} className={link}>
             Workflows
           </HashLink>
@@ -210,4 +214,3 @@ export function Navbar() {
     </header>
   );
 }
-

@@ -23,6 +23,7 @@ export async function transcode(
   const source = "input.bin",
     dest = "result." + p.format;
 
+  let hasAudio = false;
   async function probe(file: string, input: Uint8Array) {
     const core = await create();
     core.FS.writeFile(file, input);
@@ -56,6 +57,8 @@ export async function transcode(
     const stream = meta.streams.find(
       (s) => s.codec_type === ("channels" in p ? "audio" : "video"),
     );
+    if (file === source)
+      hasAudio = meta.streams.some((s) => s.codec_type === "audio");
     if (!stream) throw Error("The selected stream is absent.");
     if ((stream.width ?? 0) * (stream.height ?? 0) > 9000000)
       throw Error("Video exceeds 9 megapixels per frame.");
@@ -77,7 +80,10 @@ export async function transcode(
     "-sn",
     "-dn",
   ];
-  let budget = 0;
+  const audio = "channels" in p;
+  const budget = (p.targetKB ?? 0) * 1024;
+  if (audio && budget && ["flac", "wav"].includes(p.format))
+    throw Error("Choose MP3, AAC, M4A or OGG for a maximum size.");
   const args: string[] = [];
   if ("channels" in p) {
     const codec = {
@@ -99,7 +105,8 @@ export async function transcode(
       "-c:a",
       codec,
     );
-    if (!["flac", "wav"].includes(p.format)) args.push("-b:a", p.bitrate + "k");
+    if (!budget && !["flac", "wav"].includes(p.format))
+      args.push("-b:a", p.bitrate + "k");
   } else {
     const web = p.format === "webm";
     const h = p.resolution === "source" ? "ih" : p.resolution;
@@ -127,7 +134,7 @@ export async function transcode(
         ? ["-deadline", "realtime", "-cpu-used", "6"]
         : ["-preset", "veryfast"]),
     );
-    if (p.targetKB) budget = p.targetKB * 1024;
+
     if (!budget && !p.bitrate)
       args.push(
         "-crf",
@@ -137,15 +144,19 @@ export async function transcode(
         ...(web ? ["-b:v", "0"] : []),
       );
   }
-  let rate =
-    "channels" in p
+  const allowance = audio || !hasAudio ? 0 : 96;
+  const maxRate = audio ? 256 : 20000;
+  let rate = budget
+    ? Math.min(
+        maxRate,
+        Math.floor((budget * 8 * 0.95) / duration / 1000) - allowance,
+      )
+    : audio
       ? 0
-      : budget
-        ? Math.floor((budget * 8 * 0.93) / duration / 1000) - 96
-        : (p.bitrate ?? 0);
+      : (p.bitrate ?? 0);
+  let smallest = Infinity;
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (budget && rate < 32)
-      throw Error("Target size is too small for this duration.");
+    if (budget && rate < 32) break;
     const core = await create();
     core.FS.writeFile(source, bytes);
     core.reset();
@@ -158,7 +169,7 @@ export async function transcode(
       core.exec(
         ...base,
         ...args,
-        ...(rate ? ["-b:v", rate + "k"] : []),
+        ...(rate ? [audio ? "-b:a" : "-b:v", rate + "k"] : []),
         "-fs",
         "125829120",
         dest,
@@ -174,10 +185,16 @@ export async function transcode(
         throw Error("The output duration changed unexpectedly.");
       return data;
     }
+    smallest = Math.min(smallest, data.length);
     core.FS.unlink(dest);
     rate = Math.floor(((rate * budget) / data.length) * 0.85);
   }
   throw Error(
-    "Could not meet the requested maximum. Raise it or lower the resolution.",
+    (Number.isFinite(smallest)
+      ? "Smallest trial was " + smallest.toLocaleString() + " bytes. "
+      : "Target too small for this duration. ") +
+      (audio
+        ? "Raise the maximum or try mono audio."
+        : "Raise the maximum or lower the resolution."),
   );
 }

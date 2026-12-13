@@ -20,6 +20,7 @@ const fonts = Object.values(StandardFonts).filter(
 export const editSchema = z.object({
   typography: z.custom<Typography>().optional(),
   field: z.boolean().optional(),
+  existingField: z.string().min(1).max(512).optional(),
   graphic: z.enum(["Rectangle", "Highlight", "Image", "Signature"]).optional(),
   image: z.instanceof(Uint8Array).optional(),
   cover: z
@@ -202,6 +203,16 @@ export async function editPdf(
       if (!c.key.startsWith("new-") && !entries.some((e) => e.key === c.key))
         throw Error("Unsupported text object.");
       if (c.field) {
+        if (c.existingField) {
+          const field = doc.getForm().getTextField(c.existingField);
+          if (field.isReadOnly() || field.isPassword() || field.isMultiline())
+            throw Error("This field is not supported.");
+          const limit = field.getMaxLength();
+          if (limit && c.text.length > limit)
+            throw Error("Use at most " + limit + " characters in this field.");
+          field.setText(c.text);
+          continue;
+        }
         const field = doc.getForm().createTextField(c.key);
         field.setText(c.text);
         field.addToPage(page, {

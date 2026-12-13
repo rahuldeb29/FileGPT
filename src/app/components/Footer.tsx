@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AVAILABLE_TOOLS, PLANNED_TOOLS, POPULAR_TOOLS } from "../catalog";
+import { AVAILABLE_TOOLS, POPULAR_TOOLS } from "../catalog";
 import { HashLink } from "./HashLink";
 import { AnvilMark } from "./icons";
 
@@ -42,14 +42,15 @@ export function Footer() {
             </li>
           </ul>
         </nav>
-        <div>
-          <p className="text-sm font-semibold text-ink">Coming soon</p>
-          <ul className="mt-3 space-y-2 text-sm text-muted">
-            {PLANNED_TOOLS.slice(0, 8).map((t) => (
-              <li key={t.slug}>{t.name}</li>
-            ))}
-          </ul>
-        </div>
+        <nav aria-label="Workspace" className="space-y-3 text-sm">
+          <p className="font-semibold">Workspace</p>
+          <Link className="block text-muted" href="/assistant">
+            Assistant
+          </Link>
+          <HashLink className="block text-muted" href="/#workbench">
+            Open files
+          </HashLink>
+        </nav>
         <nav aria-label="FileGPT">
           <p className="text-sm font-semibold text-ink">FileGPT</p>
           <ul className="mt-3 space-y-2 text-sm">

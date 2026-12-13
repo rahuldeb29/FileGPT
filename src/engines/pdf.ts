@@ -10,7 +10,6 @@ import {
   type CompressLevel,
 } from "@/core/compress/levels";
 import {
-  EncryptedPDFError,
   PDFArray,
   PDFDict,
   PDFDocument,
@@ -24,7 +23,7 @@ import {
 } from "pdf-lib";
 import { JobFailure, jobError } from "@/core/contracts/job";
 import { parsePages, parseRanges } from "@/core/docs/pages";
-import { structural, geometry } from "./pdfStructure";
+import { structural, geometry, loadPdf } from "./pdfStructure";
 import type { Qpdf } from "./security";
 import { unzlibSync } from "fflate";
 import {
@@ -38,32 +37,7 @@ import {
 const PDF_MIME = "application/pdf";
 const noop: Progress = () => {};
 
-export async function loadPdf(input: EngineInput): Promise<PDFDocument> {
-  try {
-    const doc = await PDFDocument.load(input.bytes, { updateMetadata: false });
-    // pdf-lib parses lazily: touch the page tree now so damage surfaces as a clear error here.
-    if (doc.getPageCount() < 1) throw new Error("no pages");
-    return doc;
-  } catch (err) {
-    if (
-      err instanceof EncryptedPDFError ||
-      (err instanceof Error && /encrypt/i.test(err.message))
-    ) {
-      throw new JobFailure(
-        jobError(
-          "PASSWORD_PROTECTED",
-          `"${input.name}" is password-protected. Remove the password first, then try again.`,
-        ),
-      );
-    }
-    throw new JobFailure(
-      jobError(
-        "CORRUPT_FILE",
-        `"${input.name}" couldn't be read as a PDF. It may be damaged.`,
-      ),
-    );
-  }
-}
+export { loadPdf };
 
 async function save(doc: PDFDocument): Promise<Uint8Array> {
   return doc.save({ useObjectStreams: true });

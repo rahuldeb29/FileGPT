@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useRef, useState, type DragEvent } from "react";
-import { filesFromTransfer, ingestFiles } from "@/lib/ingest";
+import { useId, useRef } from "react";
+import { ingestFiles } from "@/lib/ingest";
 import { LockIcon } from "./icons";
 
 interface UniversalDropzoneProps {
@@ -11,11 +11,11 @@ interface UniversalDropzoneProps {
 }
 
 /** Original illustration: two fanned documents with an upload arrow. */
-function DropArt({ active }: { active: boolean }) {
+function DropArt() {
   return (
     <svg
-      width="112"
-      height="88"
+      width="80"
+      height="62"
       viewBox="0 0 112 88"
       fill="none"
       aria-hidden
@@ -70,12 +70,7 @@ function DropArt({ active }: { active: boolean }) {
           strokeLinecap="round"
         />
       </g>
-      <circle
-        cx="56"
-        cy="66"
-        r="17"
-        className={active ? "fill-ember-hover" : "fill-ember"}
-      />
+      <circle cx="56" cy="66" r="17" className="fill-ember" />
       <path
         d="M56 74V58m0 0-6 6m6-6 6 6"
         stroke="white"
@@ -99,49 +94,25 @@ export function UniversalDropzone({
   const inputId = useId();
   const hintId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-
-  // The page-wide drop handler (GlobalFileDrop, capture phase) normally imports first; the
-  // same native event is ignored the second time, so a drop never imports twice. No
-  // stopPropagation: that is what used to keep the global overlay up after a drop here.
-  const onDrop = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setOver(false);
-    ingestFiles(filesFromTransfer(e.dataTransfer), "drop", e.nativeEvent);
-  };
-
   return (
     <div
-      onDragOver={(e) => {
-        if (!Array.from(e.dataTransfer.types).includes("Files")) return;
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={onDrop}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) inputRef.current?.click();
+        if (!(e.target as HTMLElement).closest("button,input,label") && !busy)
+          inputRef.current?.click();
       }}
       data-testid="dropzone"
       aria-busy={busy || undefined}
       className={[
-        "group relative flex flex-col items-center justify-center gap-5 rounded-2xl border-2 border-dashed px-5 py-10 text-center transition-colors duration-150 sm:py-12",
-        over
-          ? "border-ember bg-ember-soft"
-          : "border-line-strong bg-surface hover:border-ember/60",
+        "group relative flex cursor-pointer flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-line-strong bg-surface px-4 py-7 text-center transition-colors hover:border-ember sm:py-9",
       ].join(" ")}
     >
-      <DropArt active={over} />
+      <DropArt />
 
       <div className="max-w-lg space-y-2">
-        <h2 className="text-2xl font-bold tracking-tight text-ink sm:text-[28px]">
-          {busy
-            ? "Reading your file…"
-            : over
-              ? "Release to add your files"
-              : title}
+        <h2 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+          {busy ? "Reading files..." : title}
         </h2>
-        <p id={hintId} className="text-base text-muted">
+        <p id={hintId} className="text-sm text-muted">
           {hint}
         </p>
       </div>
@@ -153,44 +124,18 @@ export function UniversalDropzone({
           onClick={() => inputRef.current?.click()}
           aria-describedby={hintId}
           data-testid="select-files"
-          className="inline-flex h-14 min-w-56 items-center justify-center rounded-xl bg-ember px-8 text-lg font-semibold text-white shadow-card transition-colors hover:bg-ember-hover disabled:opacity-60"
+          className="inline-flex h-12 min-w-44 items-center justify-center rounded-lg bg-ember px-7 text-base font-semibold text-white transition-colors hover:bg-ember-hover disabled:opacity-60"
         >
           Select files
         </button>
-        <p className="text-sm text-muted">
-          or drop files here
-          <span className="hidden sm:inline">
-            {" "}
-            · paste with{" "}
-            <kbd className="rounded border border-line-strong bg-paper px-1.5 py-px font-mono text-xs text-ink-soft">
-              Ctrl
-            </kbd>{" "}
-            <kbd className="rounded border border-line-strong bg-paper px-1.5 py-px font-mono text-xs text-ink-soft">
-              V
-            </kbd>
-          </span>
-        </p>
       </div>
-
-      <div className="flex flex-col items-center gap-2 text-sm text-muted">
-        <p className="flex flex-wrap items-center justify-center gap-1.5">
-          <span>Works today with</span>
-          {["JPG", "PNG", "WebP"].map((f) => (
-            <span
-              key={f}
-              className="rounded-md bg-cat-images/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-cat-images dark:bg-cat-images/25 dark:text-ink"
-            >
-              {f}
-            </span>
-          ))}
-          <span className="whitespace-nowrap">· up to 50 MB</span>
-        </p>
+      <div className="text-xs text-muted">
         <p>
           <LockIcon
             size={15}
             className="mr-1.5 inline -translate-y-px text-ok"
           />
-          Processed on your device. Nothing is uploaded.
+          Processed on this device. Paste files with Ctrl or Cmd + V.
         </p>
       </div>
 

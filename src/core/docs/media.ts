@@ -9,6 +9,7 @@ export const videoSettings = z.strictObject({
 export const audioSettings = z.strictObject({
   format: z.enum(["mp3", "wav", "aac", "flac", "ogg", "m4a"]).default("mp3"),
   sampleRate: z.enum(["44100", "48000", "22050"]).default("44100"),
+  targetKB: z.number().int().min(10).max(100000).optional(),
   channels: z.enum(["1", "2"]).default("2"),
   bitrate: z.enum(["64", "96", "128", "192", "256"]).default("128"),
 });

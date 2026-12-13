@@ -209,7 +209,7 @@ export async function compressOffice(
     throw new JobFailure(
       jobError(
         "TARGET_UNREACHABLE",
-        `The smallest this ${kind.toUpperCase()} gets while staying editable is ${formatBytes(outBytes.length)}, above your ${formatBytes(opts.targetBytes)} target.${b.images === 0 ? " It has no JPEG or PNG images to shrink; its size is text, formatting or other media." : " The rest is text, formatting, fonts or media FileGPT can't re-encode (such as video, EMF or GIF)."}`,
+        `The smallest ${kind.toUpperCase()} tested while staying editable was ${formatBytes(outBytes.length)}, above your ${formatBytes(opts.targetBytes)} target.${b.images === 0 ? " It has no JPEG or PNG images to shrink; its size is text, formatting or other media." : " The rest is text, formatting, fonts or media FileGPT can't re-encode (such as video, EMF or GIF)."}`,
         { bestBytes: outBytes.length, target: opts.targetBytes },
       ),
     );
@@ -220,11 +220,13 @@ export async function compressOffice(
       "No smaller version could be produced, so the original bytes are returned unchanged.",
     );
   notes.push(
-    b.level.quality === null
-      ? `Lossless: ${b.recoded} of ${b.images} image${b.images === 1 ? "" : "s"} optimised without changing a pixel; JPEG data kept as is.`
-      : `${b.recoded} of ${b.images} image${b.images === 1 ? "" : "s"} re-encoded (JPEG quality ${b.level.quality}${b.level.maxDim ? `, longest side at most ${b.level.maxDim}px` : ""}; PNG kept lossless${b.level.maxDim ? " and capped to the same size" : ""}).`,
+    useOriginal
+      ? "The tested settings did not reduce the package size."
+      : b.level.quality === null
+        ? `Lossless: ${b.recoded} of ${b.images} image${b.images === 1 ? "" : "s"} optimised without changing a pixel; JPEG data kept as is.`
+        : `${b.recoded} of ${b.images} image${b.images === 1 ? "" : "s"} re-encoded (JPEG quality ${b.level.quality}${b.level.maxDim ? `, longest side at most ${b.level.maxDim}px` : ""}; PNG kept lossless${b.level.maxDim ? " and capped to the same size" : ""}).`,
   );
-  if (b.deduped)
+  if (!useOriginal && b.deduped)
     notes.push(
       `${b.deduped} duplicate image${b.deduped === 1 ? " was" : "s were"} stored once and shared.`,
     );
@@ -245,7 +247,7 @@ export async function compressOffice(
     ],
     notes,
     facts: {
-      "Images optimised": `${b.recoded} / ${b.images}`,
+      "Images optimised": useOriginal ? "0" : `${b.recoded} / ${b.images}`,
       ...(b.level.quality ? { Quality: b.level.quality } : {}),
     },
   };

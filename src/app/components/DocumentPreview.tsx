@@ -4,6 +4,9 @@ import type { UKind } from "@/core/docs/kinds";
 import { adapterFor, type LoadedSource } from "@/lib/organizer/adapters";
 import { OrgCtx } from "./organizer/context";
 import { ItemFrame } from "./organizer/Thumbnail";
+import { KIND_INFO } from "@/core/docs/kinds";
+import { MediaPreview } from "./MediaPreview";
+import { WordDocument } from "./WordDocument";
 import { ImageStage } from "./ImageStage";
 import { formatBytes } from "@/core/limits";
 type Source = { file: File; id: string; kind?: UKind; bytes?: Uint8Array };
@@ -83,7 +86,12 @@ function Pages({
           eager
           noun={noun}
         />
-        <p className="my-2 text-center text-xs capitalize">
+        {kind === "pptx" && (
+          <p className="text-center text-xs text-muted">
+            Simplified slide preview. Charts and effects may differ.
+          </p>
+        )}
+        <p className="my-2 text-center text-xs">
           {noun} {page + 1} of {source.count}
         </p>
         <div className="flex gap-2 overflow-x-auto">
@@ -245,26 +253,13 @@ export function DocumentPreview({ items }: { items: readonly Source[] }) {
     source = items[i];
   if (!source?.bytes || !source.kind) return null;
   const { file, kind, bytes, id } = source;
-  if (items.every((it) => ["jpeg", "png", "webp"].includes(it.kind ?? "")))
-    return <ImageStage items={items} />;
+  const group = KIND_INFO[kind].category;
   if (
-    ![
-      "pdf",
-      "pptx",
-      "xlsx",
-      "docx",
-      "zip",
-      "gz",
-      "tar",
-      "csv",
-      "tsv",
-      "xml",
-      "json",
-      "yaml",
-      "txt",
-    ].includes(kind)
+    items.every((it) =>
+      ["jpeg", "png", "webp", "bmp", "gif", "avif"].includes(it.kind ?? ""),
+    )
   )
-    return null;
+    return <ImageStage items={items} />;
   return (
     <div className="min-w-0" data-testid="document-preview">
       {items.length > 1 && (
@@ -281,10 +276,35 @@ export function DocumentPreview({ items }: { items: readonly Source[] }) {
           ))}
         </select>
       )}
-      {kind === "pdf" || kind === "pptx" ? (
+      {group === "audio" || group === "video" ? (
+        <MediaPreview key={id} file={file} video={group === "video"} rate={0} />
+      ) : ["jpeg", "png", "webp", "bmp", "gif", "avif"].includes(kind) ? (
+        <ImageStage key={id} items={[source]} />
+      ) : kind === "docx" ? (
+        <WordDocument
+          key={id}
+          bytes={bytes}
+          fallback={<Content file={file} kind={kind} bytes={bytes} />}
+        />
+      ) : kind === "pdf" || kind === "pptx" ? (
         <Pages key={id} file={file} kind={kind} bytes={bytes} />
-      ) : (
+      ) : [
+          "xlsx",
+          "zip",
+          "gz",
+          "tar",
+          "csv",
+          "tsv",
+          "xml",
+          "json",
+          "yaml",
+          "txt",
+          "md",
+          "html",
+        ].includes(kind) ? (
         <Content key={id} file={file} kind={kind} bytes={bytes} />
+      ) : (
+        fallback
       )}
     </div>
   );

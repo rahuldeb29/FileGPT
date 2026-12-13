@@ -1,4 +1,16 @@
-# FileForge — tasks
+# FileGPT — tasks
+
+## 2026-12-13 · Unified workspace
+
+- [x] Reproduced automatic WebP selection and rejection of a PDF added after a PNG. Added shared selection, preview, inline actions, per-selection settings and in-memory result history.
+- [x] Chromium kept the homepage URL during drop, upload and clipboard imports. A 109,911-byte PNG became a 3,212-byte WebP. A 2 KB target yielded 2,046 bytes at 606 × 455. Removing metadata kept the decoded pixels identical and retained the 2,046-byte size. A photo PDF fell from 4,780,160 to 623,108 bytes and retained both pages.
+- [x] Production Chromium transferred 325,875 encoded bytes of scripts on a cold homepage load. No WASM or model downloads were observed before import. A touch-enabled run checked Escape, undo and overflow at 320, 360, 768 and 1024 pixels. No external requests or browser errors were observed in that journey.
+- [x] Confirmed native PDF replacement and pixel-identical reopen at 75%, 100%, 150% and 200%. A pre-existing PDF text field retained its new value and field count. Switching to protection and back retained an editor draft and its undo state.
+- [x] The local TPSC export opened as 12 pages, 7 tables and 9 pictures in desktop Word. Word and table cell edits survived save and reopen. Inspected pages 1, 2 and 6. OCR mistakes and uneven spacing remain.
+- [x] Desktop Word rendered the LaTeX résumé as one page. The second layout pass scored 0.9876 SSIM and survived editing, saving and reopening. The substituted fonts looked heavier in the independent render.
+- [x] Homepage Office downloads reopened as PDFs with 1 page from DOCX, 2 from XLSX and 4 from PPTX. Audio output measured 20,682 bytes with a 24 KB cap. Video output measured 61,751 bytes.
+- [x] MCP stdio, authenticated loopback HTTP and the local widget passed. The downloaded widget PNG was 120 × 80.
+- [x] ESLint and TypeScript passed. Vitest passed 440 tests across 14 files. All 166 production Chromium cases passed in 10.6 minutes, including the private TPSC fixture. The final Next.js build generated 77 pages. All 32 follow-up workspace, typography and organizer tests passed on that build, including two new cases. Screenshots are in [qa](qa/).
 
 ## 2026-12-12 · Assistant, editor and comparison verification
 

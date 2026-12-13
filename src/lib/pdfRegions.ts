@@ -1,5 +1,5 @@
 import type { PDFPageProxy } from "pdfjs-dist";
-import type { PDFDocument } from "pdf-lib";
+import { StandardFonts, type PDFDocument } from "pdf-lib";
 import { fontResource, showId, shows } from "@/engines/pdfRuns";
 import { identify, type Face } from "@/engines/pdfFaces";
 import type { Edit } from "@/engines/pdfEdit";
@@ -37,7 +37,9 @@ export async function regions(
     word: 0,
     leading: 0,
     mode: 0,
+    matrix: [1, 0, 0, 1, 0, 0],
   };
+  const barriers: { x: number; top: number; bottom: number }[] = [];
   const stack: (typeof state)[] = [];
   const faces = new Map<string, Face>();
   const runs: {
@@ -49,6 +51,40 @@ export async function regions(
   for (const [i, op] of ops.fnArray.entries()) {
     const args = ops.argsArray[i] ?? [];
     switch (op) {
+      case OPS.transform: {
+        const [a, b, c, d, x, y] = state.matrix;
+        const [u, v, w, h, left, bottom] = args;
+        state.matrix = [
+          a * u + c * v,
+          b * u + d * v,
+          a * w + c * h,
+          b * w + d * h,
+          a * left + c * bottom + x,
+          b * left + d * bottom + y,
+        ];
+        break;
+      }
+      case OPS.constructPath: {
+        if (
+          args[2]?.length !== 4 ||
+          barriers.length >= 1000 ||
+          ![OPS.stroke, OPS.fill, OPS.eoFill].includes(args[0])
+        )
+          break;
+        const [a, b, c, d, x, y] = state.matrix;
+        const [x0, y0, x1, y1] = args[2];
+        const left = a * x0 + c * y0 + x,
+          right = a * x1 + c * y1 + x;
+        const start = b * x0 + d * y0 + y,
+          end = b * x1 + d * y1 + y;
+        if (Math.abs(right - left) < 2 && Math.abs(end - start) > 5)
+          barriers.push({
+            x: Math.min(left, right),
+            top: Math.max(start, end),
+            bottom: Math.min(start, end),
+          });
+        break;
+      }
       case OPS.save:
         stack.push({ ...state });
         break;
@@ -270,7 +306,45 @@ export async function regions(
       )
         t.align = "right";
     }
+  // Widget annotations are not part of the page text stream. Only enable
+  // writable, single-line text inputs with an ordinary unrotated rectangle.
+  if (!api)
+    for (const [index, widget] of links.entries()) {
+      if (
+        widget.subtype !== "Widget" ||
+        widget.fieldType !== "Tx" ||
+        widget.readOnly ||
+        widget.password ||
+        widget.multiLine ||
+        widget.rotation ||
+        !widget.fieldName ||
+        !widget.rect ||
+        widget.rect.length !== 4
+      )
+        continue;
+      const [left, bottom, right, top] = widget.rect;
+      const height = top - bottom;
+      if (height < 5 || right - left < 6) continue;
+      const size = Math.min(
+        height * 0.75,
+        widget.defaultAppearanceData?.fontSize || 12,
+      );
+      items.push({
+        key: "new-widget-" + index,
+        page,
+        x: left + 2,
+        y: bottom + (height - size) / 2 + size * 0.18,
+        width: right - left - 4,
+        size,
+        text: String(widget.fieldValue ?? ""),
+        field: true,
+        existingField: widget.fieldName,
+        font: StandardFonts.Helvetica,
+        color: "#000000",
+      });
+    }
   return {
+    barriers,
     items,
     text,
     ops,

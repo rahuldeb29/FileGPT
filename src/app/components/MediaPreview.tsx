@@ -72,13 +72,22 @@ export function MediaPreview({
             className="w-full"
             aria-label="Audio waveform"
           />
-          <audio controls preload="metadata" className="w-full" />
+          <audio
+            onLoadedMetadata={(e) => setSeconds(e.currentTarget.duration)}
+            controls
+            preload="metadata"
+            className="w-full"
+          />
         </>
       )}
-      {video && Number.isFinite(seconds) && seconds > 0 && rate > 0 && (
+      {Number.isFinite(seconds) && seconds > 0 && (
+        <p className="mt-2 text-xs text-muted">{seconds.toFixed(1)} seconds</p>
+      )}
+      {Number.isFinite(seconds) && seconds > 0 && rate > 0 && (
         <p className="mt-2 text-sm text-muted">
-          Estimated {formatBytes((rate + 96) * 125 * seconds)} at the selected
-          bitrate with 96 kbps audio. Container overhead varies.
+          Estimated {formatBytes((rate + (video ? 96 : 0)) * 125 * seconds)} at
+          the selected bitrate{video ? " with a 96 kbps audio allowance" : ""}.
+          Container overhead varies.
         </p>
       )}
     </div>

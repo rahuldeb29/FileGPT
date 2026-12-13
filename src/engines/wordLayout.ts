@@ -209,7 +209,9 @@ function paragraphs(
           prev.color === run.color &&
           run.x - prev.x - prev.width < Math.max(12, size * 1.25)
         ) {
-          prev.text += " " + run.text;
+          const join =
+            /^[,.;:!?%)\]}]/.test(run.text) || /[(\[{]$/.test(prev.text);
+          prev.text += (join ? "" : " ") + run.text;
           prev.width = run.x + run.width - prev.x;
         } else parts.push({ ...run });
       }

@@ -81,17 +81,24 @@ export function GlobalFileDrop() {
     };
     const onDrop = (e: DragEvent) => {
       const types = Array.from(e.dataTransfer?.types ?? []);
-      if (!types.includes("Files")) return;
+      hide();
+      if (!types.includes("Files")) {
+        tracker.end();
+        return;
+      }
       // Never let the browser navigate to a dropped file, internal or not.
       e.preventDefault();
       const isExternal = external(e);
       tracker.end();
-      hide();
       if (!isExternal) return;
       try {
         const files = filesFromTransfer(e.dataTransfer);
         const hadTarget = hasIngestHandler();
-        if (ingestFiles(files, "drop", e) && !hadTarget)
+        if (
+          ingestFiles(files, "drop", e) &&
+          !hadTarget &&
+          nav.current.pathname !== "/"
+        )
           nav.current.router.push("/#workbench");
       } catch (err) {
         console.error("FileGPT: could not read the dropped files", err);
@@ -105,7 +112,11 @@ export function GlobalFileDrop() {
       if (!files.length) return;
       e.preventDefault();
       const hadTarget = hasIngestHandler();
-      if (ingestFiles(files, "paste", e) && !hadTarget)
+      if (
+        ingestFiles(files, "paste", e) &&
+        !hadTarget &&
+        nav.current.pathname !== "/"
+      )
         nav.current.router.push("/#workbench");
       document
         .getElementById("workbench")
@@ -120,7 +131,11 @@ export function GlobalFileDrop() {
     window.addEventListener("dragleave", onLeave, opts);
     window.addEventListener("drop", onDrop, opts);
     window.addEventListener("paste", onPaste);
-    window.addEventListener("blur", hide);
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onEnd();
+    };
+    window.addEventListener("keydown", escape, opts);
+    window.addEventListener("blur", onEnd);
     // Lets tests (and anything else) know page-wide drop is live after hydration.
     document.documentElement.dataset.dropReady = "true";
     return () => {
@@ -133,7 +148,8 @@ export function GlobalFileDrop() {
       window.removeEventListener("dragleave", onLeave, opts);
       window.removeEventListener("drop", onDrop, opts);
       window.removeEventListener("paste", onPaste);
-      window.removeEventListener("blur", hide);
+      window.removeEventListener("keydown", escape, opts);
+      window.removeEventListener("blur", onEnd);
     };
   }, []);
 

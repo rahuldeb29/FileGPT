@@ -50,6 +50,7 @@ export type WorkbenchState =
  */
 export function useWorkbench() {
   const [state, setState] = useState<WorkbenchState>({ status: "idle" });
+  const generation = useRef(0);
   const clientRef = useRef<WorkerClient | null>(null);
   const urlsRef = useRef<{ preview: string | null; result: string | null }>({
     preview: null,
@@ -72,8 +73,11 @@ export function useWorkbench() {
 
   useEffect(() => {
     const urls = urlsRef.current;
+    const epoch = generation;
     return () => {
+      epoch.current++;
       clientRef.current?.dispose();
+      clientRef.current = null;
       revoke(urls.preview);
       revoke(urls.result);
     };
@@ -81,11 +85,13 @@ export function useWorkbench() {
 
   const selectFile = useCallback(
     async (file: File) => {
+      const id = ++generation.current;
       clientRef.current?.cancel();
       setResultUrl(null);
       setPreviewUrl(null);
       setState({ status: "detecting" });
       const detection = await detectBlob(file, file.name);
+      if (id !== generation.current) return;
       if (!detection.ok) {
         setState({
           status: "idle",
@@ -109,6 +115,7 @@ export function useWorkbench() {
         state.status !== "failed"
       )
         return;
+      const id = ++generation.current;
       const loaded: Loaded = {
         file: state.file,
         detected: state.detected,
@@ -123,6 +130,7 @@ export function useWorkbench() {
       });
       try {
         const bytes = await loaded.file.arrayBuffer();
+        if (id !== generation.current) return;
         const result = await getClient().run(
           {
             operation,
@@ -140,10 +148,12 @@ export function useWorkbench() {
               ),
           },
         );
+        if (id !== generation.current) return;
         const resultUrl = blobUrl(result.bytes, result.mime);
         setResultUrl(resultUrl);
         setState({ status: "done", result, resultUrl, ...loaded });
       } catch (err) {
+        if (id !== generation.current) return;
         const error =
           err instanceof JobRejected
             ? err.error
@@ -188,6 +198,7 @@ export function useWorkbench() {
   }, [state, selectFile]);
 
   const reset = useCallback(() => {
+    generation.current++;
     clientRef.current?.cancel();
     setResultUrl(null);
     setPreviewUrl(null);

@@ -5,6 +5,11 @@ import type { OrgState } from "./organizer/types";
 
 const position = z.number().int().positive().or(z.literal("last"));
 const step = z.discriminatedUnion("op", [
+  z.strictObject({
+    op: z.literal("trim"),
+    edge: z.enum(["first", "last"]),
+    count: z.number().int().positive().max(10000),
+  }),
   z.strictObject({ op: z.literal("keep"), at: position }),
   z.strictObject({
     op: z.enum(["swap", "alternate"]),
@@ -104,6 +109,15 @@ export function parseCommand(text: string): Plan {
         )
       )
         return { op: "strongPdf" };
+      const trim = s.match(
+        /^remove (last|first|1) ([1-9]\d*) (?:pages|slides)$/,
+      );
+      if (trim)
+        return {
+          op: "trim",
+          edge: trim[1] === "last" ? "last" : "first",
+          count: Number(trim[2]),
+        };
       const normalized = action(s);
       if (normalized)
         return sequential && ["move", "remove"].includes(normalized.op)
@@ -159,10 +173,15 @@ export function parseCommand(text: string): Plan {
           source: removal[3] ? number(removal[3]) : removal[4],
           ...(sequential ? { sequential: true } : {}),
         };
-      if (/^(?:remove|strip) metadata$/.test(s)) return { op: "metadata" };
+      if (/^(?:remove|strip) (?:(?:their|its|all) )?metadata$/.test(s))
+        return { op: "metadata" };
       if (/^(?:create (?:a )?zip|zip(?: files)?)$/.test(s))
         return { op: "zip" };
-      if (/^remove backgrounds?(?: from .+)?$/.test(s))
+      if (
+        /^remove (?:(?:their|its|these|all|both|image) )*backgrounds?(?: from .+)?$/.test(
+          s,
+        )
+      )
         return { op: "background" };
       if (
         (m = s.match(
@@ -298,6 +317,16 @@ export function organize(
           ...s,
           order: order.map((_, j) => slots.get(j) ?? rest[cursor++]),
         };
+        break;
+      }
+      case "trim": {
+        if (step.count >= order.length) throw Error("Leave at least one item.");
+        s = removeItems(
+          s,
+          step.edge === "first"
+            ? order.slice(0, step.count)
+            : order.slice(-step.count),
+        );
         break;
       }
       case "remove": {

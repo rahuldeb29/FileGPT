@@ -277,7 +277,10 @@ test("Merge PDF: files open as pages in the organizer, merge keeps every page", 
 test("home page suggests tools that fit the dropped files", async ({
   page,
 }) => {
-  await pick(page, "/", ["text-3p.pdf", "text-5p.pdf"]);
+  await page.goto("/");
+  await page.getByTestId("file-input").setInputFiles([doc("text-3p.pdf"),doc("text-5p.pdf")]);
+  await expect(page.getByTestId("suggestions")).toBeVisible();
+  await expect(page.getByTestId("run")).toHaveCount(0);
   await expect(page.getByTestId("tool-pdf-merge")).toBeVisible();
   await expect(page.getByTestId("tool-pdf-organize")).toBeVisible();
   await expect(page.getByTestId("tool-pdf-split")).toHaveCount(0); // one PDF at a time

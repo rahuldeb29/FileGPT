@@ -48,7 +48,7 @@ export function ingestFiles(
   }
   const list = [...files];
   if (handler) handler(list, source);
-  else held = { files: list, source };
+  else held = { files: [...(held?.files ?? []), ...list], source };
   return true;
 }
 
@@ -98,7 +98,7 @@ export function filesFromTransfer(dt: DataTransfer | null | undefined): File[] {
       const f = item.getAsFile();
       if (f) out.push(f);
     }
-    if (out.length) return out;
+    return out;
   }
   return Array.from(dt.files ?? []);
 }

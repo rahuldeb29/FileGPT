@@ -1,4 +1,5 @@
 import {
+  EncryptedPDFError,
   PDFDocument,
   PDFDict,
   PDFRawStream,
@@ -9,6 +10,35 @@ import {
 import { inventory } from "./pdfAnalysis";
 import type { Qpdf } from "./security";
 import { JobFailure, jobError } from "@/core/contracts/job";
+
+import type { EngineInput } from "./types";
+
+export async function loadPdf(input: EngineInput): Promise<PDFDocument> {
+  try {
+    const doc = await PDFDocument.load(input.bytes, { updateMetadata: false });
+    // pdf-lib parses lazily: touch the page tree now so damage surfaces as a clear error here.
+    if (doc.getPageCount() < 1) throw new Error("no pages");
+    return doc;
+  } catch (err) {
+    if (
+      err instanceof EncryptedPDFError ||
+      (err instanceof Error && /encrypt/i.test(err.message))
+    ) {
+      throw new JobFailure(
+        jobError(
+          "PASSWORD_PROTECTED",
+          `"${input.name}" is password-protected. Remove the password first, then try again.`,
+        ),
+      );
+    }
+    throw new JobFailure(
+      jobError(
+        "CORRUPT_FILE",
+        `"${input.name}" couldn't be read as a PDF. It may be damaged.`,
+      ),
+    );
+  }
+}
 
 export function geometry(doc: PDFDocument) {
   return JSON.stringify(
@@ -23,11 +53,7 @@ export function geometry(doc: PDFDocument) {
   );
 }
 async function optimize(bytes: Uint8Array, qpdf?: Qpdf) {
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-  if (!doc.getPageCount())
-    throw new JobFailure(
-      jobError("CORRUPT_FILE", "This PDF contains no pages."),
-    );
+  const doc = await loadPdf({ name: "Input PDF", bytes });
   const info = inventory(doc, bytes);
   if (info.signed)
     throw new JobFailure(

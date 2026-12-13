@@ -60,8 +60,20 @@ async function allPixelImages(files: readonly File[]): Promise<boolean> {
   return kinds.every((k) => PIXEL_KINDS.includes(k));
 }
 
+export type InlineWorkspace = {
+  settings: Map<string, ParamValues>;
+  startOver(): void;
+  add(): void;
+  back(): void;
+  pick(id: string): void;
+  result(files: File[]): void;
+  clearResult(): void;
+  use(files: File[], next?: OperationId): void;
+};
+
 interface WorkbenchProps {
-  /** Preselected operation (tool pages). The home page picks one from the detected format. */
+  inline?: InlineWorkspace & { file: File };
+  /** Operation chosen on the homepage or by a direct tool URL. */
   initialOp?: OperationId;
   /** Preselected document operation (PDF, Office, archive and data tool pages). */
   initialDocOp?: string;
@@ -75,6 +87,7 @@ interface WorkbenchProps {
  */
 export function Workbench({
   initialOp,
+  inline,
   initialDocOp,
   dropTitle,
   dropHint,
@@ -177,11 +190,18 @@ export function Workbench({
     [selectFile, initialOp, initialDocOp],
   );
 
+  const source = inline?.file;
+  useEffect(() => {
+    if (source) void selectFile(source);
+  }, [selectFile, source]);
+
   // Every import path (page-wide drop, drop zone, picker, "Add files", paste) arrives here.
   useEffect(
     () =>
-      command ? undefined : setIngestHandler((files) => void addFiles(files)),
-    [addFiles, command],
+      command || source
+        ? undefined
+        : setIngestHandler((files) => void addFiles(files)),
+    [addFiles, command, source],
   );
 
   const detected = "detected" in state ? state.detected : null;
@@ -198,7 +218,7 @@ export function Workbench({
     form.key === formKey
       ? form.values
       : detected
-        ? initialParams(op, detected)
+        ? (inline?.settings.get(opId) ?? initialParams(op, detected))
         : {};
   const presetValue = preset.key === formKey ? preset.value : "balanced";
 
@@ -221,6 +241,7 @@ export function Workbench({
   const stemValue = stem.key === fileKey ? stem.value : "";
 
   const resetAll = () => {
+    if (inline) return inline.startOver();
     reset();
     setDocItems(null);
     setDocStartOp(initialDocOp);
@@ -256,6 +277,7 @@ export function Workbench({
   };
 
   const onPatch = (patch: ParamValues) => {
+    inline?.settings.set(opId, { ...values, ...patch });
     setForm({ key: formKey, values: { ...values, ...patch } });
     setFormError(null);
   };
@@ -282,11 +304,23 @@ export function Workbench({
         : state.result.filename
       : "";
 
+  const remember = inline?.result;
+  useEffect(() => {
+    if (remember && state.status === "done") {
+      remember([
+        new File([state.result.bytes], downloadName, {
+          type: state.result.mime,
+        }),
+      ]);
+    }
+  }, [state, remember, downloadName]);
+
   const continueWith = (next?: OperationId) => {
     if (state.status !== "done") return;
     const file = new File([state.result.bytes], downloadName, {
       type: state.result.mime,
     });
+    if (inline) return inline.use([file], next);
     const item: QueueItem = {
       id: nextId(),
       file,
@@ -321,7 +355,7 @@ export function Workbench({
     );
   return (
     <section
-      id="workbench"
+      id={inline ? undefined : "workbench"}
       aria-label="File workspace"
       className="scroll-mt-24"
     >
@@ -338,7 +372,7 @@ export function Workbench({
         }}
       />
 
-      {(docItems || queue.length > 0) && (
+      {!inline && (docItems || queue.length > 0) && (
         <div className="workspace-command">
           <CommandBar run={(_, t) => setCommand(t)} />
         </div>
@@ -362,12 +396,18 @@ export function Workbench({
               kind={state.rejection.details?.kind as FileKind | undefined}
             />
           )}
-          <UniversalDropzone
-            busy={state.status === "detecting"}
-            {...(dropTitle ? { title: dropTitle } : {})}
-            {...(dropHint ? { hint: dropHint } : {})}
-          />
-          {!queue.length && <CommandBar run={(_, t) => setCommand(t)} />}
+          {inline ? (
+            <p role="status">Reading image...</p>
+          ) : (
+            <UniversalDropzone
+              busy={state.status === "detecting"}
+              {...(dropTitle ? { title: dropTitle } : {})}
+              {...(dropHint ? { hint: dropHint } : {})}
+            />
+          )}
+          {!inline && !queue.length && (
+            <CommandBar run={(_, t) => setCommand(t)} />
+          )}
         </div>
       ) : (
         <div className="flex animate-fade flex-col gap-3">
@@ -378,15 +418,19 @@ export function Workbench({
                 <div className="flex flex-col gap-2">
                   <CompareSlider
                     info={
-                      Math.ceil(state.file.size / 1024) +
-                      " KB → " +
-                      Math.ceil(state.result.bytes.byteLength / 1024) +
-                      " KB · " +
-                      Math.round(
+                      state.file.size.toLocaleString() +
+                      " bytes to " +
+                      state.result.bytes.byteLength.toLocaleString() +
+                      " bytes (" +
+                      Math.abs(
                         (1 - state.result.bytes.byteLength / state.file.size) *
                           100,
-                      ) +
-                      "% reduction"
+                      ).toFixed(1) +
+                      "% " +
+                      (state.result.bytes.byteLength <= state.file.size
+                        ? "reduction"
+                        : "increase") +
+                      ")"
                     }
                     before={state.previewUrl}
                     after={state.resultUrl}
@@ -408,7 +452,9 @@ export function Workbench({
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => addInputRef.current?.click()}
+                          onClick={
+                            inline?.add ?? (() => addInputRef.current?.click())
+                          }
                           className="inline-flex h-9 items-center gap-1 rounded-lg border border-line-strong px-3 text-sm font-medium text-ink-soft transition-colors hover:border-ink/40 hover:text-ink disabled:opacity-50"
                         >
                           <PlusIcon size={16} /> Add files
@@ -441,7 +487,10 @@ export function Workbench({
                   url={state.resultUrl}
                   downloadName={downloadName}
                   operation={opId}
-                  onAdjust={backToSettings}
+                  onAdjust={() => {
+                    inline?.clearResult();
+                    backToSettings();
+                  }}
                   onContinue={continueWith}
                   onNew={resetAll}
                 />
@@ -451,24 +500,26 @@ export function Workbench({
                   noValidate
                   className="flex flex-col gap-5"
                 >
-                  <OperationSelector
-                    format={state.detected.format}
-                    active={opId}
-                    disabled={state.status === "processing"}
-                    onPick={pickOp}
-                    onDocOp={(id) => {
-                      const files = queue.length
-                        ? queue.map((q) => q.file)
-                        : [];
-                      reset();
-                      setQueue([]);
-                      setActiveId(null);
-                      setDocStartOp(id);
-                      live.current.doc = true;
-                      setDocItems(toDocItems(files));
-                    }}
-                  />
-                  <hr className="border-line" />
+                  {!inline && (
+                    <OperationSelector
+                      format={state.detected.format}
+                      active={opId}
+                      disabled={state.status === "processing"}
+                      onPick={pickOp}
+                      onDocOp={(id) => {
+                        const files = queue.length
+                          ? queue.map((q) => q.file)
+                          : [];
+                        reset();
+                        setQueue([]);
+                        setActiveId(null);
+                        setDocStartOp(id);
+                        live.current.doc = true;
+                        setDocItems(toDocItems(files));
+                      }}
+                    />
+                  )}
+                  {!inline && <hr className="border-line" />}
 
                   {state.status === "ready" && state.notice && (
                     <p

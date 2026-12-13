@@ -33,7 +33,7 @@ function streams(doc:PDFDocument){
 }
 async function extracted(bytes:Uint8Array){
  const pdf=await import("pdfjs-dist/legacy/build/pdf.mjs");
- const src=await pdf.getDocument({data:new Uint8Array(bytes)}).promise;
+ const src=await pdf.getDocument({data:new Uint8Array(bytes),fontExtraProperties:true}).promise;
  try{
  const page=await src.getPage(1);await page.getOperatorList();
  return (await page.getTextContent()).items.flatMap(t=>"str" in t&&t.str.trim()?[{text:t.str,tm:t.transform,width:t.width,name:String(page.commonObjs.get(t.fontName).name)}]:[]);
@@ -120,7 +120,7 @@ test("Typography spacing, link and table guard",async({page},info)=>{
  await change(page,"Agartala","Tripura");
  await change(page,"Angle","Tilt");
  await region(page,"Java").click();await input(page).fill("Java Extended Course");await input(page).press("Enter");
- await expect(page.getByRole("alert")).toContainText(/free|wide/);
+ await expect(page.getByTestId("pdf-editor").getByRole("alert")).toContainText(/free|wide/);
  await input(page).press("Escape");
  const bytes=await save(page,info);
  const result=await PDFDocument.load(bytes);

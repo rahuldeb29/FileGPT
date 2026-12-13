@@ -161,6 +161,7 @@ const isTyping = (t: EventTarget | null) =>
 export function DocumentOrganizer({
   sidebar,
   command = "",
+  autoCommand = false,
   saveCommand,
   recordCommand,
   kind,
@@ -174,6 +175,7 @@ export function DocumentOrganizer({
   kind: OrgKind;
   sidebar?: React.ReactNode;
   command?: string;
+  autoCommand?: boolean;
   saveCommand?: (text: string) => void;
   recordCommand?: (text: string) => void;
   files: readonly OrganizerFile[];
@@ -892,6 +894,7 @@ export function DocumentOrganizer({
   useEffect(() => {
     const h = (e: globalThis.KeyboardEvent) => {
       const t = e.target as Node | null;
+      if (rootRef.current?.closest("[hidden]")) return;
       if (t === document.body || (t && rootRef.current?.contains(t)))
         keyHandler.current(e);
     };
@@ -1063,6 +1066,7 @@ export function DocumentOrganizer({
         <CommandBar
           key={command}
           initial={command}
+          autoRun={autoCommand && state.sources.length === files.length}
           save={saveCommand}
           disabled={
             busy ||
@@ -1730,7 +1734,11 @@ export function DocumentOrganizer({
                 ? "View result"
                 : phase.s === "running"
                   ? "Exporting…"
-                  : "Merge & export"}
+                  : state.sources.length > 1
+                    ? "Merge & export"
+                    : kind === "pdf"
+                      ? "Export PDF"
+                      : "Export slides"}
             </button>
           </div>
         </div>
