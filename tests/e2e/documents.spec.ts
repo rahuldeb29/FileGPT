@@ -93,15 +93,50 @@ test("PDF highlight exports a vector object", async ({ page }) => {
   expect(docOut.getPage(0).node.Resources()?.toString()).toContain("ExtGState");
 });
 
-test("Background removal downloads transparent PNG", async ({ page }, info) => {
-  test.setTimeout(180000);
-  const image = await sharp(
+function bottleFixture() {
+  return sharp(
     Buffer.from(
       '<svg width="600" height="500" xmlns="http://www.w3.org/2000/svg"><rect width="600" height="500" fill="#eee"/><rect x="190" y="135" width="210" height="275" fill="#183765" rx="48"/><rect x="235" y="55" width="120" height="100" fill="#292829" rx="16"/><circle cx="295" cy="278" r="60" fill="#ff642f"/></svg>',
     ),
   )
     .png()
     .toBuffer();
+}
+
+
+test("Assistant removes background, resizes, converts and archives real WebP pixels", async ({ page }) => {
+  test.setTimeout(180000);
+  await page.goto("/");
+  await page.getByTestId("file-input").setInputFiles({
+    name: "bottle.png",
+    mimeType: "image/png",
+    buffer: await bottleFixture(),
+  });
+  await expect(page.getByTestId("doc-file-kind")).toContainText("PNG");
+  await page.getByTestId("command").fill(
+    "remove bacground from all photos nd resize them to 300px and convert to webp then create a zip",
+  );
+  await page.getByTestId("command-run").click();
+  const [saved] = await Promise.all([
+    page.waitForEvent("download", { timeout: 120000 }),
+    page.getByTestId("assistant-download").click({ timeout: 120000 }),
+  ]);
+  const archive = unzipSync(await readFile(await saved.path()));
+  const names = Object.keys(archive);
+  expect(names).toHaveLength(1);
+  expect(names[0]).toMatch(/\.webp$/i);
+  const image = sharp(archive[names[0]]);
+  expect(await image.metadata()).toMatchObject({
+    format: "webp", width: 300, height: 250, hasAlpha: true,
+  });
+  const pixels = await image.raw().toBuffer();
+  expect(pixels[3]).toBeLessThan(30);
+  expect(pixels[(125 * 300 + 150) * 4 + 3]).toBeGreaterThan(220);
+});
+
+test("Background removal downloads transparent PNG", async ({ page }, info) => {
+  test.setTimeout(180000);
+  const image = await bottleFixture();
   await page.goto("/tools/remove-background");
   await page.getByTestId("file-input").setInputFiles({
     name: "bottle.png",
