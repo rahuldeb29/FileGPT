@@ -9,6 +9,7 @@ import { opsForFiles, docOp } from "@/core/docs/ops";
 import { formatBytes, LIMITS } from "@/core/limits";
 import type { ParamValues } from "@/core/registry/defaults";
 import { registry } from "@/core/registry/registry";
+import type { WorkflowEvent } from "@/lib/assistant";
 import { detectDoc } from "@/lib/detectDoc";
 import { ingestFiles, setIngestHandler } from "@/lib/ingest";
 import { toolForDocOp, toolForOperation } from "../catalog";
@@ -143,8 +144,21 @@ function download(file: File) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
-export function HomeWorkspace() {
-  const [selection, select] = useState<Selection>(empty);
+export function HomeWorkspace({
+  initialFiles,
+  initialCommand,
+  saveCommand,
+  reset,
+}: {
+  initialFiles?: File[];
+  initialCommand?: string;
+  saveCommand?: (text: string) => void;
+  reset?: () => void;
+} = {}) {
+  const [selection, select] = useState<Selection>(() => {
+    const items = entries(initialFiles ?? []);
+    return { items, ids: items.map((i) => i.id) };
+  });
   const [past, history] = useState<Version[]>([]);
   const [future, redo] = useState<Version[]>([]);
   const [tool, open] = useState("");
@@ -160,7 +174,30 @@ export function HomeWorkspace() {
   const input = useRef<HTMLInputElement>(null);
   const generation = useRef(0);
   const request = useRef<AbortController | null>(null);
+  const [activity, setActivity] = useState("");
+  const [recovery, setRecovery] = useState<File[]>([]);
+  function observe(id: number) {
+    let count = 0;
+    let last: File[] = [];
+    setActivity("");
+    setRecovery([]);
+    return (e: WorkflowEvent) => {
+      if (id !== generation.current) return;
+      if (e.type === "started") count = e.stages.length;
+      if (e.type === "step" || e.type === "progress") {
+        const label =
+          e.type === "progress"
+            ? e.message
+            : e.op.replace(/([A-Z])/g, " $1").toLowerCase();
+        setActivity("Step " + (e.index + 1) + " of " + count + " · " + label);
+      }
+      if (e.type === "committed") last = e.files;
+      if (e.type === "failed") setRecovery(last);
+    };
+  }
   const cancel = useCallback(() => {
+    setActivity("");
+    setRecovery([]);
     generation.current++;
     request.current?.abort();
     request.current = null;
@@ -255,6 +292,7 @@ export function HomeWorkspace() {
   }, [items]);
   const startOver = () => {
     cancel();
+    reset?.();
     select(empty);
     history([]);
     redo([]);
@@ -308,7 +346,7 @@ export function HomeWorkspace() {
     open(id);
     focus();
   }
-  const continueWith = (files: File[], next?: OperationId) => {
+  const continueWith = (files: File[], next?: OperationId, replaced = ids) => {
     if (!files.length) return;
     history((h) =>
       [...h, { selection, label: tool || "Assistant" }].slice(-12),
@@ -316,7 +354,7 @@ export function HomeWorkspace() {
     redo([]);
     const made = entries(files);
     change({
-      items: [...items.filter((i) => !ids.includes(i.id)), ...made],
+      items: [...items.filter((i) => !replaced.includes(i.id)), ...made],
       ids: made.map((i) => i.id),
     });
     remember([]);
@@ -570,6 +608,8 @@ export function HomeWorkspace() {
       ))}
       {!organizer && (
         <Composer
+          initial={initialCommand}
+          save={saveCommand}
           entries={ready}
           onUseResult={(file: File) => {
             capture([file]);
@@ -616,16 +656,28 @@ export function HomeWorkspace() {
             const controller = new AbortController();
             request.current = controller;
             working(true);
+            const notify = observe(id);
             try {
               const { execute } = await import("@/lib/assistant");
+              const { selectionFor } = await import("@/core/workflow");
+              const scope = plan[0].op === "scope";
+              const chosen = scope
+                ? selectionFor(
+                    ready.map((i) => ({ name: i.file.name, kind: i.kind! })),
+                    plan,
+                  ).map((i) => ready[i].id)
+                : ids;
               const output = await execute(
-                tool && pending.length ? pending : ready.map((i) => i.file),
+                !scope && tool && pending.length
+                  ? pending
+                  : ready.map((i) => i.file),
                 plan,
                 controller.signal,
+                notify,
               );
               if (generation.current === id) {
                 capture(output);
-                continueWith(output);
+                continueWith(output, undefined, chosen);
               }
             } catch (e) {
               if (controller.signal.aborted)
@@ -636,6 +688,21 @@ export function HomeWorkspace() {
             }
           }}
         />
+      )}
+      {running && (
+        <p role="status" className="text-sm text-muted">
+          {activity || "Checking files…"}
+        </p>
+      )}
+      {recovery.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          Last available output
+          {recovery.map((file, i) => (
+            <button key={i} className={action} onClick={() => download(file)}>
+              Download {file.name} · {formatBytes(file.size)}
+            </button>
+          ))}
+        </div>
       )}
       {show && available && (
         <div data-testid="suggestions">
@@ -655,12 +722,14 @@ export function HomeWorkspace() {
                   const controller = new AbortController();
                   request.current = controller;
                   working(true);
+                  const notify = observe(id);
                   try {
                     const { execute } = await import("@/lib/assistant");
                     const out = await execute(
                       ready.map((i) => i.file),
                       [{ op: "pdf" }, { op: "merge" }],
                       controller.signal,
+                      notify,
                     );
                     if (generation.current === id) {
                       capture(out);

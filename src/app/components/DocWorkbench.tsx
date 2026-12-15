@@ -177,7 +177,10 @@ export function DocWorkbench({
   const detecting = items.some((i) => !i.kind && !i.error);
   const kinds = ready.map((i) => i.kind!);
   const totalBytes = ready.reduce((s, i) => s + i.file.size, 0);
-  const offered = kinds.length ? opsForFiles(kinds) : [];
+  // Composition requires the page canvas and placement review provided by HomeWorkspace.
+  const offered = kinds.length
+    ? opsForFiles(kinds).filter((o) => o.id !== "pdf-compose")
+    : [];
 
   // The active operation: the one asked for (tool page or picked), else the first that fits.
   const op: DocOp | undefined =

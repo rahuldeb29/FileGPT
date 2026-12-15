@@ -34,6 +34,7 @@ export function CommandBar({
   const form = useRef<HTMLFormElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const mention = text.match(/@([^@\n]*)$/)?.[1];
+  const submission = useRef(0);
   const sent = useRef(false);
   useEffect(() => {
     if (!autoRun || disabled || sent.current || !initial || text !== initial)
@@ -51,17 +52,20 @@ export function CommandBar({
         ref={form}
         onSubmit={async (e) => {
           e.preventDefault();
-          if (disabled || busy || !text.trim()) return;
+          if (disabled || busy || stop || !text.trim()) return;
+          const id = ++submission.current;
           fail("");
           wait(true);
           try {
             await run(parseCommand(text), text);
-            set("");
+            if (submission.current !== id) return;
+            set((current) => (current === text ? "" : current));
             if (!stop && !add) report("Applied · " + text);
           } catch (e) {
+            if (submission.current !== id) return;
             fail(e instanceof Error ? e.message : "Cannot run command.");
           } finally {
-            wait(false);
+            if (submission.current === id) wait(false);
           }
         }}
       >
@@ -164,7 +168,11 @@ export function CommandBar({
               type="button"
               aria-label="Stop processing"
               className="forge-send"
-              onClick={stop}
+              onClick={() => {
+                submission.current++;
+                wait(false);
+                stop();
+              }}
             >
               ■
             </button>

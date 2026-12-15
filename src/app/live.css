@@ -551,3 +551,15 @@
     opacity: 1;
   }
 }
+
+.live-grid > [data-testid="pdf-comparison"] {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 14px;
+  min-width: 0;
+  overflow: auto;
+}
+.live-grid .workflow {
+  min-height: 0;
+}

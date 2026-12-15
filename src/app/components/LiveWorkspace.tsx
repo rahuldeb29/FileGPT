@@ -1,4 +1,6 @@
 "use client";
+import { Pointer } from "./Pointer";
+
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import type { Entry } from "./HomeWorkspace";
 import type { ImageStep } from "@/core/composition";
@@ -15,6 +17,7 @@ import {
 } from "@/lib/playback";
 import { formatBytes } from "@/core/limits";
 import { CommandBar } from "./CommandBar";
+import { PdfPair } from "./PdfPair";
 import { PdfCanvas } from "./PdfCanvas";
 
 type Version = { state: Snapshot; events: Execution[]; label: string };
@@ -68,6 +71,7 @@ export function LiveWorkspace({
   const [mode, setMode] = useState<Mode>("Live");
   const [paused, pause] = useState(false);
   const [playing, play] = useState(false);
+  const [cancelled, resetComposer] = useState(0);
   const [busy, work] = useState(false);
   const [error, fail] = useState("");
   const [request, describe] = useState("");
@@ -148,6 +152,7 @@ export function LiveWorkspace({
   }
   function cancel() {
     job.current?.abort();
+    resetComposer((n) => n + 1);
     active.current.push({ type: "cancelled", message: "Cancelled" });
     job.current = null;
     end();
@@ -165,7 +170,10 @@ export function LiveWorkspace({
     if (busy) return;
     if (plan.length === 1 && (plan[0].op === "undo" || plan[0].op === "redo"))
       return travel(at + (plan[0].op === "undo" ? -1 : 1));
-    if (!plan.some((p) => p.op === "place" || p.op === "compress"))
+    if (
+      plan[0].op === "scope" ||
+      !plan.some((p) => p.op === "place" || p.op === "compress")
+    )
       return props.run(plan, text);
     docOp("pdf-compose")!.params.parse({ plan });
     const controller = new AbortController();
@@ -213,6 +221,7 @@ export function LiveWorkspace({
         },
         (proposal) =>
           new Promise<Layer>((ok, reject) => {
+            controller.signal.throwIfAborted();
             end();
             propose({
               ...proposal,
@@ -295,6 +304,7 @@ export function LiveWorkspace({
   return (
     <div className="live-root" data-playing={playing} ref={root}>
       <CommandBar
+        key={cancelled + ":" + (props.initial ?? "")}
         {...props}
         run={run}
         placeholder={request || undefined}
@@ -309,32 +319,32 @@ export function LiveWorkspace({
         }
       />
       <div data-pointer hidden aria-hidden>
-        <svg width="33" height="38" viewBox="0 0 32 38">
-          <path
-            d="M2 2L27 24L17 25L23 35L17 37L11 26L2 33Z"
-            fill="#111216"
-            stroke="white"
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <Pointer />
       </div>
       <div className="live-grid">
-        <PdfCanvas
-          state={screen}
-          index={index}
-          region={frame?.region}
-          navigate={navigate}
-          interact={() => {
-            if (playing) toggle(true);
-          }}
-          editable={!!review || isEditable}
-          review={review?.layer}
-          select={(l) => choose(l.id)}
-          update={(l) =>
-            review ? propose({ ...review, layer: l }) : edit("move", l)
-          }
-        />
+        {compare && state.pages.length === history[0].state.pages.length ? (
+          <PdfPair
+            before={base.bytes}
+            after={state.bytes}
+            initial={Math.min(index, state.pages.length - 1)}
+          />
+        ) : (
+          <PdfCanvas
+            state={screen}
+            index={index}
+            region={frame?.region}
+            navigate={navigate}
+            interact={() => {
+              if (playing) toggle(true);
+            }}
+            editable={!!review || isEditable}
+            review={review?.layer}
+            select={(l) => choose(l.id)}
+            update={(l) =>
+              review ? propose({ ...review, layer: l }) : edit("move", l)
+            }
+          />
+        )}
         <aside className="workflow">
           <header>
             <svg
@@ -468,7 +478,11 @@ export function LiveWorkspace({
                 →
                 <span>
                   <small>{state.pages.length} pages</small>
-                  <b data-testid="actual-size" data-bytes={state.bytes.length}>
+                  <b
+                    title={state.bytes.length.toLocaleString() + " bytes"}
+                    data-testid="actual-size"
+                    data-bytes={state.bytes.length}
+                  >
                     {formatBytes(state.bytes.length)}
                   </b>
                 </span>
@@ -515,7 +529,11 @@ export function LiveWorkspace({
                   disabled={!isEditable && !compare}
                   onClick={() => showOriginal(!compare)}
                 >
-                  {compare ? "Show edited" : "View original"}
+                  {compare
+                    ? "Show edited"
+                    : state.pages.length === history[0].state.pages.length
+                      ? "Compare"
+                      : "View original"}
                 </button>
                 <button
                   disabled={busy}

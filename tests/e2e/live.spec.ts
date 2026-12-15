@@ -290,3 +290,199 @@ test("Manual review, image handles, rotation and a new page", async ({
   expect(doc.getPageCount()).toBe(13);
   expect(doc.getPage(1).node.Resources()?.toString()).toContain("Image");
 });
+
+test("Assistant uses the same editable workspace and actual comparison", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/assistant");
+  const files = await fixtures();
+  await page.getByTestId("file-input").setInputFiles(
+    files.map(({ data, name }, i) => ({
+      name,
+      mimeType: i ? "image/png" : "application/pdf",
+      buffer: Buffer.from(data, "base64"),
+    })),
+  );
+  await expect(page.locator(".rendered-page canvas")).toBeVisible();
+  await send(page, "Add @Hills.png to page 2 and @Lake.png to page 7");
+  const [d] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("live-download").click(),
+  ]);
+  const doc = await PDFDocument.load(await readFile(await d.path()));
+  expect(doc.getPageCount()).toBe(12);
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await expect(page.getByTestId("pdf-comparison")).toBeVisible();
+  await expect(page.getByTestId("preview-after")).toBeVisible();
+  await page.getByRole("button", { name: "Show edited" }).click();
+  await send(page, "Move the second image to page 8 instead.");
+  await expect(page.getByLabel("Page 8", { exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});
+test("Assistant combines decks and embeds the original logo", async ({
+  page,
+}) => {
+  const { unzipSync, strFromU8 } = await import("fflate");
+  const { posix } = await import("node:path");
+  const dir = "tests/fixtures/docs/";
+  await page.goto("/");
+  await page
+    .getByTestId("file-input")
+    .setInputFiles(
+      ["deck-a.pptx", "deck-b.pptx", "photo.jpg"].map((f) => dir + f),
+    );
+  await expect(page.getByTestId("tool-pptx-image")).toBeVisible();
+  await send(page, "merg both ppts and add the logo on slide 3.");
+  const [d] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("assistant-download").click(),
+  ]);
+  const file = unzipSync(new Uint8Array(await readFile(await d.path())));
+  const xml = (p: string) => strFromU8(file[p]);
+  const links = (part: string) =>
+    new Map(
+      [...xml(part).matchAll(/<Relationship\b[^>]+>/g)].map(([s]) => [
+        s.match(/\bId="([^"]+)"/)![1],
+        s.match(/\bTarget="([^"]+)"/)![1],
+      ]),
+    );
+  const targets = links("ppt/_rels/presentation.xml.rels");
+  const slides = [
+    ...xml("ppt/presentation.xml").matchAll(/<p:sldId\b[^>]*r:id="([^"]+)"/g),
+  ].map((m) => posix.join("ppt", targets.get(m[1])!));
+  expect(slides.length).toBeGreaterThan(4);
+  expect(slides.filter((s) => xml(s).includes("FileForge picture"))).toEqual([
+    slides[2],
+  ]);
+  const rels = links("ppt/slides/_rels/" + posix.basename(slides[2]) + ".rels");
+  const id = xml(slides[2]).match(
+    /name="FileForge picture"[\s\S]*?r:embed="([^"]+)"/,
+  )![1];
+  const path = posix.join("ppt/slides", rels.get(id)!);
+  expect(
+    Buffer.from(file[path]).equals(await readFile(dir + "photo.jpg")),
+  ).toBe(true);
+});
+test("Assistant extracts two pages into an editable Word file", async ({
+  page,
+}) => {
+  const { unzipSync, strFromU8 } = await import("fflate");
+  await page.goto("/");
+  await page
+    .getByTestId("file-input")
+    .setInputFiles("tests/fixtures/docs/text-5p.pdf");
+  await expect(page.getByTestId("tool-pdf-to-word")).toBeVisible();
+  await send(page, "extract pages 2-3 and convert them to editable word");
+  const [d] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("assistant-download").click(),
+  ]);
+  const xml = strFromU8(
+    unzipSync(new Uint8Array(await readFile(await d.path())))[
+      "word/document.xml"
+    ],
+  );
+  expect(xml).toContain("<w:t");
+  expect(xml).toMatch(/page 2/i);
+  expect(xml).toMatch(/page 3/i);
+  expect(xml).not.toMatch(/page [145]/i);
+});
+
+test("Excluded logo stays untouched during scoped image conversion and undo", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const files = (await fixtures()).slice(1);
+  await page.getByTestId("file-input").setInputFiles(
+    files.map(({ name, data }, i) => ({
+      name: i ? name : "logo.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(data, "base64"),
+    })),
+  );
+  await expect(page.getByTestId("doc-file-kind")).toHaveText([/PNG/, /PNG/]);
+  await send(
+    page,
+    "Convert all pngs to webp except the logo and compress below 50kb.",
+  );
+  await expect(page.getByTestId("doc-file-kind")).toHaveText([/PNG/, /WebP/]);
+  const [d] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("assistant-download").click(),
+  ]);
+  const content = await readFile(await d.path());
+  expect(content.length).toBeLessThan(50 * 1024);
+  expect((await sharp(content).metadata()).format).toBe("webp");
+  await send(page, "undo tht");
+  await expect(page.getByTestId("doc-file-kind")).toHaveText([/PNG/, /PNG/]);
+});
+test("Office conversion feeds a mixed PDF merge and compression", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByTestId("file-input")
+    .setInputFiles(
+      ["report-a.docx", "text-3p.pdf", "sales.xlsx"].map(
+        (f) => "tests/fixtures/docs/" + f,
+      ),
+    );
+  await expect(page.getByTestId("combine-pdf")).toBeVisible();
+  await send(
+    page,
+    "Convert all files to PDF and merge these PDFs then compress below 500kb",
+  );
+  const [d] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("assistant-download").click(),
+  ]);
+  const content = await readFile(await d.path());
+  expect(content.length).toBeLessThan(500 * 1024);
+  const out = await PDFDocument.load(content);
+  expect(out.getPageCount()).toBeGreaterThanOrEqual(5);
+});
+
+test("Workspace toolbar and drop surface at desktop and narrow widths", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/");
+  await expect(page.getByTestId("dropzone")).toBeVisible();
+  await page.screenshot({ path: "qa/live-home.png" });
+  await page.getByTestId("theme-toggle").first().click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.screenshot({ path: "qa/live-dark.png" });
+  for (const width of [320, 360, 768, 1024]) {
+    await page.setViewportSize({ width, height: 750 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+});
+test("A failed later step leaves the merged PDF available", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByTestId("file-input")
+    .setInputFiles(
+      ["text-3p.pdf", "text-5p.pdf"].map((f) => "tests/fixtures/docs/" + f),
+    );
+  await expect(page.getByTestId("tool-pdf-merge")).toBeVisible();
+  await page
+    .getByTestId("command")
+    .fill("Merge these PDFs and compress the result below 1 KB.");
+  await page.getByTestId("command-run").click();
+  await expect(page.getByText("Last available output")).toBeVisible();
+  const [d] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /Download .*\.pdf/ }).click(),
+  ]);
+  expect(
+    (await PDFDocument.load(await readFile(await d.path()))).getPageCount(),
+  ).toBe(8);
+  await expect(page.getByTestId("doc-file-kind")).toHaveCount(2);
+});

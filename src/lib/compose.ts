@@ -243,6 +243,7 @@ export async function compose(
           );
           let layer = test.layer;
           if (test.review) {
+            signal.throwIfAborted();
             if (!review)
               throw Error(
                 "No clear area found. Review placement in the workspace.",

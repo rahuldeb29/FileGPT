@@ -40,14 +40,11 @@ export function SearchDialog() {
         type="button"
         onClick={open}
         data-testid="search-open"
+        title="Search tools (Ctrl K)"
         aria-label="Search tools"
         className="inline-flex size-10 items-center justify-center gap-2 rounded-lg text-ink-soft transition-colors hover:bg-paper hover:text-ink"
       >
         <SearchIcon size={21} className="shrink-0" />
-        <span className="hidden flex-1 text-left xl:inline">Search tools</span>
-        <kbd className="hidden rounded border border-line-strong bg-surface px-1.5 font-mono text-[11px] text-muted xl:inline">
-          Ctrl K
-        </kbd>
       </button>
 
       <dialog

@@ -51,7 +51,7 @@ test("Assistant image limit, follow-up and undo", async ({ page }) => {
   const run = async (t: string) => {
     await page.getByTestId("command").fill(t);
     await page.getByTestId("command-run").click();
-    await expect(page.getByTestId("command-run")).toHaveText("Run");
+    await expect(page.getByTestId("command")).toHaveValue("");
   };
   await run("Compress each image below 50 KB.");
   const links = page.getByTestId("assistant-download");

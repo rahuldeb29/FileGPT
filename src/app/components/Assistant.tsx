@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import { HomeWorkspace } from "./HomeWorkspace";
 import { CommandBar } from "./CommandBar";
 import { ImageStage } from "./ImageStage";
 import { DocumentOrganizer } from "./organizer/DocumentOrganizer";
@@ -68,6 +69,12 @@ export function Assistant({
     [recent, record] = useState<string[]>([]),
     [saved, save] = useState<string[]>([]);
   const files = history[at];
+  const composition =
+    files.length > 1 &&
+    files.some((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name)) &&
+    files.some(
+      (f) => /^image\//.test(f.type) || /\.(?:jpe?g|png|webp)$/i.test(f.name),
+    );
   const [summary, describe] = useState("");
   const [sessions, archive] = useState<{ files: File[]; commands: string[] }[]>(
     [],
@@ -82,10 +89,12 @@ export function Assistant({
   }, []);
   useEffect(
     () =>
-      setIngestHandler((added) => {
-        setHistory((h) => [...h.slice(0, at), [...h[at], ...added]]);
-      }),
-    [at],
+      composition
+        ? undefined
+        : setIngestHandler((added) => {
+            setHistory((h) => [...h.slice(0, at), [...h[at], ...added]]);
+          }),
+    [at, composition],
   );
   const reset = () => {
     if (files.length)
@@ -205,6 +214,22 @@ export function Assistant({
       ))}
     </aside>
   );
+  if (composition)
+    return (
+      <>
+        <HomeWorkspace
+          initialFiles={files}
+          initialCommand={command}
+          saveCommand={saveCommand}
+          reset={leave ?? reset}
+          key={sessionId}
+        />
+        <details className="mt-4">
+          <summary>Workflows and recent sessions</summary>
+          {sidebar}
+        </details>
+      </>
+    );
   return (
     <div
       className={
@@ -268,7 +293,9 @@ export function Assistant({
                   return go(Math.max(0, at - 1));
                 if (plan.length === 1 && plan[0].op === "redo")
                   return go(Math.min(history.length - 1, at + 1));
-                const ref = plan.some((p) => p.op === "place")
+                const ref = plan.some(
+                  (p) => p.op === "place" || p.op === "scope",
+                )
                   ? null
                   : t.match(
                       /@([^\s]+)|\b(first|second|last) (?:file|presentation|pdf)\b/i,
