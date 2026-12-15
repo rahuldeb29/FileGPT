@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ALL_TOOLS, POPULAR_TOOLS } from "../catalog";
 import { HashLink } from "./HashLink";
-import { AnvilMark, ChevronDownIcon, CrossIcon, MenuIcon } from "./icons";
+import { usePathname } from "next/navigation";
+import { ChevronDownIcon, CrossIcon, MenuIcon } from "./icons";
 import { MegaMenu, MenuTool } from "./MegaMenu";
 import { SearchDialog } from "./SearchDialog";
 import { ThemeToggle } from "./ThemeToggle";
@@ -14,18 +15,10 @@ type MenuId = "all" | "convert" | null;
 const link =
   "inline-flex h-10 items-center gap-1 rounded-lg px-3 text-[15px] font-medium whitespace-nowrap text-ink-soft transition-colors hover:bg-paper hover:text-ink";
 
-const SHORTCUTS: { href: `/#${string}`; label: string }[] = [
-  { href: "/#merge", label: "Merge" },
-  { href: "/#compress", label: "Compress" },
-  { href: "/#edit", label: "Edit" },
-  { href: "/#workflows", label: "Workflows" },
-];
 
-/**
- * Compact iLovePDF-style navigation. Full menu at ≥1280 px; below that, a drawer. MCP
- * Integrations and search stay in the bar at every width.
- */
 export function Navbar() {
+  const path = usePathname();
+  const prefs = useRef<HTMLDialogElement>(null);
   const [menu, setMenu] = useState<MenuId>(null);
   const headerRef = useRef<HTMLElement>(null);
   const drawerRef = useRef<HTMLDialogElement>(null);
@@ -67,62 +60,119 @@ export function Navbar() {
   return (
     <header
       ref={headerRef}
-      className="sticky top-0 z-40 border-b border-line bg-surface"
+      className="forge-bar sticky top-0 z-40 border-b border-line"
     >
-      <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-2 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-2 px-4 sm:px-6">
         <Link
           href="/"
           className="mr-2 flex shrink-0 items-center gap-2 rounded-lg text-ink xl:mr-4"
-          aria-label="FileGPT home"
+          aria-label="FileForge home"
         >
-          <span className="flex size-8 items-center justify-center rounded-lg bg-ember text-white">
-            <AnvilMark size={18} />
-          </span>
-          <span className="hidden text-lg font-bold tracking-tight min-[360px]:inline">
-            FileGPT
+          <svg
+            width="27"
+            height="27"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.65"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />
+          </svg>
+          <span className="hidden text-[21px] font-semibold tracking-tight min-[360px]:inline">
+            FileForge
           </span>
         </Link>
 
         <nav
           aria-label="Primary"
-          className="hidden min-w-0 items-center gap-0.5 xl:flex"
+          className="hidden min-w-0 items-center mx-auto gap-1 lg:flex"
         >
+          <Link
+            href="/"
+            className={link}
+            aria-current={path === "/" ? "page" : undefined}
+          >
+            Workspace
+          </Link>
           {trigger("all", "All Tools")}
-          <HashLink href={SHORTCUTS[0]!.href} className={link}>
-            {SHORTCUTS[0]!.label}
+          <HashLink href="/#workflows" className={link}>
+            Workflows
           </HashLink>
-          <HashLink href={SHORTCUTS[1]!.href} className={link}>
-            {SHORTCUTS[1]!.label}
-          </HashLink>
-          {trigger("convert", "Convert")}
-          <HashLink href={SHORTCUTS[2]!.href} className={link}>
-            {SHORTCUTS[2]!.label}
-          </HashLink>
-          <Link href="/assistant" className={link}>
+          <Link
+            href="/assistant"
+            className={link}
+            aria-current={path === "/assistant" ? "page" : undefined}
+          >
             Assistant
           </Link>
-          <HashLink href={SHORTCUTS[3]!.href} className={link}>
-            {SHORTCUTS[3]!.label}
-          </HashLink>
         </nav>
 
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-0 lg:ml-0">
           <Link
             href="/mcp"
             data-testid="nav-mcp"
+            aria-current={path === "/mcp" ? "page" : undefined}
             className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-[15px] font-semibold whitespace-nowrap text-ink transition-colors hover:bg-paper sm:px-3"
           >
-            <span className="size-2 rounded-full bg-ember" aria-hidden />
             MCP<span className="hidden sm:inline"> Integrations</span>
           </Link>
           <SearchDialog />
           <ThemeToggle className="hidden sm:inline-flex" />
           <button
             type="button"
+            aria-label="Settings"
+            title="Settings"
+            className="forge-icon"
+            onClick={() => prefs.current?.showModal()}
+          >
+            <Sliders />
+          </button>
+          <dialog
+            ref={prefs}
+            className="m-auto w-80 rounded-2xl border border-line bg-surface p-5 text-ink shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <strong>Settings</strong>
+              <button
+                aria-label="Close settings"
+                className="forge-icon"
+                onClick={() => prefs.current?.close()}
+              >
+                <CrossIcon size={18} />
+              </button>
+            </div>
+            <div className="flex items-center justify-between py-3 text-sm">
+              Dark mode
+              <ThemeToggle />
+            </div>
+            <label className="flex items-center justify-between text-sm">
+              Default playback
+              <select
+                className="rounded-lg border border-line bg-paper p-2"
+                key={path}
+                ref={(el) => {
+                  if (el)
+                    el.value = localStorage.getItem("forge.mode") || "Live";
+                }}
+                onChange={(e) => {
+                  localStorage.setItem("forge.mode", e.target.value);
+                  window.dispatchEvent(new Event("forge-mode"));
+                }}
+              >
+                <option>Live</option>
+                <option>Fast</option>
+                <option>Instant</option>
+              </select>
+            </label>
+          </dialog>
+          <button
+            type="button"
             onClick={() => drawerRef.current?.showModal()}
             aria-label="Open menu"
             data-testid="menu-open"
-            className="inline-flex size-10 items-center justify-center rounded-lg text-ink-soft hover:bg-paper hover:text-ink xl:hidden"
+            className="inline-flex size-10 items-center justify-center rounded-lg text-ink-soft hover:bg-paper hover:text-ink lg:hidden"
           >
             <MenuIcon size={20} />
           </button>
@@ -212,5 +262,25 @@ export function Navbar() {
         </div>
       </dialog>
     </header>
+  );
+}
+
+export function Sliders() {
+  return (
+    <svg
+      aria-hidden
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+    >
+      <path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9" />
+      <circle cx="8" cy="6" r="2" />
+      <circle cx="16" cy="12" r="2" />
+      <circle cx="10" cy="18" r="2" />
+    </svg>
   );
 }

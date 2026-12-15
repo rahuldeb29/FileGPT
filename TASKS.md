@@ -1,4 +1,9 @@
-# FileGPT — tasks
+# FileForge — tasks
+
+## 2026-12-15 · Live workspace
+
+- [x] Neutral toolbar, drop surface, attachment selection and ordering, and multiline composer. TypeScript and 210 ingestion / command tests passed.
+- [ ] Extend the homepage and shared Assistant to place images on existing PDF pages, validate exported bytes and replay the recorded edits.
 
 ## 2026-12-13 · Unified workspace
 

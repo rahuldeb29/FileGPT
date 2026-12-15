@@ -101,7 +101,7 @@ export function GlobalFileDrop() {
         )
           nav.current.router.push("/#workbench");
       } catch (err) {
-        console.error("FileGPT: could not read the dropped files", err);
+        console.error("FileForge: could not read the dropped files", err);
       }
     };
     const onPaste = (e: ClipboardEvent) => {
@@ -158,16 +158,11 @@ export function GlobalFileDrop() {
     <div
       aria-hidden
       data-testid="global-drop-overlay"
-      className="pointer-events-none fixed inset-3 z-[60] flex items-center justify-center rounded-3xl border-2 border-dashed border-ember bg-surface/90 backdrop-blur-sm"
+      className="pointer-events-none fixed inset-3 z-[60] rounded-2xl border-2 border-blue-500"
     >
-      <div className="flex flex-col items-center gap-4 px-6 text-center">
-        <span className="flex size-16 items-center justify-center rounded-2xl bg-ember text-white">
-          <UploadIcon size={28} />
-        </span>
-        <p className="text-3xl font-bold tracking-tight text-ink">
-          Drop to open in FileGPT
-        </p>
-        <p className="text-sm text-muted">Your files stay on this device.</p>
+      <div className="mx-auto mt-4 flex w-fit items-center gap-2 rounded-full bg-ink px-5 py-2 text-sm text-surface shadow-lg">
+        <UploadIcon size={18} />
+        Drop to add files
       </div>
     </div>
   );

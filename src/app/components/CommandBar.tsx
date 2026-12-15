@@ -1,5 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { Sliders } from "./Navbar";
+import { ingestFiles } from "@/lib/ingest";
 import { parseCommand, type Plan } from "@/core/assistant";
 
 export function CommandBar({
@@ -9,12 +11,18 @@ export function CommandBar({
   disabled = false,
   suggestions = [],
   save,
+  files = [],
+  add,
+  stop,
 }: {
   run: (plan: Plan, text: string) => void | Promise<void>;
   initial?: string;
   autoRun?: boolean;
   disabled?: boolean;
   suggestions?: string[];
+  files?: string[];
+  add?: () => void;
+  stop?: () => void;
   save?: (text: string) => void;
 }) {
   const [text, set] = useState(initial),
@@ -22,6 +30,8 @@ export function CommandBar({
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
   const form = useRef<HTMLFormElement>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const mention = text.match(/@([^@\n]*)$/)?.[1];
   const sent = useRef(false);
   useEffect(() => {
     if (!autoRun || disabled || sent.current || !initial || text !== initial)
@@ -34,16 +44,17 @@ export function CommandBar({
     plan = parseCommand(text);
   } catch {}
   return (
-    <div className="mx-auto my-3 w-full rounded-xl border border-line bg-surface p-2">
+    <div className="forge-composer">
       <form
         ref={form}
-        className="flex items-center gap-2"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (disabled || busy || !text.trim()) return;
           fail("");
           wait(true);
           try {
             await run(parseCommand(text), text);
+            set("");
             report("Applied · " + text);
           } catch (e) {
             fail(e instanceof Error ? e.message : "Cannot run command.");
@@ -52,14 +63,29 @@ export function CommandBar({
           }
         }}
       >
-        <span className="hidden pl-2 text-sm font-semibold text-ember-text sm:inline">
-          Assistant
-        </span>
-        <input
+        <textarea
+          ref={area}
+          rows={1}
           data-testid="command"
-          aria-label="FileGPT Assistant"
-          placeholder="Describe a file task"
-          className="min-w-0 flex-1 rounded-lg bg-paper px-3 py-3 text-sm"
+          aria-label="FileForge Assistant"
+          placeholder="What would you like to do with your files?"
+          onPaste={(e) => {
+            const list = Array.from(e.clipboardData.files);
+            if (list.length) {
+              e.preventDefault();
+              ingestFiles(list, "paste");
+            }
+          }}
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              form.current?.requestSubmit();
+            }
+          }}
           value={text}
           onChange={(e) => {
             set(e.target.value);
@@ -68,13 +94,98 @@ export function CommandBar({
           }}
           maxLength={500}
         />
-        <button
-          data-testid="command-run"
-          disabled={disabled || busy || !text.trim()}
-          className="rounded-lg bg-ink px-5 py-3 text-sm font-semibold text-surface disabled:opacity-50"
-        >
-          {busy ? "Working…" : "Run"}
-        </button>
+        {mention !== undefined &&
+          files
+            .filter((n) => n.toLowerCase().startsWith(mention.toLowerCase()))
+            .map((name, i) => (
+              <button
+                type="button"
+                className="mac-btn m-1 px-3 py-1 text-sm break-all"
+                key={i}
+                onClick={() => {
+                  set(
+                    text.slice(0, text.lastIndexOf("@")) +
+                      "@" +
+                      (name.includes(" ") ? JSON.stringify(name) : name) +
+                      " ",
+                  );
+                  area.current?.focus();
+                }}
+              >
+                @{name}
+              </button>
+            ))}
+        <div className="flex items-center gap-1">
+          {add && (
+            <button
+              type="button"
+              aria-label="Attach files"
+              title="Attach files"
+              className="forge-icon text-2xl"
+              onClick={add}
+            >
+              +
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="Assistant settings"
+            className="forge-icon"
+            onClick={() =>
+              document
+                .querySelector<HTMLButtonElement>(
+                  "header [aria-label=Settings]",
+                )
+                ?.click()
+            }
+          >
+            <Sliders />
+          </button>
+          {!!files.length && (
+            <button
+              type="button"
+              aria-label="Reference file"
+              className="forge-icon text-lg"
+              onClick={() => {
+                set(text + "@");
+                area.current?.focus();
+              }}
+            >
+              @
+            </button>
+          )}
+          <span className="flex-1" />
+          {stop ? (
+            <button
+              type="button"
+              aria-label="Stop processing"
+              className="forge-send"
+              onClick={stop}
+            >
+              ■
+            </button>
+          ) : (
+            <button
+              data-testid="command-run"
+              aria-label="Send instruction"
+              disabled={disabled || busy || !text.trim()}
+              className="forge-send"
+            >
+              <svg
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2"
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12 21V3m-7 7 7-7 7 7" />
+              </svg>
+            </button>
+          )}
+        </div>
       </form>
       {plan.length > 0 && (
         <div

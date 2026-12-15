@@ -246,6 +246,7 @@ export function Assistant({
         ) : (
           <>
             <CommandBar
+              files={files.map((f) => f.name)}
               key={command}
               initial={command}
               save={saveCommand}

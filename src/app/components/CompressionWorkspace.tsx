@@ -385,7 +385,7 @@ export function ImageCompressControls({
           />
         ) : (
           <p className="rounded-lg bg-paper px-3 py-2.5 text-sm leading-relaxed text-ink-soft">
-            PNG is lossless, so there is no quality setting: FileGPT optimises
+            PNG is lossless, so there is no quality setting: FileForge optimises
             the file without changing a pixel. To make it smaller, lower the
             resolution below, or save as JPEG or WebP.
           </p>
@@ -657,7 +657,7 @@ export function TargetWarning({
       <p className="mt-1 pl-[26px] leading-relaxed">
         The smallest estimated output {detail} is {formatBytes(smallest)}.
         {resizing
-          ? " FileGPT will reduce the resolution to try to fit, and will tell you if it still can't."
+          ? " FileForge will reduce the resolution to try to fit, and will tell you if it still can't."
           : ""}
       </p>
       {actions.length > 0 && (

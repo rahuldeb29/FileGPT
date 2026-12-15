@@ -18,7 +18,8 @@ import { FilePreview } from "./FilePreview";
 import { CommandBar } from "./CommandBar";
 import { ToolIcon } from "./ToolIcon";
 import { UniversalDropzone } from "./UniversalDropzone";
-import { CrossIcon, PlusIcon } from "./icons";
+import { Attachments } from "./Attachments";
+import { PlusIcon } from "./icons";
 
 const loading = () => (
   <p role="status" className="p-4 text-sm text-muted">
@@ -38,8 +39,12 @@ const Preview = dynamic(
   { loading },
 );
 
-type Entry = DocItem & { pixel?: DetectedFile; locked?: boolean };
-type Selection = { items: readonly Entry[]; ids: string[] };
+export type Entry = DocItem & {
+  pages?: number;
+  pixel?: DetectedFile;
+  locked?: boolean;
+};
+export type Selection = { items: readonly Entry[]; ids: string[] };
 type Version = { selection: Selection; label: string };
 let sequence = 0;
 const entries = (files: File[]): Entry[] =>
@@ -97,7 +102,11 @@ async function inspect(item: Entry): Promise<Entry> {
         updateMetadata: false,
       });
       if (!pdf.isEncrypted && !pdf.getPageCount()) throw Error();
-      return { ...base, locked: pdf.isEncrypted };
+      return {
+        ...base,
+        pages: pdf.isEncrypted ? undefined : pdf.getPageCount(),
+        locked: pdf.isEncrypted,
+      };
     }
     return base;
   } catch {
@@ -474,116 +483,17 @@ export function HomeWorkspace() {
       )}
       {show && (
         <>
-          <div
-            data-single={items.length === 1}
-            className="home-files grid min-w-0 gap-4 rounded-xl border border-line bg-surface p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(290px,32%)]"
-          >
-            <div className="min-w-0 self-center" data-testid="source-preview">
-              {first?.pixel ? (
-                <Picture key={first.id} item={first} />
-              ) : first?.locked ? (
-                <p className="p-6 text-sm">
-                  Encrypted PDF. Unlock with the authorized password to preview
-                  it.
-                </p>
-              ) : first ? (
-                <Preview key={first.id} items={[first]} />
-              ) : (
-                <p className="p-6 text-sm text-muted" role="status">
-                  {checking
-                    ? "Identifying files…"
-                    : "Select a readable file to preview it."}
-                </p>
-              )}
-            </div>
-            <div className="min-w-0" data-testid="file-queue">
-              <div className="selection-label mb-2 flex items-center justify-between gap-2 text-sm">
-                <h3 className="font-semibold">Selection</h3>
-                {items.length > 1 && (
-                  <button
-                    className="min-h-10 text-ember-text"
-                    onClick={() => {
-                      remember([]);
-                      change({
-                        ...selection,
-                        ids: items.filter((i) => !i.error).map((i) => i.id),
-                      });
-                    }}
-                  >
-                    Select all
-                  </button>
-                )}
-              </div>
-              <ul
-                className="max-h-64 space-y-1.5 overflow-y-auto lg:max-h-[42vh]"
-                data-testid="doc-files"
-              >
-                {items.map((i) => (
-                  <li
-                    key={i.id}
-                    className={
-                      "flex min-w-0 items-center gap-1 rounded-lg border px-2 " +
-                      (ids.includes(i.id)
-                        ? "border-line-strong bg-paper"
-                        : "border-line")
-                    }
-                  >
-                    <input
-                      type="checkbox"
-                      className="size-4 shrink-0 accent-ember"
-                      aria-label={"Include " + i.file.name}
-                      checked={ids.includes(i.id)}
-                      onChange={() => {
-                        remember([]);
-                        change({
-                          ...selection,
-                          ids: ids.includes(i.id)
-                            ? ids.filter((x) => x !== i.id)
-                            : [...ids, i.id],
-                        });
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="min-w-0 flex-1 p-2 text-left text-sm"
-                      onClick={() => {
-                        remember([]);
-                        change({ items, ids: [i.id] });
-                      }}
-                    >
-                      <span
-                        className="block truncate font-medium"
-                        title={i.file.name}
-                      >
-                        {i.file.name}
-                      </span>
-                      <span
-                        className={
-                          i.error ? "text-xs text-bad" : "text-xs text-muted"
-                        }
-                        data-testid="doc-file-kind"
-                      >
-                        {i.error ?? i.label ?? "Checking…"} ·{" "}
-                        {formatBytes(i.file.size)}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="grid size-10 place-items-center text-muted hover:text-bad"
-                      aria-label={"Remove " + i.file.name}
-                      onClick={() => remove(i.id)}
-                    >
-                      <CrossIcon size={16} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {items.length > 1 && (
-                <p className="mt-3 text-xs leading-relaxed text-muted">
-                  Choose a name to work on one file. Use the checkboxes to
-                  combine files.
-                </p>
-              )}
+          <Attachments
+            selection={selection}
+            change={(s) => {
+              remember([]);
+              change(s);
+            }}
+            remove={remove}
+          />
+          <div>
+            <div>
+              {" "}
               {past.length > 0 &&
                 ready.map((i) => (
                   <button
@@ -649,6 +559,70 @@ export function HomeWorkspace() {
           />
         </div>
       ))}
+      {!organizer && (
+        <CommandBar
+          files={ready.map((i) => i.file.name)}
+          add={inline.add}
+          stop={running ? cancel : undefined}
+          key={"command:" + tool}
+          disabled={(!!items.length && !available) || running}
+          suggestions={
+            allPixels && ready.length > 1
+              ? ["Convert all images to WebP", "Convert all images to JPG"]
+              : []
+          }
+          run={async (plan, text) => {
+            if (!available) throw Error("Add files before running a command.");
+            if (plan.length === 1 && ["undo", "redo"].includes(plan[0].op))
+              return travel(plan[0].op === "undo");
+            record((h) => [text, ...h.filter((t) => t !== text)].slice(0, 8));
+            if (
+              plan.some((p) =>
+                [
+                  "move",
+                  "remove",
+                  "trim",
+                  "blank",
+                  "keep",
+                  "swap",
+                  "copy",
+                  "alternate",
+                  "reverse",
+                ].includes(p.op),
+              )
+            ) {
+              const id = first.kind === "pptx" ? "pptx-merge" : "pdf-organize";
+              if (!docs.some((o) => o.id === id))
+                throw Error("Select PDFs or presentations to rearrange.");
+              prompt(text);
+              pick(id);
+              return;
+            }
+            const id = ++generation.current;
+            const controller = new AbortController();
+            request.current = controller;
+            working(true);
+            try {
+              const { execute } = await import("@/lib/assistant");
+              const output = await execute(
+                tool && pending.length ? pending : ready.map((i) => i.file),
+                plan,
+                controller.signal,
+              );
+              if (generation.current === id) {
+                capture(output);
+                continueWith(output);
+              }
+            } catch (e) {
+              if (controller.signal.aborted)
+                throw Error("Processing cancelled. Your files are unchanged.");
+              throw e;
+            } finally {
+              if (generation.current === id) working(false);
+            }
+          }}
+        />
+      )}
       {show && available && (
         <div data-testid="suggestions">
           <h3 className="mb-2 text-sm font-semibold">
@@ -714,71 +688,35 @@ export function HomeWorkspace() {
           </div>
         </div>
       )}
+      {show && (
+        <div
+          data-single="true"
+          className="home-files grid min-w-0 gap-4 rounded-xl border border-line bg-surface p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(290px,32%)]"
+        >
+          <div className="min-w-0 self-center" data-testid="source-preview">
+            {first?.pixel ? (
+              <Picture key={first.id} item={first} />
+            ) : first?.locked ? (
+              <p className="p-6 text-sm">
+                Encrypted PDF. Unlock with the authorized password to preview
+                it.
+              </p>
+            ) : first ? (
+              <Preview key={first.id} items={[first]} />
+            ) : (
+              <p className="p-6 text-sm text-muted" role="status">
+                {checking
+                  ? "Identifying files…"
+                  : "Select a readable file to preview it."}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
       {show && !available && !checking && (
         <p role="status" className="text-sm text-muted">
           Select supported files to see compatible actions.
         </p>
-      )}
-      {!organizer && (
-        <CommandBar
-          key={"command:" + key + ":" + tool}
-          disabled={(!!items.length && !available) || running}
-          suggestions={
-            allPixels && ready.length > 1
-              ? ["Convert all images to WebP", "Convert all images to JPG"]
-              : []
-          }
-          run={async (plan, text) => {
-            if (!available) throw Error("Add files before running a command.");
-            if (plan.length === 1 && ["undo", "redo"].includes(plan[0].op))
-              return travel(plan[0].op === "undo");
-            record((h) => [text, ...h.filter((t) => t !== text)].slice(0, 8));
-            if (
-              plan.some((p) =>
-                [
-                  "move",
-                  "remove",
-                  "trim",
-                  "blank",
-                  "keep",
-                  "swap",
-                  "copy",
-                  "alternate",
-                  "reverse",
-                ].includes(p.op),
-              )
-            ) {
-              const id = first.kind === "pptx" ? "pptx-merge" : "pdf-organize";
-              if (!docs.some((o) => o.id === id))
-                throw Error("Select PDFs or presentations to rearrange.");
-              prompt(text);
-              pick(id);
-              return;
-            }
-            const id = ++generation.current;
-            const controller = new AbortController();
-            request.current = controller;
-            working(true);
-            try {
-              const { execute } = await import("@/lib/assistant");
-              const output = await execute(
-                tool && pending.length ? pending : ready.map((i) => i.file),
-                plan,
-                controller.signal,
-              );
-              if (generation.current === id) {
-                capture(output);
-                continueWith(output);
-              }
-            } catch (e) {
-              if (controller.signal.aborted)
-                throw Error("Processing cancelled. Your files are unchanged.");
-              throw e;
-            } finally {
-              if (generation.current === id) working(false);
-            }
-          }}
-        />
       )}
       {running && (
         <button type="button" className={action} onClick={cancel}>

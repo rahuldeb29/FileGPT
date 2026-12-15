@@ -1,18 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import { Footer } from "./components/Footer";
 import { GlobalFileDrop } from "./components/GlobalFileDrop";
 import { Navbar } from "./components/Navbar";
 import "./globals.css";
-
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+import "./workspace.css";
 
 export const metadata: Metadata = {
-  title: "FileGPT — Every tool you need for your files, in one place",
+  title: "FileForge — Local file workspace",
   description:
     "Merge, split, compress and convert PDFs, Word, PowerPoint and Excel files, images, archives and data, for free. Files are processed on your device and never uploaded.",
 };
@@ -29,11 +23,7 @@ const THEME_SCRIPT = `try{var t=localStorage.getItem("ff-theme");if(t==="dark"||
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-    >
+    <html lang="en" suppressHydrationWarning className="antialiased">
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>

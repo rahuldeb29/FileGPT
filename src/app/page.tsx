@@ -6,10 +6,10 @@ export default function Home() {
   return (
     <main id="main">
       <section
-        className="home-studio mx-auto max-w-[1440px] px-4 py-8 sm:px-6 sm:py-10"
+        className="home-studio mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-6"
         aria-labelledby="hero-title"
       >
-        <div className="home-heading mb-6 text-center">
+        <div className="home-heading sr-only">
           <h1
             id="hero-title"
             className="text-3xl font-semibold tracking-tight text-balance sm:text-[2.5rem]"

@@ -7,24 +7,20 @@
 /* Class-based dark mode: <html class="dark">, set before paint by the inline script in layout.tsx. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/*
- * FileGPT design tokens.
- * Light grey page, white surfaces, near-black ink and one ember accent. Each token is a CSS
- * variable so dark mode only swaps values. Text tokens meet WCAG AA on both page and surface.
- */
+/* The legacy ember utility names map to neutral controls and blue selections. */
 :root {
-  --paper: #f8f8f5;
-  --paper-deep: #efeee9;
+  --paper: #f5f5f7;
+  --paper-deep: #ebebf0;
   --surface: #ffffff;
-  --ink: #24231f;
-  --ink-soft: #42423c;
-  --muted: #65645d;
-  --line: #e4e3de;
-  --line-strong: #c8c7bf;
-  --ember: #c2410c;
-  --ember-hover: #9a3412;
-  --ember-text: #b13a0a;
-  --ember-soft: #fdeee6;
+  --ink: #1d1d1f;
+  --ink-soft: #38383e;
+  --muted: #636370;
+  --line: #dedee5;
+  --line-strong: #bebeca;
+  --ember: #29292d;
+  --ember-hover: #151519;
+  --ember-text: #145db7;
+  --ember-soft: #e6efff;
   --ok: #166534;
   --ok-soft: #e7f4ec;
   --bad: #b42318;
@@ -36,18 +32,18 @@
 }
 
 .dark {
-  --paper: #151513;
+  --paper: #17171b;
   --paper-deep: #17181c;
-  --surface: #20201e;
+  --surface: #222228;
   --ink: #f3f4f6;
   --ink-soft: #d3d5db;
   --muted: #a0a3ad;
-  --line: #343430;
-  --line-strong: #50504a;
-  --ember: #c2410c;
-  --ember-hover: #d9541c;
-  --ember-text: #fb8f5f;
-  --ember-soft: #34190e;
+  --line: #393940;
+  --line-strong: #565660;
+  --ember: #41414b;
+  --ember-hover: #474750;
+  --ember-text: #83baff;
+  --ember-soft: #1e3554;
   --ok: #6fd69a;
   --ok-soft: #13291c;
   --bad: #ff8a80;
@@ -78,21 +74,21 @@
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --font-mono:  ui-monospace, monospace;
 }
 
 @theme {
   /* File-type category colours. Used as tile backgrounds behind white glyphs (≥ 3:1). */
-  --color-cat-pdf: #d92d20;
-  --color-cat-word: #2160d8;
-  --color-cat-powerpoint: #e2570f;
-  --color-cat-excel: #14833f;
-  --color-cat-images: #276f78;
-  --color-cat-video: #4b45d6;
-  --color-cat-audio: #d42a78;
-  --color-cat-archives: #c27006;
-  --color-cat-data: #0b8478;
+  --color-cat-pdf: #525561;
+  --color-cat-word: #525561;
+  --color-cat-powerpoint: #525561;
+  --color-cat-excel: #525561;
+  --color-cat-images: #525561;
+  --color-cat-video: #525561;
+  --color-cat-audio: #525561;
+  --color-cat-archives: #525561;
+  --color-cat-data: #525561;
 
   --shadow-card: 0 1px 2px rgb(16 18 24 / 0.06), 0 1px 1px rgb(16 18 24 / 0.03);
   --shadow-lift:
@@ -130,7 +126,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--ember);
+  outline: 2px solid #007aff;
   outline-offset: 2px;
 }
 
@@ -216,10 +212,7 @@ main:has([data-testid="pdf-editor"])
   overflow: hidden;
   clip-path: inset(50%);
 }
-.home-studio [data-loaded="false"] {
-  max-width: 58rem;
-  margin-inline: auto;
-}
+
 [data-testid="source-preview"] [data-testid="document-preview"] {
   max-width: 38rem;
   margin-inline: auto;
