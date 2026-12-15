@@ -19,6 +19,8 @@ const keywords =
 const synonyms = new Map(
   Object.entries({
     nd: "and",
+    tht: "that",
+    wrd: "word",
     plus: "and",
     also: "and",
     pls: "please",
@@ -112,7 +114,7 @@ export function clauses(text: string) {
       .replace(/\?$/, "")
       .trim()
       .replace(/[.!]+$/, "")
-      .match(/@[^\s,;]+|[,;]|[^\s,;]+/g) ?? [];
+      .match(/@"[^"]+"|@[^\s,;]+|[,;]|[^\s,;]+/g) ?? [];
   const tokens = words.flatMap((t) =>
     t.startsWith("@")
       ? [t]

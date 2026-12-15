@@ -1,3 +1,4 @@
+import { imageStep, imageInstruction } from "./composition";
 import { action, clauses } from "./instructions";
 import { z } from "zod";
 import { insertItems, removeItems } from "./organizer/commands";
@@ -5,6 +6,7 @@ import type { OrgState } from "./organizer/types";
 
 const position = z.number().int().positive().or(z.literal("last"));
 const step = z.discriminatedUnion("op", [
+  imageStep,
   z.strictObject({
     op: z.literal("trim"),
     edge: z.enum(["first", "last"]),
@@ -84,13 +86,19 @@ function number(s: string) {
 }
 const reference = (s: string) => (s === "selected" ? "selected" : number(s));
 export function parseCommand(text: string): Plan {
+  let continued = false;
   const parts = clauses(
     text
+      .replace(/^now /i, "")
+      .replace(/(smaller|larger) (?:and|nd) put it /i, "$1 ")
       .replace(/ and preserve (?:its )?formatting\.?$/i, "")
       .replace(/ without losing selectable text\.?$/i, ""),
   );
   return planSchema.parse(
     parts.map(({ raw: s, sequential }) => {
+      const pic = imageInstruction(s, continued);
+      continued = !!pic;
+      if (pic) return pic;
       if (
         /^convert (?:this |these |all |my )?(?:docx|pptx|xlsx|presentation|word document|workbook|spreadsheet|file|document)s? to pdf$/.test(
           s,
