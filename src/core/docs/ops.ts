@@ -195,7 +195,7 @@ const compressFields = (what: string): FieldSpec[] => [
     min: 1,
     max: 512000,
     unit: "KB",
-    help: "FileGPT searches image quality and size for the best-looking result under this size.",
+    help: "FileForge searches image quality and size for the best-looking result under this size.",
     showWhen: { field: "preset", in: ["custom"] },
   },
 ];
@@ -868,7 +868,7 @@ export const DOC_OPS: readonly DocOp[] = [
     glyph: "text",
     mcp: "inspect",
     description: "See and remove author, title, dates and XMP data.",
-    lead: "FileGPT lists the document properties it finds and removes them: title, author, creator, producer, dates and the XMP metadata stream.",
+    lead: "FileForge lists the document properties it finds and removes them: title, author, creator, producer, dates and the XMP metadata stream.",
     accepts: PDF,
     outputs: ["pdf"],
     params: z.object({}),
@@ -1097,6 +1097,35 @@ export const DOC_OPS: readonly DocOp[] = [
     ],
   }),
   /* ---------------- PowerPoint */
+  op({
+    id: "pptx-image",
+    slug: "insert-image-powerpoint",
+    name: "Insert image into slide",
+    category: "powerpoint",
+    intent: "edit",
+    glyph: "image",
+    mcp: "edit",
+    description:
+      "Place one editable JPEG or PNG in the lower right of a slide.",
+    lead: "Choose presentations in order and one photo or logo. Multiple decks will be merged first. Check the lower right for overlap.",
+    accepts: ["pptx", "jpeg", "png"],
+    outputs: ["pptx"],
+    ordered: true,
+    minFiles: 2,
+    maxFiles: 31,
+    params: z.strictObject({
+      slide: z.coerce.number().int().min(1).max(5000).default(1),
+    }),
+    fields: [
+      {
+        kind: "number",
+        name: "slide",
+        label: "Destination slide",
+        min: 1,
+        max: 5000,
+      },
+    ],
+  }),
   op({
     id: "pptx-merge",
     slug: "merge-powerpoint",
@@ -1765,6 +1794,8 @@ export function docOp(id: string): DocOp | undefined {
 /** Does this operation accept these files (kinds and count)? */
 export function opAcceptsFiles(o: DocOp, kinds: readonly UKind[]): boolean {
   if (kinds.length < o.minFiles || kinds.length > o.maxFiles) return false;
+  if (o.id === "pptx-image" && kinds.filter((k) => k !== "pptx").length !== 1)
+    return false;
   if (o.id === "pdf-compose" && kinds.filter((k) => k === "pdf").length !== 1)
     return false;
   if (o.accepts.length === 0)

@@ -1046,3 +1046,109 @@ export function findReplaceDocx(
     facts: { Replacements: count },
   };
 }
+
+// A real OOXML picture shape with an internal media relationship, editable in PowerPoint.
+export async function placeOnSlide(
+  inputs: readonly import("./run").RunInput[],
+  slide: number,
+  progress: Progress,
+): Promise<EngineResult> {
+  const decks = inputs.filter((i) => i.kind === "pptx");
+  const pictures = inputs.filter((i) => i.kind === "jpeg" || i.kind === "png");
+  if (
+    !decks.length ||
+    pictures.length !== 1 ||
+    decks.length + 1 !== inputs.length
+  )
+    throw new JobFailure(
+      jobError("INVALID_PARAMS", "Select presentations and one JPEG or PNG."),
+    );
+  const pic = pictures[0];
+  const { detectFile } = await import("@/core/detect/detect");
+  const d = detectFile(pic.bytes, pic.name, pic.bytes.length);
+  if (!d.ok) throw new JobFailure(d.error);
+  const counts = decks.map((i) => slideParts(readPkg(i.bytes, i.name)).length);
+  if (slide > counts.reduce((a, b) => a + b, 0))
+    throw new JobFailure(
+      jobError(
+        "INVALID_PARAMS",
+        "The selected slide is outside the presentation.",
+      ),
+    );
+  const merged =
+    decks.length > 1 ? await mergePptx(decks, null, progress) : undefined;
+  const base = merged?.outputs[0] ?? decks[0];
+  const pkg = readPkg(base.bytes, base.name),
+    part = slideParts(pkg)[slide - 1],
+    xml = getXml(pkg, part) ?? "";
+  const [width, height] = slideSize(pkg).split("×").map(Number);
+  if (!(width > 0 && height > 0) || !xml.includes("</p:spTree>"))
+    throw new JobFailure(
+      jobError(
+        "INVALID_PARAMS",
+        "This slide does not have a supported layout.",
+      ),
+    );
+  const rels = readRels(pkg, part);
+  const rel = nextRelId(rels);
+  const path = freePartName(pkg, "ppt/media/fileforge." + pic.kind);
+  pkg.set(path, pic.bytes);
+  rels.push({
+    id: rel,
+    type: R + "/image",
+    target: relativeTarget(part, path),
+    external: false,
+  });
+  writeRels(pkg, part, rels);
+  const types = readContentTypes(pkg);
+  types.overrides.set(path, "image/" + pic.kind);
+  writeContentTypes(pkg, types);
+  const ids = [...xml.matchAll(/<p:cNvPr\b[^>]*>/g)].map(
+    (m) => Number(attrs(m[0]).id) || 0,
+  );
+  const id = ids.reduce((a, b) => Math.max(a, b), 1) + 1;
+  const scale = Math.min(
+    (width * 0.18) / d.file.width,
+    (height * 0.15) / d.file.height,
+  );
+  const w = Math.round(scale * d.file.width),
+    h = Math.round(scale * d.file.height);
+  const x = Math.round(0.96 * width - w),
+    y = Math.round(0.95 * height - h);
+  const shape =
+    '<p:pic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="' +
+    R +
+    '"><p:nvPicPr><p:cNvPr id="' +
+    id +
+    '" name="FileForge picture"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="' +
+    rel +
+    '"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="' +
+    x +
+    '" y="' +
+    y +
+    '"/><a:ext cx="' +
+    w +
+    '" cy="' +
+    h +
+    '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>';
+  setXml(pkg, part, xml.replace("</p:spTree>", shape + "</p:spTree>"));
+  if (checkPackage(pkg).length)
+    throw new JobFailure(
+      jobError("VALIDATION_FAILED", "Unable to verify slide relationships."),
+    );
+  return {
+    outputs: [
+      {
+        name: stem(base.name) + "-illustrated.pptx",
+        mime: PPTX_MIME,
+        bytes: writePkg(pkg),
+      },
+    ],
+    notes: [
+      ...(merged?.notes ?? []),
+      "Editable picture added at bottom right on slide " +
+        slide +
+        ". Check for overlap with existing shapes.",
+    ],
+  };
+}

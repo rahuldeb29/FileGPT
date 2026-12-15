@@ -1093,6 +1093,7 @@ export function DocumentOrganizer({
                 "compress",
                 "word",
                 "scanWord",
+                "extract",
                 "strongPdf",
                 "metadata",
                 "zip",

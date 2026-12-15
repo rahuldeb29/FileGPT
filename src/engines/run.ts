@@ -332,6 +332,12 @@ async function execute(
       });
     case "docx-find-replace":
       return (await import("./office")).findReplaceDocx(one, p as never);
+    case "pptx-image":
+      return (await import("./office")).placeOnSlide(
+        inputs,
+        Number(p.slide),
+        progress,
+      );
     case "pptx-merge": {
       const office = await import("./office");
       const { readPkg } = await import("./ooxml");

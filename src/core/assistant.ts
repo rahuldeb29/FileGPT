@@ -8,6 +8,14 @@ const position = z.number().int().positive().or(z.literal("last"));
 const step = z.discriminatedUnion("op", [
   imageStep,
   z.strictObject({
+    op: z.literal("slideImage"),
+    slide: z.number().int().positive().max(5000),
+  }),
+  z.strictObject({
+    op: z.literal("extract"),
+    pages: z.string().regex(/^\d+(?:-\d+)?$/),
+  }),
+  z.strictObject({
     op: z.literal("trim"),
     edge: z.enum(["first", "last"]),
     count: z.number().int().positive().max(10000),
@@ -96,6 +104,25 @@ export function parseCommand(text: string): Plan {
   );
   return planSchema.parse(
     parts.map(({ raw: s, sequential }) => {
+      const slide = s.match(
+        /^(?:add|insert|place|put) (?:a |an )?(?:image|picture|logo|photo) (?:on|onto|in|to) (?:slide (\d+)(?:st|nd|rd|th)?|(\d+)(?:st|nd|rd|th)? slide)$/,
+      );
+      if (slide)
+        return { op: "slideImage", slide: Number(slide[1] || slide[2]) };
+      const extraction = s.match(
+        /^extract (?:pdf )?pages? (\d+)(?: *(?:-|through|to) *(\d+))?$/,
+      );
+      if (extraction)
+        return {
+          op: "extract",
+          pages: extraction[1] + (extraction[2] ? "-" + extraction[2] : ""),
+        };
+      if (
+        /^convert (?:them|it|selected pages|these pages) to (?:editable )?word$/.test(
+          s,
+        )
+      )
+        return { op: "word" };
       const pic = imageInstruction(s, continued);
       continued = !!pic;
       if (pic) return pic;

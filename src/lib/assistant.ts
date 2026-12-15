@@ -46,6 +46,34 @@ export async function execute(files: File[], plan: Plan, signal?: AbortSignal) {
       );
       signal?.throwIfAborted();
       const kind = inputs[0].kind;
+      const picture = validated.find((s) => s.op === "slideImage");
+      if (picture) {
+        const decks = inputs.filter((i) => i.kind === "pptx").length;
+        const merge =
+          validated.length === 2 &&
+          validated[0].op === "merge" &&
+          validated[1] === picture;
+        if (
+          (decks > 1 && !merge) ||
+          (validated.length !== 1 && !merge) ||
+          !opAcceptsFiles(
+            docOp("pptx-image")!,
+            inputs.map((i) => i.kind),
+          )
+        )
+          throw Error(
+            "Choose one JPEG or PNG and specify whether to merge the decks before insertion.",
+          );
+        const result = await documentJob(
+          "pptx-image",
+          inputs,
+          { slide: picture.slide },
+          () => {},
+        );
+        return result.outputs.map(
+          (o) => new File([o.bytes.slice().buffer], o.name, { type: o.mime }),
+        );
+      }
       if (mixed) {
         const result = await documentJob(
           "pdf-compose",
@@ -134,21 +162,24 @@ export async function execute(files: File[], plan: Plan, signal?: AbortSignal) {
         files = next;
       } else {
         const id =
-          step.op === "word" || step.op === "scanWord"
-            ? "pdf-to-word"
-            : step.op === "strongPdf"
-              ? "pdf-compress"
-              : step.op === "merge"
-                ? kind + "-merge"
-                : step.op === "metadata"
-                  ? (isImageFormat(kind) ? "image" : "pdf") + "-remove-metadata"
-                  : step.op === "zip"
-                    ? "zip-create"
-                    : step.op === "background"
-                      ? "image-background"
-                      : step.op === "compress"
-                        ? kind + "-compress"
-                        : "";
+          step.op === "extract"
+            ? "pdf-extract-pages"
+            : step.op === "word" || step.op === "scanWord"
+              ? "pdf-to-word"
+              : step.op === "strongPdf"
+                ? "pdf-compress"
+                : step.op === "merge"
+                  ? kind + "-merge"
+                  : step.op === "metadata"
+                    ? (isImageFormat(kind) ? "image" : "pdf") +
+                      "-remove-metadata"
+                    : step.op === "zip"
+                      ? "zip-create"
+                      : step.op === "background"
+                        ? "image-background"
+                        : step.op === "compress"
+                          ? kind + "-compress"
+                          : "";
         const op = docOp(id);
         if (!op)
           throw Error(
@@ -160,11 +191,13 @@ export async function execute(files: File[], plan: Plan, signal?: AbortSignal) {
             params:
               step.op === "compress"
                 ? { preset: "custom", targetKB: step.targetKB }
-                : step.op === "scanWord"
-                  ? { mode: "ocr" }
-                  : step.op === "strongPdf"
-                    ? { preset: "max" }
-                    : {},
+                : step.op === "extract"
+                  ? { pages: step.pages }
+                  : step.op === "scanWord"
+                    ? { mode: "ocr" }
+                    : step.op === "strongPdf"
+                      ? { preset: "max" }
+                      : {},
           }).params,
         );
         const next: File[] = [];

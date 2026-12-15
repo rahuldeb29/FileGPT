@@ -65,6 +65,14 @@ it.each([
     "make the first image smaller and put it bottom right.",
     [{ op: "place", mode: "smaller", image: 1, anchor: "bottom right" }],
   ],
+  [
+    "merg both ppts and add the logo on slide 3.",
+    [{ op: "merge" }, { op: "slideImage", slide: 3 }],
+  ],
+  [
+    "extract pages 2-4 and convert them to editable word",
+    [{ op: "extract", pages: "2-4" }, { op: "word" }],
+  ],
   ["undo tht.", [{ op: "undo" }]],
   [
     "move the second image to page 8 instead.",
@@ -86,7 +94,6 @@ it.each([
   ["compress pdf under 0.1 kb", [{ op: "compress", targetKB: 0.1 }]],
 ])("%s", (s, p) => expect(parseCommand(s as string)).toEqual(p));
 it.each([
-  "merg both ppts and add the logo on slide 3.",
   "add image after page 2",
   "add image to page 0",
   "insert photo",
