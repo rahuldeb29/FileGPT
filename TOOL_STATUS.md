@@ -1,11 +1,20 @@
 # Tool status
 
-Updated 2026-12-13 against the code and the test suites. A tool is listed as available on the
+Updated 2026-12-15 against the code and the test suites. A tool is listed as available on the
 site only when it is registered (`src/core/registry` for pixel tools, `src/core/docs/ops.ts` for
 everything else) and its engine exists. Planned tools render as "Coming soon", have no page and
 can't be run.
 
-**69 registered browser tools** including three limited-fidelity local Office exporters. All 12 entries in the planned list have a registered counterpart. The production directory showed no disabled planned tools.
+**71 registered browser tools** including three limited-fidelity local Office exporters. All 12 entries in the planned list have a registered counterpart. The production directory showed no disabled planned tools.
+
+## Live workspace · 2026-12-15
+
+- **PDF composition.** Import one PDF and JPEG, PNG or WebP images on the homepage or in Assistant. Specify images by name or order, a page and optional placement. Inserting *on* a page overlays a picture. Inserting *as* a page creates a page. Ambiguous requests need clarification. Placement estimates free space from rendered pages. Check proposed positions on dense pages, faint content and decorative backgrounds. Manual controls support moving, resizing, rotating and deleting inserted images.
+- **Export and recovery.** The browser rebuilds from the source, validates the output and measures actual bytes. The live path preserves text and vectors. If compression misses its target, download the best measured file, revise the limit or reduce picture resolution. Extreme compression is a separate manual choice in Compress PDF. Compare is available when the original and edited page counts match. History is local to the current session.
+- **Live execution.** PDF composition records placement and processing events with Live, Fast and Instant playback. Pausing, skipping or replaying these events does not repeat edits. PDF and PPTX organizers animate committed thumbnail changes when targets are visible. Other engines retain their existing previews and progress. Full cursor playback for text replacement, crop, segmentation, compression, DOCX reconstruction, media and spreadsheet editing remains open. Comparison controls vary by tool.
+- **Assistant.** A deterministic local parser resolves supported compound commands, common typos, ordinals, spatial instructions, named files, one image exclusion and contextual image edits. It checks operation schemas and file compatibility before starting a chain. Unsupported requests may need rephrasing. Arbitrary cross-format chains, video soundtrack replacement and unrestricted conversational references are unsupported. [WebLLM](https://webllm.mlc.ai/docs/user/basic_usage.html) was considered for optional inference. No model download, device-specific model selection or inference fallback ships in this version.
+- **Registry and MCP.** `pdf-compose` requires the browser. `pptx-image` works in the browser and native MCP and inserts a single editable JPEG or PNG at the bottom right of one slide, optionally after merging decks. Check for overlap. Neither adapter sends files to an external service.
+- **Export checks.** Chromium verified native text operators across 12 pages and the expected image colors on pages 2 and 7 in a 24,784-byte PDF. Replay preserved every byte. Moving the second image to page 8, resizing the first and undoing restored the 24,785-byte moved document byte for byte. Other downloads covered Office conversion into a combined PDF, editable Word output for extracted pages 2–3, WebP conversion with an excluded logo, and a merged PowerPoint containing the original JPEG on slide 3 only. The background removal, resize, WebP and ZIP chain produced a 300 × 250 WebP with verified transparent and opaque pixels inside the archive.
 
 ## Homepage and results
 

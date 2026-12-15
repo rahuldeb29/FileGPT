@@ -5,7 +5,11 @@
 - [x] Neutral toolbar, drop surface, attachment selection and ordering, and multiline composer. TypeScript and 210 ingestion / command tests passed.
 - [x] 420 parser, resolution and organizer cases passed. Clarify ambiguous after-page placement and unknown actions.
 - [x] Registered browser PDF composition and live playback. Chromium reopened a 24,784-byte 12-page PDF with the two expected picture colors on pages 2 and 7 and text operators on every page. Replay preserved every byte. Moving to page 8, shrinking to 23,423 bytes and undo passed. An above-target export and retry preserved the two images.
-- [ ] Recheck offscreen thumbnails, manual review, mobile and existing tools on the final production build.
+- [x] Chromium verified offscreen page 7, changed thumbnails, manual placement review, new pages, resize, rotate, delete, zoom, pause, skip, replay, cancellation and retry. The dense 12-page fixture missed 30 KB at 78,086 bytes. A 100 KB retry produced 77,979 bytes with the same two pictures.
+- [x] Added typed workflow preflight, scoped filenames, exclusions and recovery. Verified an eight-page intermediate download after a failed size target, mixed DOCX/XLSX/PDF merge and compression, PDF page extraction to editable Word, and editable slide pictures through the browser and both MCP transports.
+- [x] Animated committed PDF and PPTX organizer changes. Verified exported order, including the 54-slide case. Unzipped and decoded a 300 × 250 WebP with transparent background and opaque subject after four chained image operations. Checked home widths from 320 to 1440 px and inspected light, dark and mobile captures in `qa/live-*.png`.
+- [x] Production build generated 79 pages. Lint, typecheck, 642 Vitest tests, PDF edit and Word integration scripts, MCP stdio and HTTP, and 45 distinct production Chromium cases passed across the main run and reruns. Updated one obsolete Run-button assertion. Node PDF.js reported standard-font configuration warnings. The full browser matrix and independent desktop Office rendering were not rerun.
+- [ ] Next, wire `PdfEditor.replace()` in `src/app/components/PdfEditor.tsx` to measured text spans, emit the committed replacement only after the reopened export passes validation, and verify animated selection, reduced motion and reopened text in `tests/e2e/documents.spec.ts`. Further adapter and comparison coverage is listed in TOOL_STATUS.md.
 
 ## 2026-12-13 · Unified workspace
 
