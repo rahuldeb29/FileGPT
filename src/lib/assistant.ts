@@ -26,7 +26,10 @@ export async function execute(files: File[], plan: Plan, signal?: AbortSignal) {
   };
   signal?.addEventListener("abort", stop, { once: true });
   try {
-    for (const step of planSchema.parse(plan)) {
+    const validated = planSchema.parse(plan);
+    const mixed = validated.some((s) => s.op === "place");
+    if (mixed) docOp("pdf-compose")!.params.parse({ plan: validated });
+    for (const step of validated) {
       signal?.throwIfAborted();
       if (
         !files.length ||
@@ -43,6 +46,17 @@ export async function execute(files: File[], plan: Plan, signal?: AbortSignal) {
       );
       signal?.throwIfAborted();
       const kind = inputs[0].kind;
+      if (mixed) {
+        const result = await documentJob(
+          "pdf-compose",
+          inputs,
+          { plan: validated },
+          () => {},
+        );
+        return result.outputs.map(
+          (o) => new File([o.bytes.slice().buffer], o.name, { type: o.mime }),
+        );
+      }
       if (
         step.op !== "zip" &&
         step.op !== "pdf" &&

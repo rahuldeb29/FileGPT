@@ -142,7 +142,8 @@ export async function runMainOp(
     throw new JobFailure(
       jobError("UNKNOWN_OPERATION", `Unknown operation "${id}".`),
     );
-  const input = inputs[0];
+  const input =
+    id === "pdf-compose" ? inputs.find((i) => i.kind === "pdf") : inputs[0];
   if (!input || input.kind !== "pdf")
     throw new JobFailure(
       jobError("OPERATION_NOT_APPLICABLE", `${op.name} needs a PDF.`),
@@ -155,6 +156,10 @@ export async function runMainOp(
         field: issue?.path.join(".") || "params",
       }),
     );
+  }
+  if (id === "pdf-compose") {
+    const { composeFiles } = await import("./compose");
+    return composeFiles(inputs, parsed.data, signal, progress);
   }
   if (id === "pdf-protect" || id === "pdf-unlock") {
     const { securePdf } = await import("@/engines/security");
@@ -222,7 +227,7 @@ export async function runMainOp(
           await pdfWord(input, doc, pages, progress, signal, {
             ...settings,
             scan: session.scan,
-            decodeImage:session.decodeImage,
+            decodeImage: session.decodeImage,
             visual: session.visual,
             notes,
           }),

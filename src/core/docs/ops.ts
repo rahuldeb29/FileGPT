@@ -1,3 +1,4 @@
+import { imageStep } from "../composition";
 import { sheetPrint } from "./print";
 /**
  * Registry of document operations (PDF, Office, archives, data, image utilities).
@@ -290,6 +291,38 @@ const pdfToImage = (fmt: "jpg" | "png" | "webp"): DocOp => {
 };
 
 export const DOC_OPS: readonly DocOp[] = [
+  op({
+    id: "pdf-compose",
+    slug: "insert-images-in-pdf",
+    name: "Insert images into PDF",
+    category: "pdf",
+    intent: "edit",
+    glyph: "image",
+    mcp: "edit",
+    description: "Place photos on existing pages or insert new pages.",
+    lead: "Choose a PDF and images, then describe where to place them.",
+    accepts: [...PDF, ...IMAGES],
+    minFiles: 2,
+    maxFiles: 50,
+    outputs: ["pdf"],
+    runtime: "main",
+    params: z.strictObject({
+      plan: z
+        .array(
+          z.union([
+            imageStep,
+            z.strictObject({
+              op: z.literal("compress"),
+              targetKB: z.number().positive().max(512000),
+            }),
+          ]),
+        )
+        .min(1)
+        .max(8),
+    }),
+    fields: [],
+    ordered: true,
+  }),
   ...(
     [
       ["docx", "word", "Word"],
@@ -1732,6 +1765,8 @@ export function docOp(id: string): DocOp | undefined {
 /** Does this operation accept these files (kinds and count)? */
 export function opAcceptsFiles(o: DocOp, kinds: readonly UKind[]): boolean {
   if (kinds.length < o.minFiles || kinds.length > o.maxFiles) return false;
+  if (o.id === "pdf-compose" && kinds.filter((k) => k === "pdf").length !== 1)
+    return false;
   if (o.accepts.length === 0)
     return kinds.every((k) => k !== "unknown") || o.id === "zip-create";
   return kinds.every((k) => o.accepts.includes(k));
