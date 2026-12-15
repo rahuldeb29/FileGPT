@@ -8,6 +8,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
+import { strFromU8, unzipSync } from "fflate";
 import { PDFDocument } from "pdf-lib";
 
 async function test(http: boolean) {
@@ -103,6 +104,21 @@ async function test(http: boolean) {
     );
     const output = async (result: Awaited<ReturnType<typeof call>>) =>
       readFile(join(root, result.files[0].path));
+    const picture = unzipSync(
+      await output(
+        await call("run", {
+          id: "pptx-image",
+          files: ["deck-a.pptx", "photo.jpg"],
+          params: { slide: 3 },
+        }),
+      ),
+    );
+    assert.match(
+      strFromU8(picture["ppt/slides/slide3.xml"]),
+      /FileForge picture/,
+    );
+    const original = await readFile(join(root, "photo.jpg"));
+    assert.ok(Object.values(picture).some((entry) => original.equals(entry)));
     const merged = await output(
       await call("merge", {
         files: ["text-3p.pdf", "text-5p.pdf"],
