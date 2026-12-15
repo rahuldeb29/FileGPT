@@ -90,7 +90,7 @@ export function Attachments({
             {items.length > 1 && (
               <input
                 type="checkbox"
-                className="size-4 shrink-0"
+                className="size-3.5 shrink-0"
                 aria-label={"Include " + i.file.name}
                 checked={ids.includes(i.id)}
                 onChange={() =>
@@ -120,7 +120,7 @@ export function Attachments({
               </span>
             </button>
             {items.length > 1 && (
-              <div className="flex flex-col">
+              <div className="reorder flex flex-col">
                 <button
                   aria-label={"Move earlier " + i.file.name}
                   disabled={!index}

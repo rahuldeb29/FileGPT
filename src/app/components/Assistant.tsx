@@ -268,9 +268,11 @@ export function Assistant({
                   return go(Math.max(0, at - 1));
                 if (plan.length === 1 && plan[0].op === "redo")
                   return go(Math.min(history.length - 1, at + 1));
-                const ref = t.match(
-                  /@([^\s]+)|\b(first|second|last) (?:file|presentation|pdf)\b/i,
-                );
+                const ref = plan.some((p) => p.op === "place")
+                  ? null
+                  : t.match(
+                      /@([^\s]+)|\b(first|second|last) (?:file|presentation|pdf)\b/i,
+                    );
                 const selected = ref
                   ? ref[1]
                     ? files.filter(

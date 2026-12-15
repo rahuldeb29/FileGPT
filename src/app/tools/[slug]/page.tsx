@@ -9,6 +9,7 @@ import {
 } from "../../catalog";
 import { ToolCard } from "../../components/ToolCard";
 import { ToolIcon } from "../../components/ToolIcon";
+import { HomeWorkspace } from "../../components/HomeWorkspace";
 import { Workbench } from "../../components/Workbench";
 
 /** One page per available tool. Planned tools have no page, so they cannot look usable. */
@@ -54,7 +55,9 @@ export default async function ToolPage({ params }: PageProps<"/tools/[slug]">) {
           </p>
         </div>
         <div className="mx-auto mt-7 max-w-6xl sm:mt-9">
-          {tool.engine === "image" ? (
+          {tool.operation === "pdf-compose" ? (
+            <HomeWorkspace />
+          ) : tool.engine === "image" ? (
             <Workbench
               initialOp={tool.operation}
               dropTitle="Drop your images here"

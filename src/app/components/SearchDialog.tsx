@@ -41,9 +41,9 @@ export function SearchDialog() {
         onClick={open}
         data-testid="search-open"
         aria-label="Search tools"
-        className="inline-flex size-10 items-center justify-center gap-2 rounded-lg text-ink-soft transition-colors hover:bg-paper hover:text-ink xl:w-52 xl:justify-start xl:border xl:border-line-strong xl:bg-paper xl:px-3 xl:text-sm xl:text-muted"
+        className="inline-flex size-10 items-center justify-center gap-2 rounded-lg text-ink-soft transition-colors hover:bg-paper hover:text-ink"
       >
-        <SearchIcon size={18} className="shrink-0" />
+        <SearchIcon size={21} className="shrink-0" />
         <span className="hidden flex-1 text-left xl:inline">Search tools</span>
         <kbd className="hidden rounded border border-line-strong bg-surface px-1.5 font-mono text-[11px] text-muted xl:inline">
           Ctrl K

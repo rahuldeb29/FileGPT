@@ -26,6 +26,10 @@ const loading = () => (
     Opening workspace…
   </p>
 );
+const LiveWorkspace = dynamic(
+  () => import("./LiveWorkspace").then((m) => m.LiveWorkspace),
+  { loading },
+);
 const ImageTool = dynamic(
   () => import("./Workbench").then((m) => m.Workbench),
   { loading },
@@ -277,6 +281,12 @@ export function HomeWorkspace() {
     remember([]);
   };
   function pick(id: string, group = ready) {
+    if (id === "pdf-compose") {
+      document
+        .querySelector<HTMLTextAreaElement>("[data-testid=command]")
+        ?.focus();
+      return;
+    }
     cancel();
     const session = group.map((i) => i.id).join(",");
     let map = cache.current.get(session);
@@ -326,6 +336,8 @@ export function HomeWorkspace() {
   const show = !tool && items.length > 0;
   const available = !!first && !checking && ready.length === selected.length;
   const active = choices.find((c) => c.id === tool);
+  const mixed = show && available && docs.some((o) => o.id === "pdf-compose");
+  const Composer = mixed ? LiveWorkspace : CommandBar;
   const organizer = docOp(tool)?.editor === "organizer";
   const combine =
     available &&
@@ -381,6 +393,7 @@ export function HomeWorkspace() {
       id="workbench"
       className="min-w-0 scroll-mt-3 space-y-4"
       aria-label="File workspace"
+      data-mixed={mixed}
       data-loaded={!!items.length}
     >
       <input
@@ -398,7 +411,7 @@ export function HomeWorkspace() {
         <UniversalDropzone hint="Images, PDFs, Office documents, media and archives" />
       )}
       {!!items.length && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="file-bar flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {tool && (
               <button
@@ -491,22 +504,18 @@ export function HomeWorkspace() {
             }}
             remove={remove}
           />
-          <div>
-            <div>
-              {" "}
-              {past.length > 0 &&
-                ready.map((i) => (
-                  <button
-                    key={i.id}
-                    className={action + " mt-3 w-full truncate"}
-                    data-testid="assistant-download"
-                    onClick={() => download(i.file)}
-                  >
-                    Download {i.file.name}
-                  </button>
-                ))}
-            </div>
-          </div>
+          {past.length > 0 &&
+            !mixed &&
+            ready.map((i) => (
+              <button
+                key={i.id}
+                className={action + " mt-3 w-full truncate"}
+                data-testid="assistant-download"
+                onClick={() => download(i.file)}
+              >
+                Download {i.file.name}
+              </button>
+            ))}
           {pending.length > 0 && (
             <button
               type="button"
@@ -560,11 +569,16 @@ export function HomeWorkspace() {
         </div>
       ))}
       {!organizer && (
-        <CommandBar
+        <Composer
+          entries={ready}
+          onUseResult={(file: File) => {
+            capture([file]);
+            continueWith([file]);
+          }}
           files={ready.map((i) => i.file.name)}
           add={inline.add}
           stop={running ? cancel : undefined}
-          key={"command:" + tool}
+          key={mixed ? "mixed:" + key : "command:" + tool}
           disabled={(!!items.length && !available) || running}
           suggestions={
             allPixels && ready.length > 1
@@ -688,7 +702,7 @@ export function HomeWorkspace() {
           </div>
         </div>
       )}
-      {show && (
+      {show && !mixed && (
         <div
           data-single="true"
           className="home-files grid min-w-0 gap-4 rounded-xl border border-line bg-surface p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(290px,32%)]"

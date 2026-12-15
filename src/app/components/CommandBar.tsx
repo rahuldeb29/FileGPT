@@ -6,6 +6,7 @@ import { parseCommand, type Plan } from "@/core/assistant";
 
 export function CommandBar({
   run,
+  placeholder,
   initial = "",
   autoRun = false,
   disabled = false,
@@ -16,6 +17,7 @@ export function CommandBar({
   stop,
 }: {
   run: (plan: Plan, text: string) => void | Promise<void>;
+  placeholder?: string;
   initial?: string;
   autoRun?: boolean;
   disabled?: boolean;
@@ -55,7 +57,7 @@ export function CommandBar({
           try {
             await run(parseCommand(text), text);
             set("");
-            report("Applied · " + text);
+            if (!stop && !add) report("Applied · " + text);
           } catch (e) {
             fail(e instanceof Error ? e.message : "Cannot run command.");
           } finally {
@@ -68,7 +70,9 @@ export function CommandBar({
           rows={1}
           data-testid="command"
           aria-label="FileForge Assistant"
-          placeholder="What would you like to do with your files?"
+          placeholder={
+            placeholder ?? "What would you like to do with your files?"
+          }
           onPaste={(e) => {
             const list = Array.from(e.clipboardData.files);
             if (list.length) {
@@ -187,7 +191,7 @@ export function CommandBar({
           )}
         </div>
       </form>
-      {plan.length > 0 && (
+      {plan.length > 0 && !busy && (
         <div
           className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted"
           data-testid="plan"

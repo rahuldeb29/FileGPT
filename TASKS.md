@@ -4,7 +4,8 @@
 
 - [x] Neutral toolbar, drop surface, attachment selection and ordering, and multiline composer. TypeScript and 210 ingestion / command tests passed.
 - [x] 420 parser, resolution and organizer cases passed. Clarify ambiguous after-page placement and unknown actions.
-- [ ] Extend the homepage and shared Assistant to place images on existing PDF pages, validate exported bytes and replay the recorded edits.
+- [x] Registered browser PDF composition and live playback. Chromium reopened a 24,784-byte 12-page PDF with the two expected picture colors on pages 2 and 7 and text operators on every page. Replay preserved every byte. Moving to page 8, shrinking to 23,423 bytes and undo passed. An above-target export and retry preserved the two images.
+- [ ] Recheck offscreen thumbnails, manual review, mobile and existing tools on the final production build.
 
 ## 2026-12-13 · Unified workspace
 

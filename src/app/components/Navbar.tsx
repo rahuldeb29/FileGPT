@@ -15,7 +15,6 @@ type MenuId = "all" | "convert" | null;
 const link =
   "inline-flex h-10 items-center gap-1 rounded-lg px-3 text-[15px] font-medium whitespace-nowrap text-ink-soft transition-colors hover:bg-paper hover:text-ink";
 
-
 export function Navbar() {
   const path = usePathname();
   const prefs = useRef<HTMLDialogElement>(null);

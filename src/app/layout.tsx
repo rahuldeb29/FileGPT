@@ -4,6 +4,7 @@ import { GlobalFileDrop } from "./components/GlobalFileDrop";
 import { Navbar } from "./components/Navbar";
 import "./globals.css";
 import "./workspace.css";
+import "./live.css";
 
 export const metadata: Metadata = {
   title: "FileForge — Local file workspace",
