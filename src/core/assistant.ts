@@ -8,6 +8,12 @@ const position = z.number().int().positive().or(z.literal("last"));
 const step = z.discriminatedUnion("op", [
   imageStep,
   z.strictObject({
+    op: z.literal("scope"),
+    name: z.string().min(1).max(255),
+    exclude: z.boolean(),
+    kind: z.enum(["jpeg", "webp", "png"]).optional(),
+  }),
+  z.strictObject({
     op: z.literal("slideImage"),
     slide: z.number().int().positive().max(5000),
   }),
@@ -94,6 +100,67 @@ function number(s: string) {
 }
 const reference = (s: string) => (s === "selected" ? "selected" : number(s));
 export function parseCommand(text: string): Plan {
+  if (text.length > 500) throw Error("Split this request into shorter steps.");
+  // Keep names byte-for-byte. Exclusions are limited to a single explicit image batch.
+  const excluded = text.match(
+    /^(convert (?:all )?(png|jpe?g|webp|image|photo)s? to (?:webp|png|jpeg|jpg)) except (?:the )?@?(?:"([^"]+)"|([^\s,;]+?))(?= (?:and|nd|then)\b|[,;]|\.?$)(.*)$/i,
+  );
+  if (excluded) {
+    const kind = excluded[2].toLowerCase();
+    const plan = parseCommand(excluded[1] + excluded[5]);
+    if (plan.some((p) => p.op === "scope"))
+      throw Error("Specify one exclusion.");
+    return planSchema.parse([
+      {
+        op: "scope",
+        name: excluded[3] ?? excluded[4],
+        exclude: true,
+        kind:
+          kind === "image" || kind === "photo"
+            ? undefined
+            : kind === "jpg"
+              ? "jpeg"
+              : kind,
+      },
+      ...plan,
+    ]);
+  }
+  const scoped = text.match(
+    /^(convert|resize|compress|compres|remove backgrounds? from) @(?:"([^"]+)"|([^\s,;]+))(?=\s|$)(.*)$/i,
+  );
+  if (scoped) {
+    const tail = scoped[4];
+    if (tail.includes("@")) throw Error("Select one file for this command.");
+    const plan = parseCommand(
+      scoped[1] +
+        (/to (?:editable )?word/i.test(tail)
+          ? " this pdf"
+          : /to pdf/i.test(tail)
+            ? " this file"
+            : " this image") +
+        tail,
+    );
+    if (
+      plan.some(
+        (p) =>
+          ![
+            "convert",
+            "resize",
+            "compress",
+            "background",
+            "metadata",
+            "zip",
+            "pdf",
+            "word",
+          ].includes(p.op),
+      )
+    )
+      throw Error("Check the requested file operation.");
+    return planSchema.parse([
+      { op: "scope", name: scoped[2] ?? scoped[3], exclude: false },
+      ...plan,
+    ]);
+  }
   let continued = false;
   const parts = clauses(
     text

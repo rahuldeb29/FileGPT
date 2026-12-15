@@ -1,217 +1,104 @@
 import { detectDoc } from "./detectDoc";
-import { runDocJob } from "./docClient";
+import { runDocJob, type DocJob } from "./docClient";
 import { WorkerClient, createProcessingWorker } from "./workerClient";
 import { isImageFormat } from "@/core/contracts/file";
-import { docOp, opAcceptsFiles } from "@/core/docs/ops";
-import { registry } from "@/core/registry/registry";
 import { planSchema, type Plan } from "@/core/assistant";
 import { LIMITS } from "@/core/limits";
-import { executionSchema } from "@/core/execution";
-import { DOC_OPS } from "@/core/docs/ops";
-const operations = executionSchema(
-  [...DOC_OPS, ...registry.list()].map((o) => o.id),
-);
+import { compileWorkflow, selectionFor, type Stage } from "@/core/workflow";
 
-export async function execute(files: File[], plan: Plan, signal?: AbortSignal) {
+export type WorkflowEvent =
+  | { type: "started"; stages: Stage[] }
+  | { type: "step"; index: number; op: Stage["op"] }
+  | { type: "progress"; index: number; fraction: number; message: string }
+  | { type: "committed"; index: number; files: File[] }
+  | { type: "failed" | "cancelled"; index: number; error: unknown }
+  | { type: "completed"; files: File[] };
+async function inspect(files: File[]) {
+  if (
+    !files.length ||
+    files.length > 50 ||
+    files.reduce((n, f) => n + f.size, 0) > LIMITS.maxDocTotalBytes
+  )
+    throw Error("Check file count and combined size.");
+  return Promise.all(
+    files.map(async (file) => {
+      const result = await detectDoc(file);
+      if (!result.ok) throw Error(file.name + " · " + result.message);
+      return { kind: result.kind, bytes: result.bytes, name: file.name };
+    }),
+  );
+}
+
+export async function execute(
+  files: File[],
+  plan: Plan,
+  signal?: AbortSignal,
+  notify?: (event: WorkflowEvent) => void,
+) {
   const client = new WorkerClient(createProcessingWorker);
-  let current: ReturnType<typeof runDocJob> | undefined;
+  let current: DocJob | undefined,
+    index = -1;
   const stop = () => {
     client.cancel();
     current?.cancel();
   };
-  const documentJob = (...args: Parameters<typeof runDocJob>) => {
-    signal?.throwIfAborted();
-    current = runDocJob(...args);
-    return current.promise;
-  };
   signal?.addEventListener("abort", stop, { once: true });
   try {
+    signal?.throwIfAborted();
     const validated = planSchema.parse(plan);
-    const mixed = validated.some((s) => s.op === "place");
-    if (mixed) docOp("pdf-compose")!.params.parse({ plan: validated });
-    for (const step of validated) {
+    let inputs = await inspect(files);
+    const selected = selectionFor(inputs, validated);
+    inputs = selected.map((i) => inputs[i]);
+    files = selected.map((i) => files[i]);
+    const stages = compileWorkflow(
+      inputs.map((i) => i.kind),
+      validated[0].op === "scope" ? validated.slice(1) : validated,
+    );
+    notify?.({ type: "started", stages });
+    for (const stage of stages) {
+      index++;
       signal?.throwIfAborted();
+      if (index > 0) inputs = await inspect(files);
       if (
-        !files.length ||
-        files.length > 50 ||
-        files.reduce((a, f) => a + f.size, 0) > LIMITS.maxDocTotalBytes
+        stage.input.length !== inputs.length ||
+        inputs.some((i, n) => i.kind !== stage.input[n])
       )
-        throw Error("Check file count and combined size.");
-      const inputs = await Promise.all(
-        files.map(async (f) => {
-          const d = await detectDoc(f);
-          if (!d.ok) throw Error(f.name + " · " + d.message);
-          return { name: f.name, bytes: d.bytes, kind: d.kind };
-        }),
-      );
-      signal?.throwIfAborted();
-      const kind = inputs[0].kind;
-      const picture = validated.find((s) => s.op === "slideImage");
-      if (picture) {
-        const decks = inputs.filter((i) => i.kind === "pptx").length;
-        const merge =
-          validated.length === 2 &&
-          validated[0].op === "merge" &&
-          validated[1] === picture;
-        if (
-          (decks > 1 && !merge) ||
-          (validated.length !== 1 && !merge) ||
-          !opAcceptsFiles(
-            docOp("pptx-image")!,
-            inputs.map((i) => i.kind),
-          )
-        )
-          throw Error(
-            "Choose one JPEG or PNG and specify whether to merge the decks before insertion.",
-          );
-        const result = await documentJob(
-          "pptx-image",
-          inputs,
-          { slide: picture.slide },
-          () => {},
+        throw Error(
+          "Unexpected output format. The workflow stopped before the next operation.",
         );
-        return result.outputs.map(
-          (o) => new File([o.bytes.slice().buffer], o.name, { type: o.mime }),
-        );
-      }
-      if (mixed) {
-        const result = await documentJob(
-          "pdf-compose",
-          inputs,
-          { plan: validated },
-          () => {},
-        );
-        return result.outputs.map(
-          (o) => new File([o.bytes.slice().buffer], o.name, { type: o.mime }),
-        );
-      }
-      if (
-        step.op !== "zip" &&
-        step.op !== "pdf" &&
-        !inputs.every(
-          (i) =>
-            i.kind === kind || (isImageFormat(kind) && isImageFormat(i.kind)),
-        )
-      )
-        throw Error("Choose files of the same type.");
-      if (step.op === "pdf") {
-        const converted: File[] = [];
-        for (const [index, i] of inputs.entries()) {
-          if (i.kind === "pdf") {
-            converted.push(files[index]);
-            continue;
-          }
-          const id = ["jpeg", "png", "webp", "gif", "bmp"].includes(i.kind)
-            ? "images-to-pdf"
-            : i.kind + "-to-pdf";
-          const op = docOp(id);
-          if (!op || !opAcceptsFiles(op, [i.kind]))
-            throw Error("Cannot convert " + i.name + " to PDF.");
-          const step = operations.step.parse({ id, params: {} });
-          const result = await documentJob(
-            id,
-            [i],
-            op.params.parse(step.params),
-            () => {},
-          );
-          for (const o of result.outputs)
-            converted.push(
-              new File([o.bytes as BlobPart], o.name, { type: o.mime }),
-            );
+      notify?.({ type: "step", index, op: stage.op });
+      const next: File[] = [];
+      for (const task of stage.tasks) {
+        signal?.throwIfAborted();
+        const group = task.indices.map((i) => inputs[i]);
+        if (task.engine === "keep") {
+          next.push(files[task.indices[0]]);
+          continue;
         }
-        files = converted;
-      } else if (
-        step.op === "resize" ||
-        step.op === "convert" ||
-        (step.op === "compress" && isImageFormat(kind))
-      ) {
-        const operation =
-          step.op === "resize"
-            ? "resize"
-            : step.op === "compress"
-              ? "compress-target"
-              : (("convert-" + step.format) as
-                  "convert-jpeg" | "convert-webp" | "convert-png");
-        const params = registry.get(operation)!.params.parse(
-          operations.step.parse({
-            id: operation,
-            params:
-              step.op === "resize"
-                ? { width: step.width }
-                : step.op === "compress"
-                  ? { targetKB: step.targetKB }
-                  : {},
-          }).params,
-        );
-        const next: File[] = [];
-        for (const i of inputs) {
-          if (!isImageFormat(i.kind))
-            throw Error("Choose JPEG, PNG or WebP images.");
-          signal?.throwIfAborted();
-          const out = await client.run({
-            operation,
-            params,
-            input: {
-              name: i.name,
-              format: i.kind,
-              bytes: i.bytes.slice().buffer,
+        if (task.engine === "image") {
+          const { kind, name, bytes } = group[0];
+          if (!isImageFormat(kind)) throw Error("Expected a supported image.");
+          const out = await client.run(
+            {
+              operation: task.id,
+              params: task.params,
+              input: { name, format: kind, bytes: bytes.slice().buffer },
             },
-          });
-          next.push(new File([out.bytes], out.filename, { type: out.mime }));
-        }
-        files = next;
-      } else {
-        const id =
-          step.op === "extract"
-            ? "pdf-extract-pages"
-            : step.op === "word" || step.op === "scanWord"
-              ? "pdf-to-word"
-              : step.op === "strongPdf"
-                ? "pdf-compress"
-                : step.op === "merge"
-                  ? kind + "-merge"
-                  : step.op === "metadata"
-                    ? (isImageFormat(kind) ? "image" : "pdf") +
-                      "-remove-metadata"
-                    : step.op === "zip"
-                      ? "zip-create"
-                      : step.op === "background"
-                        ? "image-background"
-                        : step.op === "compress"
-                          ? kind + "-compress"
-                          : "";
-        const op = docOp(id);
-        if (!op)
-          throw Error(
-            "Use the PDF or PowerPoint organizer for page and slide commands.",
+            { signal },
           );
-        const params = op.params.parse(
-          operations.step.parse({
-            id,
-            params:
-              step.op === "compress"
-                ? { preset: "custom", targetKB: step.targetKB }
-                : step.op === "extract"
-                  ? { pages: step.pages }
-                  : step.op === "scanWord"
-                    ? { mode: "ocr" }
-                    : step.op === "strongPdf"
-                      ? { preset: "max" }
-                      : {},
-          }).params,
-        );
-        const next: File[] = [];
-        for (const group of op.maxFiles === 1
-          ? inputs.map((i) => [i])
-          : [inputs]) {
-          if (
-            !opAcceptsFiles(
-              op,
-              group.map((i) => i.kind),
-            )
-          )
-            throw Error("Check the file types and count for " + op.name + ".");
-          const result = await documentJob(id, group, params, () => {});
+          next.push(new File([out.bytes], out.filename, { type: out.mime }));
+        } else {
+          current = runDocJob(
+            task.id,
+            group,
+            task.params,
+            (fraction, message) => {
+              if (!signal?.aborted)
+                notify?.({ type: "progress", index, fraction, message });
+            },
+          );
+          const result = await current.promise;
+          current = undefined;
           for (const out of result.outputs)
             next.push(
               new File([out.bytes.slice().buffer], out.name, {
@@ -219,15 +106,18 @@ export async function execute(files: File[], plan: Plan, signal?: AbortSignal) {
               }),
             );
         }
-        files = next;
       }
-      if (
-        step.op === "compress" &&
-        files.some((f) => f.size > step.targetKB * 1024)
-      )
+      signal?.throwIfAborted();
+      files = next;
+      notify?.({ type: "committed", index, files });
+      if (stage.limit && files.some((f) => f.size > stage.limit! * 1024))
         throw Error("Could not reach the requested limit. Try a larger size.");
     }
+    notify?.({ type: "completed", files });
     return files;
+  } catch (error) {
+    notify?.({ type: signal?.aborted ? "cancelled" : "failed", index, error });
+    throw error;
   } finally {
     signal?.removeEventListener("abort", stop);
     client.dispose();
