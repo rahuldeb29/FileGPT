@@ -1,4 +1,6 @@
 "use client";
+import {Pointer} from "../Pointer";
+import {useOrderMotion} from "./useOrderMotion";
 import { CommandBar } from "../CommandBar";
 import { organize } from "@/core/assistant";
 
@@ -226,6 +228,8 @@ export function DocumentOrganizer({
   const addInput = useRef<HTMLInputElement>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const cursor=useRef<HTMLDivElement>(null);
+  const motion=useOrderMotion(gridRef,state,cursor);
   const pendingImport = useRef<{ at: number; replace?: string } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -263,6 +267,7 @@ export function DocumentOrganizer({
   /** Records a change as one undo step. */
   const apply = (next: OrgState, label: string, nextSel?: Selection) => {
     if (next === state) return;
+    motion.capture(next,nextSel?.ids.values().next().value);
     setHistory((h) => commit(h, next, label));
     setSel(nextSel ?? pruneSelection(sel, next.order));
     setAnnounce(label);
@@ -1063,6 +1068,7 @@ export function DocumentOrganizer({
             ))}
           </div>
         )}
+        <div ref={cursor} data-pointer aria-hidden style={{opacity:0}}><Pointer/></div>
         <CommandBar
           key={command}
           initial={command}
