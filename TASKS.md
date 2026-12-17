@@ -1,5 +1,12 @@
 # FileForge — tasks
 
+## 2026-12-17 · Compression performance
+
+- Profiled 9 Chromium workloads before and after on desktop and with CPU throttling. See [measurements](COMPRESSION_BENCHMARKS.md). Warm desktop JPEG processing fell from 13,998 to 11,689 ms and 56,470 to 36,987 ms with identical hashes. Warm 50-page PDF processing fell from 5,175 to 577 ms. The transparent PNG still needed two lossless encodes and rose from 6,159 to 6,830 ms.
+- Added adaptive target bracketing, cached preview samples, bounded media reuse, worker expiry, device-aware image concurrency and compression effort controls. Checked all 53 PDF pages for native text and compared extracted Office parts. Live playback still uses recorded events and never blocks compression.
+- Verification passed with 661 unit tests, a final 32-test compression rerun, 13 production Chromium tests, lint, TypeScript and a fresh production build. The MCP HTTP startup check failed during concurrent build work. The standalone rerun passed both stdio and HTTP without timeout changes.
+- CPU throttling does not establish physical phone performance. Cold starts, particularly DOCX, remain variable. Benchmark actual mobile hardware before making mobile speed claims.
+
 ## 2026-12-17 · FileGPT workspace verification
 
 - [x] Restored the nine file-type colors from e50ea0f. Kept the FileGPT artwork and composer drop target. Attachments, previews, selection and ordering share the composer. The organizer suggests moves appropriate to the current selection and document length.
