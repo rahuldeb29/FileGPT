@@ -36,10 +36,12 @@ export async function execute(
   notify?: (event: WorkflowEvent) => void,
 ) {
   const client = new WorkerClient(createProcessingWorker);
+  let second: WorkerClient | undefined;
   let current: DocJob | undefined,
     index = -1;
   const stop = () => {
     client.cancel();
+    second?.cancel();
     current?.cancel();
   };
   signal?.addEventListener("abort", stop, { once: true });
@@ -68,7 +70,33 @@ export async function execute(
         );
       notify?.({ type: "step", index, op: stage.op });
       const next: File[] = [];
-      for (const task of stage.tasks) {
+      const parallel =
+        stage.tasks.length > 1 &&
+        stage.tasks.every((t) => t.engine === "image") &&
+        typeof navigator !== "undefined" &&
+        navigator.hardwareConcurrency >= 6 &&
+        ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ??
+          0) >= 4 &&
+        inputs.every((i) => i.bytes.length <= 4 * 1024 * 1024);
+      const imageTask = async (
+        task: (typeof stage.tasks)[number],
+        runner: WorkerClient,
+      ) => {
+        if (task.engine !== "image") throw Error("Expected image task");
+        const { kind, name, bytes } = inputs[task.indices[0]];
+        if (!isImageFormat(kind)) throw Error("Expected a supported image.");
+        const out = await runner.run(
+          {
+            operation: task.id,
+            params: task.params,
+            input: { name, format: kind, bytes: bytes.slice().buffer },
+          },
+          { signal },
+        );
+        return new File([out.bytes], out.filename, { type: out.mime });
+      };
+      for (let n = 0; n < stage.tasks.length; n++) {
+        const task = stage.tasks[n];
         signal?.throwIfAborted();
         const group = task.indices.map((i) => inputs[i]);
         if (task.engine === "keep") {
@@ -76,17 +104,15 @@ export async function execute(
           continue;
         }
         if (task.engine === "image") {
-          const { kind, name, bytes } = group[0];
-          if (!isImageFormat(kind)) throw Error("Expected a supported image.");
-          const out = await client.run(
-            {
-              operation: task.id,
-              params: task.params,
-              input: { name, format: kind, bytes: bytes.slice().buffer },
-            },
-            { signal },
-          );
-          next.push(new File([out.bytes], out.filename, { type: out.mime }));
+          if (parallel && stage.tasks[n + 1]) {
+            second ??= new WorkerClient(createProcessingWorker);
+            next.push(
+              ...(await Promise.all([
+                imageTask(task, client),
+                imageTask(stage.tasks[++n], second),
+              ])),
+            );
+          } else next.push(await imageTask(task, client));
         } else {
           current = runDocJob(
             task.id,
@@ -121,5 +147,6 @@ export async function execute(
   } finally {
     signal?.removeEventListener("abort", stop);
     client.dispose();
+    second?.dispose();
   }
 }

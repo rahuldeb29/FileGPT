@@ -75,6 +75,7 @@ export function render(
 let oxipngReady: Promise<unknown> | undefined;
 
 export interface EncodeOptions {
+  readonly effort?: import("@/core/compress/targetSize").Effort;
   /** 1..100, lossy formats only. */
   readonly quality?: number;
   /** WebP only. */
@@ -91,13 +92,32 @@ export async function encode(
   try {
     switch (format) {
       case "jpeg": {
+        if (opts.effort === "fast") {
+          const canvas = new OffscreenCanvas(image.width, image.height);
+          context2d(canvas).putImageData(image, 0, 0);
+          const blob = await canvas.convertToBlob({
+            type: "image/jpeg",
+            quality: (opts.quality ?? 85) / 100,
+          });
+          if (blob.type === "image/jpeg") return blob.arrayBuffer();
+        }
         const { default: encodeJpeg } = await import("@jsquash/jpeg/encode");
-        return await encodeJpeg(image, { quality: opts.quality ?? 85 });
+        return await encodeJpeg(image, {
+          quality: opts.quality ?? 85,
+          ...(opts.effort === "maximum"
+            ? { trellis_multipass: true, trellis_loops: 2 }
+            : {}),
+        });
       }
       case "webp": {
         const { default: encodeWebp } = await import("@jsquash/webp/encode");
         return await encodeWebp(image, {
           quality: opts.quality ?? 82,
+          ...(opts.effort === "fast"
+            ? { method: 2 }
+            : opts.effort === "maximum"
+              ? { method: 6 }
+              : {}),
           lossless: opts.lossless ? 1 : 0,
         });
       }
@@ -109,7 +129,14 @@ export async function encode(
             await import("@jsquash/oxipng/codec/pkg/squoosh_oxipng.js");
           await (oxipngReady ??= oxipng.default());
           return oxipng
-            .optimise_raw(image.data, image.width, image.height, 2, false, true)
+            .optimise_raw(
+              image.data,
+              image.width,
+              image.height,
+              opts.effort === "fast" ? 1 : opts.effort === "maximum" ? 3 : 2,
+              false,
+              true,
+            )
             .slice().buffer;
         }
         const { default: encodePng } = await import("@jsquash/png/encode");

@@ -3,6 +3,7 @@ import type { CurvePoint } from "@/core/compress/estimate";
 import type { ImageFormat } from "@/core/contracts/file";
 
 export interface EncodeSettings {
+  readonly effort?: import("@/core/compress/targetSize").Effort;
   readonly output: ImageFormat;
   /** Output resolution as a fraction of the original (0..1]. */
   readonly scale: number;

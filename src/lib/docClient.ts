@@ -15,6 +15,36 @@ import type { DocWorkerRequest, DocWorkerResponse } from "./docProtocol";
 const TIMEOUT_MS = 10 * 60 * 1000;
 
 let seq = 0;
+// Only completed compression jobs may share a worker. Cancelling a live
+// lease always terminates it, including any synchronous WASM work.
+let idle: Worker | undefined;
+let expiry: ReturnType<typeof setTimeout> | undefined;
+function acquire(reusable: boolean) {
+  if (reusable && idle) {
+    clearTimeout(expiry);
+    const worker = idle;
+    idle = undefined;
+    return worker;
+  }
+  return new Worker(new URL("../worker/doc.worker.ts", import.meta.url), {
+    type: "module",
+  });
+}
+function release(worker: Worker, reusable: boolean) {
+  if (!reusable) {
+    worker.terminate();
+    return;
+  }
+  worker.onmessage = null;
+  worker.onerror = null;
+  idle?.terminate();
+  clearTimeout(expiry);
+  idle = worker;
+  expiry = setTimeout(() => {
+    idle?.terminate();
+    idle = undefined;
+  }, 30000);
+}
 
 export interface DocJob {
   readonly promise: Promise<ValidatedResult>;
@@ -88,10 +118,8 @@ export function runDocJob(
   }
 
   const id = ++seq;
-  const worker = new Worker(
-    new URL("../worker/doc.worker.ts", import.meta.url),
-    { type: "module" },
-  );
+  const reusable = /^(pdf|docx|xlsx|pptx)-compress$/.test(op);
+  const worker = acquire(reusable);
   let settle: ((r: ValidatedResult | JobFailure) => void) | undefined;
   const promise = new Promise<ValidatedResult>((resolve, reject) => {
     const timer = setTimeout(
@@ -108,7 +136,7 @@ export function runDocJob(
     );
     const done = (r: ValidatedResult | JobFailure) => {
       clearTimeout(timer);
-      worker.terminate();
+      release(worker, reusable && !(r instanceof JobFailure));
       settle = undefined;
       if (r instanceof JobFailure) reject(r);
       else resolve(r);
@@ -134,8 +162,20 @@ export function runDocJob(
     };
   });
   // Inputs are copied (not transferred) so the originals stay usable for retry.
-  const req: DocWorkerRequest = { type: "run", id, op, inputs, params };
-  worker.postMessage(req);
+  const payload = reusable
+    ? inputs.map((i) => ({ ...i, bytes: i.bytes.slice() }))
+    : inputs;
+  const req: DocWorkerRequest = {
+    type: "run",
+    id,
+    op,
+    inputs: payload,
+    params,
+  };
+  worker.postMessage(
+    req,
+    reusable ? payload.map((i) => i.bytes.buffer as ArrayBuffer) : [],
+  );
   return {
     promise,
     cancel: () => settle?.(new JobFailure(jobError("CANCELLED", "Cancelled."))),
@@ -160,14 +200,11 @@ export function measureLevels(
   onLevel: (index: number, m: LevelMeasurement) => void,
 ): { promise: Promise<void>; cancel(): void } {
   const id = ++seq;
-  const worker = new Worker(
-    new URL("../worker/doc.worker.ts", import.meta.url),
-    { type: "module" },
-  );
+  const worker = acquire(true);
   let finish: ((err?: Error) => void) | undefined;
   const promise = new Promise<void>((resolve, reject) => {
     finish = (err) => {
-      worker.terminate();
+      release(worker, !err);
       finish = undefined;
       if (err) reject(err);
       else resolve();
@@ -184,8 +221,15 @@ export function measureLevels(
       finish?.(new Error("The estimate worker stopped."));
     };
   });
-  const req: DocWorkerRequest = { type: "estimate", id, kind, input, levels };
-  worker.postMessage(req);
+  const bytes = input.bytes.slice();
+  const req: DocWorkerRequest = {
+    type: "estimate",
+    id,
+    kind,
+    input: { ...input, bytes },
+    levels,
+  };
+  worker.postMessage(req, [bytes.buffer]);
   return {
     promise,
     cancel: () => finish?.(new JobFailure(jobError("CANCELLED", "Cancelled."))),

@@ -399,3 +399,35 @@ test.describe("document compression", () => {
     expect(out.size).toBeLessThan(before);
   });
 });
+
+for (const effort of ["fast", "maximum"]) {
+  test(
+    "JPEG compression effort " + effort + " matches downloaded output",
+    async ({ page }, info) => {
+      await page.goto("/");
+      await page
+        .getByTestId("file-input")
+        .setInputFiles(path.join(FIX, "alpha.png"));
+      await page.getByTestId("tool-compress-target").click();
+      await expect(page.getByTestId("mode-balanced")).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await page.getByTestId("mode-quality").click();
+      await page.getByTestId("mode-" + effort).click();
+      await page.getByText("Advanced settings").click();
+      await page.getByLabel("Save as").selectOption("jpeg");
+      await expect(page.getByTestId("estimate-kind")).toHaveText(
+        /trial encode/i,
+      );
+      const expected = Number(
+        await page.getByTestId("estimated-size").getAttribute("data-bytes"),
+      );
+      await page.getByTestId("run").click();
+      await expect(page.getByTestId("result")).toBeVisible();
+      const out = await save(page, info);
+      expect((await sharp(out.path).metadata()).format).toBe("jpeg");
+      expect(out.size).toBe(expected);
+    },
+  );
+}

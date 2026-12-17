@@ -25,6 +25,7 @@ import {
 } from "./ooxml";
 import {
   DOC_LADDER,
+  searchLevels,
   DOC_PRESETS,
   type CompressLevel,
 } from "@/core/compress/levels";
@@ -63,7 +64,6 @@ const MIME: Record<OfficeKind, string> = {
 };
 
 export const OFFICE_PRESETS = DOC_PRESETS;
-const LADDER = DOC_LADDER;
 
 const isJpeg = (b: Uint8Array) => b[0] === 0xff && b[1] === 0xd8;
 const isPng = (b: Uint8Array) =>
@@ -142,8 +142,9 @@ export async function compressOfficeOnce(
   kind: OfficeKind,
   level: CompressLevel,
   codec: OfficeImageCodec,
+  source = readPkg(input.bytes, input.name),
 ): Promise<OfficeCompressStats> {
-  const pkg = readPkg(input.bytes, input.name);
+  const pkg = new Map(source);
   const dir = MEDIA_DIR[kind];
   let images = 0;
   let recoded = 0;
@@ -177,32 +178,57 @@ export async function compressOfficeOnce(
 export async function compressOffice(
   input: EngineInput,
   kind: OfficeKind,
-  opts: { level?: CompressLevel; targetBytes?: number },
+  opts: {
+    level?: CompressLevel;
+    targetBytes?: number;
+    effort?: import("@/core/compress/targetSize").Effort;
+  },
   codec: OfficeImageCodec,
   progress: Progress = () => {},
 ): Promise<EngineResult> {
   const original = input.bytes.length;
-  const levels = opts.targetBytes
-    ? LADDER
-    : [opts.level ?? OFFICE_PRESETS.balanced];
-  let best: OfficeCompressStats | null = null;
-  for (let i = 0; i < levels.length; i++) {
-    const level = levels[i]!;
-    progress(
-      i / levels.length,
-      level.quality === null
-        ? "Optimising the package"
-        : `Re-encoding images at quality ${level.quality}`,
-    );
-    const r = await compressOfficeOnce(input, kind, level, codec);
-    if (!best || r.bytes.length < best.bytes.length) best = r;
-    if (opts.targetBytes && r.bytes.length <= opts.targetBytes) {
-      best = r; // the gentlest step that fits
-      break;
+  const source = readPkg(input.bytes, input.name);
+  const { best, index } = await searchLevels(
+    opts.targetBytes,
+    opts.level ?? OFFICE_PRESETS.balanced,
+    async (level, pass) => {
+      progress(
+        pass / 6,
+        level.quality === null
+          ? "Optimising the package"
+          : "Re-encoding images at quality " + level.quality,
+      );
+      return compressOfficeOnce(input, kind, level, codec, source);
+    },
+    opts.effort,
+  );
+  let b = best;
+  // Maximum spends up to three extra probes restoring quality within the
+  // winning resolution. Never change document geometry or resample twice.
+  if (
+    opts.effort === "maximum" &&
+    opts.targetBytes &&
+    index > 1 &&
+    b.bytes.length <= opts.targetBytes
+  ) {
+    let low = b.level.quality!;
+    let high = DOC_LADDER[index - 1]!.quality!;
+    for (let n = 0; n < 3 && high - low > 1; n++) {
+      const quality = Math.floor((low + high) / 2);
+      progress(0.85 + n * 0.04, "Fine-tuning image quality");
+      const trial = await compressOfficeOnce(
+        input,
+        kind,
+        { quality, maxDim: b.level.maxDim },
+        codec,
+        source,
+      );
+      if (trial.bytes.length <= opts.targetBytes) {
+        b = trial;
+        low = quality;
+      } else high = quality;
     }
-    if (opts.targetBytes && r.images === 0) break; // nothing further to squeeze
   }
-  const b = best!;
   const useOriginal = b.bytes.length >= original;
   const outBytes = useOriginal ? input.bytes.slice() : b.bytes;
   if (opts.targetBytes && outBytes.length > opts.targetBytes) {

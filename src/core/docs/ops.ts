@@ -139,6 +139,7 @@ const compressParams = (pdf = false) =>
       quality: z.coerce.number().int().min(1).max(100).default(70),
       /** preset "quality": longest side of embedded images in pixels; 0 keeps their size. */
       maxDim: z.coerce.number().int().min(0).max(20000).default(0),
+      effort: z.enum(["fast", "balanced", "maximum"]).optional(),
       targetKB: pdf
         ? z.coerce.number().positive().optional()
         : z.coerce.number().min(1).max(512000).optional(),

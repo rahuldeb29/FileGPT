@@ -6,12 +6,7 @@ import type { ImageFormat } from "@/core/contracts/file";
 import { ImageEstimator } from "@/lib/estimateClient";
 import type { CurveResult, ProbeResult } from "@/lib/estimateProtocol";
 
-export interface EstimateSettings {
-  readonly output: ImageFormat;
-  readonly scale: number;
-  readonly background: string;
-  readonly quality: number;
-}
+export type EstimateSettings = import("@/lib/estimateProtocol").EncodeSettings;
 
 export type ProbeView = Omit<ProbeResult, "preview"> & {
   readonly beforeUrl: string;
@@ -22,6 +17,7 @@ export type ProbeView = Omit<ProbeResult, "preview"> & {
 
 /** What the user chose. Target mode resolves its quality from the measured curve. */
 export interface CompressInput {
+  readonly effort?: EstimateSettings["effort"];
   readonly output: ImageFormat;
   readonly scale: number;
   readonly background: string;
@@ -47,8 +43,9 @@ const CURVE_DEBOUNCE_MS = 200;
 const PROBE_DEBOUNCE_MS = 280;
 
 export const curveKey = (s: EstimateSettings) =>
-  `${s.output}|${s.scale}|${s.background}`;
-export const probeKey = (s: EstimateSettings) => `${curveKey(s)}|${s.quality}`;
+  `${s.output}|${s.scale}|${s.background}|${s.effort}`;
+export const probeKey = (s: EstimateSettings) =>
+  `${curveKey(s)}|${s.quality}|${s.target?.bytes}|${s.target?.minQuality}`;
 
 /**
  * Live size estimates for the image compressor. Decodes the file once in a worker, then
@@ -98,6 +95,7 @@ export function useImageEstimate(
   const base: EstimateSettings | null = input
     ? {
         output: input.output,
+        effort: input.effort,
         scale: input.scale,
         background: input.background,
         quality: input.quality,

@@ -11,12 +11,11 @@
  * is skipped instead of encoded.
  */
 import {
-  CURVE_QUALITIES,
   extrapolateFromTiles,
   sampleTiles,
   type CurvePoint,
 } from "@/core/compress/estimate";
-import { searchTargetSize } from "@/core/compress/targetSize";
+import { searchTargetSize, searchBudget } from "@/core/compress/targetSize";
 import type { ImageFormat } from "@/core/contracts/file";
 import { FORMATS } from "@/core/detect/signatures";
 import type {
@@ -100,7 +99,9 @@ const encodeSize = async (
   data: ImageData,
   s: EncodeSettings,
   quality: number,
-) => (await encode(data, s.output, { quality, optimise: true })).byteLength;
+) =>
+  (await encode(data, s.output, { quality, optimise: true, effort: s.effort }))
+    .byteLength;
 
 /** Bytes for the whole output at one quality: exact when encoded whole, else extrapolated. */
 async function measure(
@@ -127,6 +128,21 @@ async function measure(
     width * height,
     overhead,
   );
+}
+
+const samples = new Map<string, number>();
+async function sample(
+  s: EncodeSettings,
+  quality: number,
+  compute: () => Promise<number>,
+) {
+  const key = [s.output, s.effort, s.background, s.scale, quality].join("|");
+  const cached = samples.get(key);
+  if (cached !== undefined) return cached;
+  const bytes = await compute();
+  if (samples.size >= 64) samples.delete(samples.keys().next().value!);
+  samples.set(key, bytes);
+  return bytes;
 }
 
 async function overheadFor(s: EncodeSettings, quality: number) {
@@ -157,6 +173,7 @@ function detectAlpha(bmp: ImageBitmap): boolean {
 async function handle(msg: EstimateRequest): Promise<void> {
   const { id } = msg;
   if (msg.type === "load") {
+    samples.clear();
     image?.bmp.close();
     image = null;
     const bmp = await createImageBitmap(
@@ -180,20 +197,28 @@ async function handle(msg: EstimateRequest): Promise<void> {
   const { bmp } = image;
   const s = msg.settings;
   const p = plan(bmp, s);
+  const size = (q: number) =>
+    sample(s, q, async () =>
+      measure(
+        bmp,
+        s,
+        q,
+        p.tiles,
+        p.exact,
+        p.exact ? 0 : await overheadFor(s, q),
+      ),
+    );
 
   if (msg.type === "curve") {
-    const qualities = s.output === "png" ? [100] : [...CURVE_QUALITIES];
+    const qualities = s.output === "png" ? [100] : [10, 30, 55, 75, 95];
     const points: CurvePoint[] = [];
     for (const q of qualities) {
       if (latest.curve !== id) {
         scope.postMessage({ type: "skipped", id });
         return;
       }
-      const overhead = p.exact ? 0 : await overheadFor(s, q);
-      points.push({
-        q,
-        bytes: await measure(bmp, s, q, p.tiles, p.exact, overhead),
-      });
+      points.push({ q, bytes: await size(q) });
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
     scope.postMessage({
       type: "curve",
@@ -219,11 +244,17 @@ async function handle(msg: EstimateRequest): Promise<void> {
     );
     const r = await searchTargetSize(
       async (q) => {
-        const b = await encode(whole, s.output, { quality: q, optimise: true });
-        return { bytes: b, size: b.byteLength };
+        const length = await sample(s, q, () => encodeSize(whole, s, q));
+        return { bytes: new ArrayBuffer(0), size: length };
       },
       {
         targetBytes: s.target.bytes,
+        ...searchBudget(
+          s.target.bytes,
+          bmp.width * bmp.height * s.scale * s.scale,
+          s.target.minQuality,
+          s.effort,
+        ),
         lossy: true,
         allowResize: false,
         minQuality: s.target.minQuality,
@@ -233,18 +264,19 @@ async function handle(msg: EstimateRequest): Promise<void> {
     quality = r.ok ? r.quality : s.target.minQuality;
     bytes = r.ok ? r.size : r.closest.size;
   } else {
-    let overhead = p.exact ? 0 : await overheadFor(s, quality);
-    bytes = await measure(bmp, s, quality, p.tiles, p.exact, overhead);
+    bytes = await size(quality);
     // Sampled target estimate: the curve is interpolated, so verify and step down if needed.
     for (
       let i = 0;
-      s.target && s.output !== "png" && bytes > s.target.bytes && i < 4;
+      s.target && s.output !== "png" && bytes > s.target.bytes && i < 2;
       i++
     ) {
       if (quality <= s.target.minQuality) break;
-      quality = Math.max(s.target.minQuality, quality - 4);
-      overhead = await overheadFor(s, quality);
-      bytes = await measure(bmp, s, quality, p.tiles, p.exact, overhead);
+      quality = Math.max(
+        s.target.minQuality,
+        quality - Math.ceil(30 * Math.log(bytes / s.target.bytes)),
+      );
+      bytes = await size(quality);
     }
   }
   const cw = Math.min(PREVIEW_SIDE, p.width);
@@ -258,6 +290,7 @@ async function handle(msg: EstimateRequest): Promise<void> {
   const bg = s.output === "jpeg" ? s.background : undefined;
   const after = await encode(region(bmp, s.scale, crop, bg), s.output, {
     quality,
+    effort: s.effort,
     optimise: false,
   });
   // The "before" crop is the same area of the original, at the original resolution.

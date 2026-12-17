@@ -26,6 +26,7 @@ export interface TargetSearchOptions {
   readonly allowResize: boolean;
   readonly minQuality?: number;
   readonly maxQuality?: number;
+  readonly initialQuality?: number;
   readonly maxEncodesPerRound?: number;
   readonly maxRounds?: number;
   /** Smallest permitted scale (e.g. so the image keeps ≥ 16 px per side). */
@@ -51,6 +52,22 @@ export type TargetSearchResult =
       };
       readonly attempts: number;
     };
+
+export type Effort = "fast" | "balanced" | "maximum";
+
+export function searchBudget(
+  bytes: number,
+  pixels: number,
+  minQuality: number,
+  effort?: Effort,
+) {
+  // A tight pixel budget is often infeasible at full resolution. Verify the
+  // floor first so we can resize without paying for a full binary search.
+  return {
+    initialQuality: bytes / pixels < 0.1 ? minQuality : 65,
+    maxEncodesPerRound: effort === "fast" ? 4 : effort === "maximum" ? 9 : 8,
+  };
+}
 
 export const LOSSLESS_QUALITY = 100;
 
@@ -91,8 +108,18 @@ export async function searchTargetSize(
       let minSize = Number.POSITIVE_INFINITY;
       let triedMin = false;
       let encodes = 0;
+      let miss: { q: number; size: number } | undefined;
+      let guess = opts.initialQuality ?? Math.floor((lo + hi) / 2);
       while (lo <= hi && encodes < perRound) {
-        const mid = Math.floor((lo + hi) / 2);
+        // Bound interpolation so the remaining probes can still search either
+        // half exhaustively when the pass budget permits.
+        const radius = 2 ** (perRound - encodes - 1) - 1;
+        const lower = Math.max(lo, hi - radius);
+        const upper = Math.min(hi, lo + radius);
+        const mid =
+          lower <= upper
+            ? Math.max(lower, Math.min(upper, guess))
+            : Math.max(lo, Math.min(hi, guess));
         const r = await tryEncode(mid, scale);
         encodes++;
         if (mid === minQ) {
@@ -103,7 +130,20 @@ export async function searchTargetSize(
           if (!best || mid > best.q) best = { r, q: mid };
           lo = mid + 1;
         } else {
+          miss = { q: mid, size: r.size };
           hi = mid - 1;
+        }
+        if (best && miss) {
+          const fraction =
+            (opts.targetBytes - best.r.size) / (miss.size - best.r.size);
+          guess = Math.round(best.q + (miss.q - best.q) * fraction);
+        } else {
+          const ratio = opts.targetBytes / Math.max(1, r.size);
+          guess = Math.round(mid + 30 * Math.log(ratio));
+          // Leave room to bracket a fit very near the floor. Two low
+          // successes otherwise force the next binary probe far above it.
+          if (best && mid === minQ && perRound >= 8)
+            guess = Math.max(guess, minQ + 8);
         }
       }
       if (best) {

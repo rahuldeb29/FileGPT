@@ -45,18 +45,30 @@ function pixels(
 }
 
 import { browserQpdf } from "@/lib/browserSecurity";
-const platform: Platform = {
-  qpdf: browserQpdf(new AbortController().signal),
-  async toPng(bytes, mime) {
-    const bmp = await bitmap(bytes, mime);
-    const canvas = new OffscreenCanvas(bmp.width, bmp.height);
-    canvas.getContext("2d")!.drawImage(bmp, 0, 0);
-    bmp.close();
-    return new Uint8Array(
-      await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer(),
-    );
-  },
-  async recodeJpeg(bytes, quality, maxDim, raw) {
+// Different trials may produce fresh views of identical embedded media.
+interface Entry {
+  source: Uint8Array;
+  format: string;
+  bmp: ImageBitmap;
+  results: Map<string, Uint8Array>;
+  cost: number;
+}
+const media: Entry[] = [];
+function same(a: Uint8Array, b: Uint8Array) {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+async function recode(
+  bytes: Uint8Array,
+  quality: number | null,
+  maxDim: number | null,
+  raw?: Parameters<Platform["recodeJpeg"]>[3],
+) {
+  const format = raw ? JSON.stringify(raw) : quality === null ? "png" : "jpeg";
+  let entry = media.find((m) => m.format === format && same(m.source, bytes));
+  if (!entry) {
     let bmp: ImageBitmap;
     try {
       if (raw) {
@@ -72,43 +84,67 @@ const platform: Platform = {
           data.data[i + 3] = 255;
         }
         bmp = await createImageBitmap(data);
-      } else bmp = await bitmap(bytes, "image/jpeg");
-    } catch {
-      return null; // a JPEG variant the browser can't decode: leave that image as it is
-    }
-    const scale = maxDim
-      ? Math.min(1, maxDim / Math.max(bmp.width, bmp.height))
-      : 1;
-    const w = Math.max(1, Math.round(bmp.width * scale));
-    const h = Math.max(1, Math.round(bmp.height * scale));
-    const data = pixels(bmp, w, h, "#ffffff");
-    bmp.close();
-    return {
-      bytes: new Uint8Array(await encode(data, "jpeg", { quality })),
-      width: w,
-      height: h,
-    };
-  },
-  async optimisePng(bytes, maxDim) {
-    let bmp: ImageBitmap;
-    try {
-      bmp = await bitmap(bytes, "image/png");
+      } else bmp = await bitmap(bytes, "image/" + format);
     } catch {
       return null;
     }
-    const scale = maxDim
-      ? Math.min(1, maxDim / Math.max(bmp.width, bmp.height))
-      : 1;
-    const w = Math.max(1, Math.round(bmp.width * scale));
-    const h = Math.max(1, Math.round(bmp.height * scale));
-    const data = pixels(bmp, w, h); // no background: transparency is kept
-    bmp.close();
-    return {
-      bytes: new Uint8Array(await encode(data, "png", { optimise: true })),
-      width: w,
-      height: h,
+    entry = {
+      source: bytes.slice(),
+      format,
+      bmp,
+      results: new Map(),
+      cost: bytes.length + 4 * bmp.width * bmp.height,
     };
+  } else media.splice(media.indexOf(entry), 1);
+  media.push(entry);
+  const { bmp } = entry;
+  const scale = maxDim
+    ? Math.min(1, maxDim / Math.max(bmp.width, bmp.height))
+    : 1;
+  const width = Math.max(1, Math.round(bmp.width * scale));
+  const height = Math.max(1, Math.round(bmp.height * scale));
+  const key = [width, height, quality].join("/");
+  try {
+    let output = entry.results.get(key);
+    if (!output) {
+      const data = pixels(
+        bmp,
+        width,
+        height,
+        quality === null ? undefined : "#ffffff",
+      );
+      output = new Uint8Array(
+        await encode(data, quality === null ? "png" : "jpeg", {
+          quality: quality ?? undefined,
+          optimise: true,
+        }),
+      );
+      entry.results.set(key, output);
+      entry.cost += output.length;
+    }
+    return { bytes: output, width, height };
+  } finally {
+    let size = media.reduce((sum, m) => sum + m.cost, 0);
+    while (size > 40 * 1024 * 1024 || media.length > 16) {
+      const old = media.shift()!;
+      old.bmp.close();
+      size -= old.cost;
+    }
+  }
+}
+const platform: Platform = {
+  qpdf: browserQpdf(new AbortController().signal),
+  async toPng(bytes, mime) {
+    const bmp = await bitmap(bytes, mime);
+    const canvas = new OffscreenCanvas(bmp.width, bmp.height);
+    canvas.getContext("2d")!.drawImage(bmp, 0, 0);
+    bmp.close();
+    return new Uint8Array(
+      await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer(),
+    );
   },
+  recodeJpeg: recode,
+  optimisePng: (bytes, maxDim) => recode(bytes, null, maxDim),
   async transformImage(bytes, kind, rotate, flip, crop) {
     const bmp = await bitmap(bytes, MIME[kind]);
     const quarter = rotate === 90 || rotate === 270;
@@ -144,6 +180,11 @@ const platform: Platform = {
   },
 };
 
+let lastInput: Uint8Array | undefined;
+function reuse<T extends { bytes: Uint8Array }>(input: T): T {
+  if (!lastInput || !same(lastInput, input.bytes)) lastInput = input.bytes;
+  return { ...input, bytes: lastInput };
+}
 scope.addEventListener("message", (event) => {
   const msg = event.data;
   if (msg?.type === "estimate") {
@@ -152,7 +193,7 @@ scope.addEventListener("message", (event) => {
       for (let index = 0; index < msg.levels.length; index++) {
         const r = await measureCompressLevel(
           msg.kind,
-          msg.input,
+          reuse(msg.input),
           msg.levels[index]!,
           platform,
         );
@@ -166,8 +207,15 @@ scope.addEventListener("message", (event) => {
   }
   if (msg?.type !== "run") return;
   const { id } = msg;
-  runDocOp(msg.op, msg.inputs, msg.params, platform, (fraction, message) =>
-    scope.postMessage({ type: "progress", id, fraction, message }),
+  runDocOp(
+    msg.op,
+    /^(pdf|docx|xlsx|pptx)-compress$/.test(msg.op)
+      ? msg.inputs.map(reuse)
+      : msg.inputs,
+    msg.params,
+    platform,
+    (fraction, message) =>
+      scope.postMessage({ type: "progress", id, fraction, message }),
   )
     .then((result) =>
       scope.postMessage(

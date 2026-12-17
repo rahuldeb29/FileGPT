@@ -3,7 +3,7 @@
  * registry's zod schema) and a decoded bitmap, and return encoded bytes.
  */
 import type { z } from "zod";
-import { searchTargetSize } from "@/core/compress/targetSize";
+import { searchTargetSize, searchBudget } from "@/core/compress/targetSize";
 import type { ImageFormat } from "@/core/contracts/file";
 import { JobFailure, jobError, type JobStage } from "@/core/contracts/job";
 import type { OperationId } from "@/core/contracts/operation";
@@ -154,6 +154,7 @@ const compressTarget: Runner<z.output<typeof compressTargetParams>> = async (
     const bytes = await encode(img, output, {
       quality: p.quality,
       optimise: true,
+      effort: p.effort,
     });
     return {
       bytes,
@@ -171,11 +172,18 @@ const compressTarget: Runner<z.output<typeof compressTargetParams>> = async (
       const bytes = await encode(pixelsAt(base * scale), output, {
         quality,
         optimise: true,
+        effort: p.effort,
       });
       return { bytes, size: bytes.byteLength };
     },
     {
       targetBytes,
+      ...searchBudget(
+        targetBytes,
+        bmp.width * bmp.height * base * base,
+        p.minQuality,
+        p.effort,
+      ),
       lossy,
       allowResize: p.allowResize,
       minQuality: p.minQuality,

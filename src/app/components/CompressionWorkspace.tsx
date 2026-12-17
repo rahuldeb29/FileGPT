@@ -263,12 +263,34 @@ export function SizeEstimate({
 
 const LOSSY: readonly ImageFormat[] = ["jpeg", "webp"];
 
+export function CompressionEffort({
+  values,
+  change,
+}: {
+  values: ParamValues;
+  change: (patch: ParamValues) => void;
+}) {
+  return (
+    <ModeSwitch
+      label="Compression effort"
+      value={String(values.effort ?? "balanced")}
+      options={[
+        { id: "fast", label: "Fast" },
+        { id: "balanced", label: "Balanced" },
+        { id: "maximum", label: "Maximum" },
+      ]}
+      onChange={(effort) => change({ effort })}
+    />
+  );
+}
+
 export function compressInput(
   values: ParamValues,
   output: ImageFormat,
 ): CompressInput {
   return {
     output,
+    effort: values.effort as CompressInput["effort"],
     scale: Number(values.scale ?? 100) / 100,
     background: String(values.background ?? "#ffffff"),
     mode: values.mode === "quality" ? "quality" : "target",
@@ -376,6 +398,7 @@ export function ImageCompressControls({
         onChange={(m) => onPatch({ mode: m })}
       />
 
+      <CompressionEffort values={values} change={onPatch} />
       {mode === "quality" ? (
         lossy ? (
           <QualitySlider
@@ -403,8 +426,8 @@ export function ImageCompressControls({
           invalid={errorField === "targetKB"}
           help={
             <p className="text-xs leading-relaxed text-muted">
-              The result will be at or under this size, at the highest quality
-              that fits.{" "}
+              FileGPT checks the encoded size and reports if the target is out
+              of reach.{" "}
               {minAtRes !== null && (
                 <span data-testid="min-achievable">
                   Smallest estimated output at {outW}×{outH}

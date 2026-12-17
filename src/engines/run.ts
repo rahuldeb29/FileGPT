@@ -219,6 +219,7 @@ async function execute(
             {
               qpdf: platform.qpdf,
               downsample: p.downsample !== false,
+              effort: p.effort as import("@/core/compress/targetSize").Effort,
               targetBytes: Math.max(1, Math.floor(Number(p.targetKB) * 1024)),
             },
             platform.recodeJpeg,
@@ -244,7 +245,10 @@ async function execute(
         one,
         kind,
         p.preset === "custom"
-          ? { targetBytes: Math.round(Number(p.targetKB) * 1024) }
+          ? {
+              effort: p.effort as import("@/core/compress/targetSize").Effort,
+              targetBytes: Math.round(Number(p.targetKB) * 1024),
+            }
           : { level: compressLevel(p, oc.OFFICE_PRESETS) },
         platform,
         progress,

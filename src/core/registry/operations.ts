@@ -226,6 +226,7 @@ export const compressTargetParams = z
   .object({
     /** "target": the highest quality under targetKB. "quality": encode at `quality`. */
     mode: z.enum(["target", "quality"]).default("target"),
+    effort: z.enum(["fast", "balanced", "maximum"]).optional(),
     targetKB: z
       .number()
       .min(1)

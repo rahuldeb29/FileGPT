@@ -14,6 +14,7 @@ import type { ParamValues } from "@/core/registry/defaults";
 import { measureLevels, type LevelMeasurement } from "@/lib/docClient";
 import type { CompressibleKind } from "@/lib/docProtocol";
 import {
+  CompressionEffort,
   RangeRow,
   SizeEstimate,
   TargetSizeInput,
@@ -331,6 +332,9 @@ export function DocCompressPanel({
         </div>
       )}
 
+      {preset === "custom" && (
+        <CompressionEffort values={values} change={onChange} />
+      )}
       {preset === "custom" && (
         <TargetSizeInput
           bytes={targetBytes}

@@ -32,3 +32,42 @@ export const DOC_LADDER: readonly CompressLevel[] = [
 
 /** The strongest step the target search tries: the smallest it can produce. */
 export const DOC_STRONGEST = DOC_LADDER[DOC_LADDER.length - 1]!;
+
+/** Bracket the gentlest fitting step. Retain only the winning payload. */
+export async function searchLevels<
+  T extends { bytes: Uint8Array; images: number; hasImages?: boolean },
+>(
+  target: number | undefined,
+  fixed: CompressLevel,
+  trial: (level: CompressLevel, pass: number) => Promise<T>,
+  effort: import("./targetSize").Effort = "balanced",
+) {
+  let best = await trial(target ? DOC_LADDER[0]! : fixed, 0);
+  if (
+    !target ||
+    best.bytes.length <= target ||
+    !(best.hasImages ?? best.images)
+  )
+    return { best, index: 0 };
+  const start = Date.now();
+  let lo = 1,
+    hi = DOC_LADDER.length - 1,
+    index = 0,
+    pass = 0;
+  const ratio = target / best.bytes.length;
+  let next = ratio < 0.1 ? 6 : ratio < 0.22 ? 4 : ratio < 0.35 ? 3 : 1;
+  while (lo <= hi && Date.now() - start < 90000) {
+    const result = await trial(DOC_LADDER[next]!, ++pass);
+    const fits = result.bytes.length <= target;
+    if (fits || result.bytes.length < best.bytes.length) {
+      best = result;
+      index = next;
+    }
+    if (!result.images || (fits && effort === "fast")) break;
+    if (fits) hi = next - 1;
+    else lo = next + 1;
+    // Probe the neighbour of a good prediction before bisecting wide gaps.
+    next = pass === 1 && fits ? hi : Math.floor((lo + hi) / 2);
+  }
+  return { best, index };
+}
