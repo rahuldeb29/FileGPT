@@ -1,9 +1,17 @@
 # Tool status
 
-Updated 2026-12-15 against the code and the test suites. A tool is listed as available on the
+Updated 2026-12-17 against the code and the test suites. A tool is listed as available on the
 site only when it is registered (`src/core/registry` for pixel tools, `src/core/docs/ops.ts` for
 everything else) and its engine exists. Planned tools render as "Coming soon", have no page and
 can't be run.
+
+## FileGPT workspace · December 17
+
+The homepage accepts drops and pasted files inside the composer. Open the attachment menu for selection and ordering. Click a file to preview it. Compatible tools follow the prompt. PDF and PowerPoint organizers use document-specific suggestions and support desktop and touch reordering.
+
+“As page N” reserves a final position. “Before” and “after” refer to pages present when the command began. “Inside page N” places a picture on that page, with review when automatic placement risks covering content. For a single unqualified “add the image on page N” request, choose the intended operation. New pages use the surrounding visible dimensions or image dimensions at 96 pixels per inch with optional margins in points. Fit Page uses both viewport dimensions. Rendering is capped at 4,096 pixels on the long edge.
+
+The preserving compressor can miss tight size limits. The dense 12-page fixture measured 78,108 bytes against 30 KB and 78,000 bytes on retry against 100 KB. The UI reports the actual size. PowerPoint previews simplify charts, fonts and effects. Browser tests check exported slide order and package contents. Physical-device touch testing and desktop Office rendering were outside this run.
 
 **71 registered browser tools** including three limited-fidelity local Office exporters. All 12 entries in the planned list have a registered counterpart. The production directory showed no disabled planned tools.
 

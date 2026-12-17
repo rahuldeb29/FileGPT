@@ -1,5 +1,13 @@
 # FileForge — tasks
 
+## 2026-12-17 · FileGPT workspace verification
+
+- [x] Restored the nine file-type colors from e50ea0f. Kept the FileGPT artwork and composer drop target. Attachments, previews, selection and ordering share the composer. The organizer suggests moves appropriate to the current selection and document length.
+- [x] Confined the PowerPoint preview to its frame and moved edge insertion buttons inward on narrow screens. The last button previously increased a 390px document to 395px. Verified the slide preview, toolbar, conversion and mobile export controls.
+- [x] Resolved numbered image references and one-based final positions. Verified 12 → 13 pages, first, middle, last, multiple inserts, alpha masks, original text streams, rotation, manual placement, cancellation, replay and undo/redo. The final 14-page test export measured 4,194 bytes against a 30 KB target. A separate transparent image insertion produced identical 87,575-byte downloads in Live, Fast and Instant modes. Placement inside page 2 retained 12 pages.
+- [x] Fit Page passed on 1366×768, 1920×1080, 820×1180 and 390×844, including mixed dimensions, zoom, navigation, fullscreen and panel collapse.
+- [x] Lint, typecheck, final production build (81 pages), 462 affected unit checks including 213 composition cases, and 20 production Chromium checks passed. All 12 checks in the overlapping follow-up Chromium run passed on the final build, including the ambiguity prompt, organizer suggestions, PDF merging, native editing, editable Word output and background removal. Two additional Chromium checks passed for Word preview/export and retaining PDF edit history across tools. The PowerPoint preview and mode comparison probes reported no browser or hydration errors. See qa/live-home.png, qa/live-dark.png, qa/slide-preview.png, qa/slides-desktop.png, qa/insertion-mobile.png and qa/fit-mobile-dark.png.
+
 ## 2026-12-15 · Live workspace
 
 - [x] Neutral toolbar, drop surface, attachment selection and ordering, and multiline composer. TypeScript and 210 ingestion / command tests passed.
