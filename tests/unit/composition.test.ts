@@ -94,7 +94,6 @@ it.each([
   ["compress pdf under 0.1 kb", [{ op: "compress", targetKB: 0.1 }]],
 ])("%s", (s, p) => expect(parseCommand(s as string)).toEqual(p));
 it.each([
-  "add image after page 2",
   "add image to page 0",
   "insert photo",
   "compres pdf undr 30gb",
@@ -149,4 +148,90 @@ it("resolves stable source and page identities across inserts, moves and resizes
   expect(
     fit(change, layers[0], 2, 600, 800, clearArea(data, 40, 40)).review,
   ).toBe(true);
+});
+
+it.each([
+  ["Insert this image as page 2", 2, "new"],
+  ["Make this image the second page", 2, "new"],
+  ["Insert this imge at position 5", 5, "new"],
+  ["Place the image inside page 2", 2, "insert"],
+  ["Put the image at the bottom-right of page 2", 2, "insert"],
+])("%s", (text, page, mode) => {
+  expect(parseCommand(String(text))[0]).toMatchObject({ page, mode });
+});
+it.each([
+  ["Insert the first image as page 2 and the second as page 7", [2, 7]],
+  ["Insert the first image as page 7 and the second as page 2", [7, 2]],
+  [
+    "Put the first image before page 2 and add the second image after page 2",
+    [2, 4],
+  ],
+])("resolves %s", (text, expected) => {
+  const images = ["a", "b"].map((id) => ({
+    id,
+    name: id,
+    bytes: new Uint8Array(),
+  }));
+  const base = original(images[0], 12);
+  const { pages, changes } = resolve(parseCommand(String(text)), images, base);
+  expect(
+    images.map(
+      (image) =>
+        pages.findIndex(
+          (p) => p.id === changes.find((c) => c.source === image.id)?.pageId,
+        ) + 1,
+    ),
+  ).toEqual(expected);
+  expect(pages.filter((p) => p.original !== null)).toEqual(base.pages);
+});
+
+it.each([
+  ["Put the first image as page 7 and the other as page 2", [7, 2]],
+  [
+    "Insert the first image as page 7 and the second before original page 2",
+    [7, 2],
+  ],
+  ["Put first image after page 4 and second after page 4", [5, 6]],
+  ["Add first image as last page and second as first page", [14, 1]],
+  ["Insret first imge as page 2 nd second afetr page 6", [2, 8]],
+])("plans final slots and original anchors for %s", (text, expected) => {
+  const sources = ["a", "b"].map((id) => ({
+    id,
+    name: id,
+    bytes: new Uint8Array(),
+  }));
+  const base = original(sources[0], 12);
+  const result = resolve(parseCommand(String(text)), sources, base);
+  expect(
+    sources.map(
+      (source) => result.changes.find((c) => c.source === source.id)!.index + 1,
+    ),
+  ).toEqual(expected);
+  expect(result.pages.filter((p) => p.original !== null)).toEqual(base.pages);
+});
+it.each([
+  "insert first image as page 2 and second as page 2",
+  "insert first image as page 15 and second as page 5",
+  "add first image before page 13",
+])("rejects invalid positions before processing %s", (text) => {
+  const sources = ["a", "b"].map((id) => ({
+    id,
+    name: id,
+    bytes: new Uint8Array(),
+  }));
+  const base = original(sources[0], 12);
+  expect(() => resolve(parseCommand(text), sources, base)).toThrow();
+  expect(base.pages).toHaveLength(12);
+});
+
+it("accepts compact image numbers and a final compression target", () => {
+  expect(
+    parseCommand(
+      "Insert image1 as page 2, image2 as page 7, and compress the final PDF below 30 KB.",
+    ),
+  ).toEqual([
+    { op: "place", image: 1, page: 2, mode: "new" },
+    { op: "place", image: 2, page: 7, mode: "new" },
+    { op: "compress", targetKB: 30 },
+  ]);
 });

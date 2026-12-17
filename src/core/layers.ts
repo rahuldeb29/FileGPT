@@ -21,6 +21,8 @@ export interface Layer extends Box {
 export interface Page {
   id: string;
   original: number | null;
+  template?: number;
+  size?: [number, number];
 }
 export interface DocumentState {
   pages: Page[];
@@ -50,6 +52,74 @@ export function original(file: Source, count: number): Snapshot {
     layers: [],
   };
 }
+function imageSource(
+  ref: ImageStep["image"],
+  images: Source[],
+  current?: string,
+) {
+  const matches =
+    typeof ref === "number"
+      ? [images[ref - 1]]
+      : ref === "last"
+        ? [images.at(-1)]
+        : ref === "single"
+          ? images
+          : ref === "current"
+            ? images.filter((i) => i.id === current)
+            : ref === "other"
+              ? images.filter((i) => current && i.id !== current)
+              : images.filter((i) => i.name === ref.slice(1));
+  const source = matches[0]?.id;
+  if (!source || matches.length !== 1)
+    throw Error("Which image? Specify its number or @filename.");
+  return source;
+}
+
+// Resolve pronouns in spoken order, then reserve final positions and fill remaining
+// slots with source pages and their before/after insertions in stable order.
+function insertions(
+  group: ImageStep[],
+  pages: Page[],
+  start: Snapshot,
+  images: Source[],
+  current?: string,
+) {
+  const count = pages.length + group.length;
+  const requested = new Set<number>();
+  const anchored: { gap: number; step: ImageStep }[] = [];
+  const schedule: ImageStep[] = [];
+  for (const step of group) {
+    current = imageSource(step.image, images, current);
+    const image = images.findIndex((i) => i.id === current) + 1;
+    if (step.relative) {
+      const anchor =
+        start.pages[
+          step.page === "last" ? start.pages.length - 1 : Number(step.page) - 1
+        ];
+      if (!anchor) throw Error("Choose an existing source page.");
+      const gap =
+        pages.findIndex((p) => p.id === anchor.id) +
+        Number(step.relative === "after");
+      anchored.push({ gap, step: { ...step, image } });
+    } else {
+      const page = step.page === "last" ? count : step.page;
+      if (!page || page > count) throw Error("Choose a page in this document.");
+      if (requested.has(page)) throw Error("Choose distinct final positions.");
+      requested.add(page);
+      schedule.push({ ...step, image, page });
+    }
+  }
+  const reserved = [...requested].sort((a, b) => a - b);
+  anchored
+    .sort((a, b) => a.gap - b.gap)
+    .forEach(({ gap, step }, i) => {
+      let page = gap + i + 1;
+      for (const position of reserved) if (position <= page) page++;
+      schedule.push({ ...step, page });
+    });
+  return schedule.sort((a, b) => Number(a.page) - Number(b.page));
+}
+
 // Resolve references against an immutable selection before decoding or changing any page.
 export function resolve(plan: Plan, images: Source[], start: Snapshot) {
   const pages = start.pages.slice();
@@ -61,7 +131,32 @@ export function resolve(plan: Plan, images: Source[], start: Snapshot) {
     }));
   const changes: Change[] = [];
   let target: number | undefined;
-  for (const step of planSchema.parse(plan)) {
+  const steps = planSchema.parse(plan);
+  let plannedThrough = 0;
+  for (let i = 0; i < steps.length; i++) {
+    if (i >= plannedThrough) {
+      const group: ImageStep[] = [];
+      for (let j = i; j < steps.length; j++) {
+        const next = steps[j];
+        if (next.op !== "place" || next.mode !== "new") break;
+        group.push(next);
+      }
+      if (group.length) {
+        steps.splice(
+          i,
+          group.length,
+          ...insertions(
+            group,
+            pages,
+            start,
+            images,
+            layers.find((l) => l.id === selected)?.source,
+          ),
+        );
+        plannedThrough = i + group.length;
+      }
+    }
+    const step = steps[i];
     if (target) throw Error("Compression must be the last step.");
     if (step.op === "compress") {
       target = step.targetKB;
@@ -71,23 +166,11 @@ export function resolve(plan: Plan, images: Source[], start: Snapshot) {
       throw Error(
         "Choose image placement and optional PDF compression, or run another tool separately.",
       );
-    const ref = step.image;
-    const current = layers.find((l) => l.id === selected);
-    const matches =
-      typeof ref === "number"
-        ? [images[ref - 1]]
-        : ref === "last"
-          ? [images.at(-1)]
-          : ref === "single"
-            ? images
-            : ref === "current"
-              ? images.filter((i) => i.id === current?.source)
-              : ref === "other"
-                ? images.filter((i) => current && i.id !== current.source)
-                : images.filter((i) => i.name === ref.slice(1));
-    const source = matches[0]?.id;
-    if (!source || matches.length !== 1)
-      throw Error("Which image? Specify its number or @filename.");
+    const source = imageSource(
+      step.image,
+      images,
+      layers.find((l) => l.id === selected)?.source,
+    );
     const adding = step.mode === "insert" || step.mode === "new";
     const existing = layers.filter((l) => l.source === source);
     const old =
@@ -97,13 +180,21 @@ export function resolve(plan: Plan, images: Source[], start: Snapshot) {
     if (!adding && !old) throw Error("Select an inserted image first.");
     const id = adding ? crypto.randomUUID() : old!.id;
     const index =
-      step.page !== undefined
-        ? step.page - 1
-        : pages.findIndex((p) => p.id === old?.pageId);
+      step.page === "last"
+        ? pages.length - 1
+        : step.page !== undefined
+          ? step.page - 1
+          : pages.findIndex((p) => p.id === old?.pageId);
     if (index < 0 || index >= pages.length + Number(step.mode === "new"))
       throw Error("Choose a page in this document.");
-    if (step.mode === "new")
-      pages.splice(index, 0, { id: crypto.randomUUID(), original: null });
+    if (step.mode === "new") {
+      const neighbor = pages[index] ?? pages[index - 1];
+      pages.splice(index, 0, {
+        id: crypto.randomUUID(),
+        original: null,
+        template: neighbor.original ?? neighbor.template ?? 0,
+      });
+    }
     const pageId = pages[index].id;
     layers = layers.filter((l) => l.id !== id);
     if (step.mode !== "delete") layers.push({ id, source, pageId });
@@ -155,6 +246,9 @@ export function fit(
   const scale =
     step.mode === "smaller" ? 0.75 : step.mode === "larger" ? 1.25 : 1;
   const explicit = step.width !== undefined || step.height !== undefined;
+  const inset = step.mode === "new" ? (step.margin ?? 0) : 0;
+  if (2 * inset >= Math.min(width, height))
+    throw Error("Reduce the page margin to fit this image.");
   const w = explicit
     ? Math.min(
         (step.width ?? Infinity) / width,
@@ -162,7 +256,9 @@ export function fit(
       )
     : old && old.pageId === pageId
       ? scale * (step.mode === "rotate" ? (old.h * height) / width : old.w)
-      : Math.min(0.62, 0.32 * aspect);
+      : step.mode === "new"
+        ? Math.min(1 - (2 * inset) / width, (1 - (2 * inset) / height) * aspect)
+        : Math.min(0.62, 0.32 * aspect);
   const anchor = step.anchor ?? "auto";
   const same = old && old.pageId === pageId && anchor === "auto";
   function at(cx: number, cy: number, size = w): Layer {
@@ -174,8 +270,14 @@ export function fit(
       turn,
       w: size,
       h,
-      x: Math.max(0.02, Math.min(0.98 - size, cx - size / 2)),
-      y: Math.max(0.02, Math.min(0.98 - h, cy - h / 2)),
+      x:
+        step.mode === "new"
+          ? (1 - size) / 2
+          : Math.max(0, Math.min(1 - size, cx - size / 2)),
+      y:
+        step.mode === "new"
+          ? Math.max(0, (1 - h) / 2)
+          : Math.max(0, Math.min(1 - h, cy - h / 2)),
     };
   }
   const dx = step.mode === "left" ? -0.035 : step.mode === "right" ? 0.035 : 0;
@@ -202,12 +304,12 @@ export function fit(
                 : 0.5,
     );
   if (
-    proposal.w > 0.96 ||
-    proposal.h > 0.96 ||
+    proposal.w > 1.000001 ||
+    proposal.h > 1.000001 ||
     proposal.x < 0 ||
     proposal.y < 0 ||
-    proposal.x + proposal.w > 1 ||
-    proposal.y + proposal.h > 1
+    proposal.x + proposal.w > 1.000001 ||
+    proposal.y + proposal.h > 1.000001
   )
     throw Error(
       "The image is too large for this page. Choose smaller dimensions.",

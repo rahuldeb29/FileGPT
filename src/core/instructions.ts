@@ -13,7 +13,7 @@ function near(a: string, b: string) {
   );
 }
 const keywords =
-  "move remove delete slide slides page pages merge combine compress under resize convert background backgrounds image images reverse swap alternate position insert duplicate presentation presentations blank".split(
+  "move remove delete slide slides page pages merge combine compress under resize convert background backgrounds image images reverse swap alternate position insert place inside before after duplicate presentation presentations blank".split(
     " ",
   );
 const synonyms = new Map(
@@ -50,6 +50,7 @@ const synonyms = new Map(
     optimise: "compress",
     optimize: "compress",
     shrink: "compress",
+    pic: "image",
     pics: "images",
     bgs: "backgrounds",
   }),

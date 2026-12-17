@@ -18,7 +18,10 @@ export const imageStep = z.strictObject({
     z.string().startsWith("@"),
     z.enum(["other", "last", "current", "single"]),
   ]),
-  page: z.number().int().positive().optional(),
+  pageSize: z.enum(["document", "image"]).optional(),
+  margin: z.number().min(0).max(720).optional(),
+  relative: z.enum(["before", "after"]).optional(),
+  page: z.union([z.number().int().positive(), z.literal("last")]).optional(),
   mode: z.enum([
     "insert",
     "new",
@@ -48,6 +51,13 @@ export function imageInstruction(
   )?.[1];
   if (!verb && !continued) return;
   if (verb) s = s.slice(verb.length + 1);
+  s = s.replace(/^(image|photo|picture)(\d+)\b/, "$1 $2");
+  if (continued) s = s.replace(/^(\d+) (?=as |before |after )/, "$1 image ");
+  if (verb === "make")
+    s = s.replace(
+      /^(.*?\b(?:image|photo|picture|logo)) (\d+ page)$/,
+      "$1 as $2",
+    );
   const source = s.match(
     /^(?:(\d+|other|last|that|this|a|an) )?(?:image|photo|picture|logo)(?: (\d+))?(?= |$)|^(it|other|@"[^"]+"|@[^ ]+)(?= |$)/,
   );
@@ -59,21 +69,22 @@ export function imageInstruction(
       ? Number(ref)
       : ref === "other" || ref === "last"
         ? ref
-        : ["that", "it", "this"].includes(ref)
+        : ["that", "it"].includes(ref) ||
+            (ref === "this" &&
+              ["move", "rotate", "resize", "remove"].includes(verb ?? ""))
           ? "current"
           : "single";
   s = s.slice(source[0].length).trim();
   if (
-    !s.includes("page") &&
+    !/page|position/.test(s) &&
     ["it", "that", "this"].includes(ref) &&
     !continued &&
     !/smaller|below|larger|left|right|center|rotate/.test(s)
   )
     return;
-  if (/\bafter\b/.test(s))
-    throw Error(
-      "Should the image go on an existing page or as a new page? Use “on page” or “as page”.",
-    );
+  // "Move it to position N" refers to the selected organizer item.
+  if (verb === "move" && ref === "it" && /\bposition\b/.test(s)) return;
+  const relative = s.match(/\b(before|after)\b/)?.[1];
   const anchor = s.match(
     /\b(top left|top right|bottom left|bottom right|above footer|below heading|center|centre|available blank region)\b/,
   )?.[1];
@@ -81,8 +92,9 @@ export function imageInstruction(
     /\b(\d+)(?:\s*(?:x|×|by)\s*(\d+))? *(px|pt|points?)(?: wide)?\b/,
   );
   if (continued) s = s.replace(/^(on|to|onto) (\d+)$/, "$1 page $2");
-  const dest = s.match(/\b(?:page (\d+)|(\d+) page)\b/);
-  const page = dest ? Number(dest[1] || dest[2]) : undefined;
+  const dest = s.match(/\b(?:(?:page|position) (\d+|last)|(\d+|last) page)\b/);
+  const value = dest?.[1] || dest?.[2];
+  const page = value === "last" ? value : value ? Number(value) : undefined;
   const mode: ImageStep["mode"] =
     verb === "remove"
       ? "delete"
@@ -96,7 +108,9 @@ export function imageInstruction(
               ? s.includes("left")
                 ? "left"
                 : "right"
-              : /\bas\b/.test(s)
+              : relative ||
+                  (/\b(as|position)\b/.test(s) && verb !== "move") ||
+                  (verb === "make" && !!page)
                 ? "new"
                 : verb === "move" ||
                     verb === "resize" ||
@@ -110,7 +124,7 @@ export function imageInstruction(
     .replace(anchor ?? "", "")
     .replace(dim?.[0] ?? "", "")
     .replace(
-      /\b(on|onto|to|of|pdf|in|into|at|as|a|new|existing|slightly|below|smaller|larger|left|right|corner|it|wide|and|put|near)\b/g,
+      /\b(inside|after|before|original|source|on|onto|to|of|pdf|in|into|at|as|a|new|existing|slightly|below|smaller|larger|left|right|corner|it|wide|and|put|near)\b/g,
       "",
     )
     .trim();
@@ -128,6 +142,7 @@ export function imageInstruction(
     op: "place",
     image,
     mode,
+    ...(relative ? { relative } : {}),
     ...(page !== undefined ? { page } : {}),
     ...(anchor
       ? {

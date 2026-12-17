@@ -73,12 +73,7 @@ async function exportLayers(
   for (const [index, p] of state.pages.entries()) {
     signal.throwIfAborted();
     const page =
-      p.original === null
-        ? doc.insertPage(index, [
-            doc.getPage(0).getWidth(),
-            doc.getPage(0).getHeight(),
-          ])
-        : doc.getPage(index);
+      p.original === null ? doc.insertPage(index, p.size!) : doc.getPage(index);
     const { x, y, width: w, height: h } = page.getCropBox();
     const rot = ((page.getRotation().angle % 360) + 360) % 360;
     const [vw, vh] = rot % 180 ? [h, w] : [w, h];
@@ -139,7 +134,7 @@ export async function compose(
   start: Snapshot,
   plan: Plan,
   signal: AbortSignal,
-  send: (e: Event) => void,
+  send: (e: Event) => void | Promise<void>,
   review?: (proposal: Review) => Promise<Layer>,
   manual?: Layer,
   low = false,
@@ -157,7 +152,7 @@ export async function compose(
   if (manual && changes.length === 1) changes[0].manual = manual;
   const emit = (e: Event) => {
     signal.throwIfAborted();
-    send(e);
+    return send(e);
   };
   emit({
     type: "start",
@@ -167,7 +162,7 @@ export async function compose(
       ...changes.map(
         (c) =>
           (c.step.mode === "new"
-            ? "Create page"
+            ? "Insert image as page"
             : c.step.mode === "insert"
               ? "Insert image on page"
               : c.step.mode[0].toUpperCase() +
@@ -210,11 +205,29 @@ export async function compose(
         const old = state.layers.find((l) => l.id === change.id);
         const layers = state.layers.filter((l) => l.id !== change.id);
         if (change.step.mode !== "delete") {
-          const proxy = await reader.doc.getPage((page.original ?? 0) + 1);
-          const { width, height } = proxy.getViewport({
+          const proxy = await reader.doc.getPage(
+            (page.original ?? page.template ?? 0) + 1,
+          );
+          const viewport = proxy.getViewport({
             scale: 1,
-            rotation: page.original === null ? 0 : proxy.rotate,
+            rotation: proxy.rotate,
           });
+          const bitmap = bitmaps.get(change.source)!;
+          if (change.step.mode === "new") {
+            const neighbor = state.pages[change.index] ?? state.pages.at(-1);
+            const padding = 2 * (change.step.margin ?? 0);
+            page.size =
+              change.step.pageSize === "image"
+                ? [
+                    bitmap.width * 0.75 + padding,
+                    bitmap.height * 0.75 + padding,
+                  ]
+                : (neighbor?.size ?? [viewport.width, viewport.height]);
+          }
+          const [width, height] = page.size ?? [
+            viewport.width,
+            viewport.height,
+          ];
           if (page.original !== null && !masks.has(page.original)) {
             const canvas = await renderPage(
               reader.doc,
@@ -230,7 +243,6 @@ export async function compose(
             );
             canvas.width = canvas.height = 0;
           }
-          const bitmap = bitmaps.get(change.source)!;
           const test = fit(
             change,
             old,
@@ -250,7 +262,8 @@ export async function compose(
               );
             layer = await review({ layer, index: change.index, state });
           }
-          emit({ type: "region", change, layer });
+          await emit({ type: "region", change, layer });
+          signal.throwIfAborted();
           layers.push(layer);
         }
         const next = {
