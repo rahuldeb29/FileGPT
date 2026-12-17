@@ -455,6 +455,9 @@ test("Workspace toolbar and drop surface at desktop and narrow widths", async ({
   await page.getByTestId("theme-toggle").first().click();
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.screenshot({ path: "qa/live-dark.png" });
+  await page.getByTestId("theme-toggle").first().click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "qa/home-390.png" });
   for (const width of [320, 360, 768, 1024]) {
     await page.setViewportSize({ width, height: 750 });
     expect(
@@ -485,4 +488,346 @@ test("A failed later step leaves the merged PDF available", async ({
     (await PDFDocument.load(await readFile(await d.path()))).getPageCount(),
   ).toBe(8);
   await expect(page.getByTestId("doc-file-kind")).toHaveCount(2);
+});
+
+test("Composer, fitted mixed-size pages and exported final positions", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  const pdf = await PDFDocument.create();
+  for (let n = 1; n <= 12; n++) {
+    const p = pdf.addPage(n % 2 ? [520, 660] : [420, 600]);
+    p.drawText("Original page " + n, { x: 30, y: 300 });
+    if (n === 2) p.setRotation((await import("pdf-lib")).degrees(90));
+  }
+  const original = Buffer.from(await pdf.save());
+  const png = await sharp({
+    create: {
+      width: 80,
+      height: 40,
+      channels: 4,
+      background: { r: 45, g: 90, b: 180, alpha: 0.5 },
+    },
+  })
+    .png()
+    .toBuffer();
+  const image = { name: "First.png", mimeType: "image/png", buffer: png };
+  await page
+    .getByTestId("file-input")
+    .setInputFiles([
+      { name: "Original.pdf", mimeType: "application/pdf", buffer: original },
+      image,
+    ]);
+  const composer = page.locator(".forge-composer");
+  await expect(composer.locator("[data-source] canvas")).toBeVisible();
+  await expect(composer.locator("[data-source] img")).toBeVisible();
+  await composer.getByLabel("Preview First.png").click();
+  await page.getByRole("dialog").getByLabel("Close", { exact: true }).click();
+  await page
+    .getByTestId("add-input")
+    .setInputFiles({ ...image, name: "Second.png" });
+  await expect(composer.locator("[data-source] img")).toHaveCount(2);
+  await composer.getByLabel("Preview Second.png").hover();
+  await composer.getByLabel("Remove Second.png").click();
+  await expect(composer.locator("[data-source] img")).toHaveCount(1);
+  await expect(page).toHaveURL(/\/$/);
+  const field = page.getByTestId("command");
+  await expect(composer.getByRole("checkbox")).toHaveCount(0);
+  const box = await composer.boundingBox();
+  const input = await field.boundingBox();
+  expect(input!.width).toBeGreaterThan(box!.width * 0.9);
+  expect(input!.y).toBeGreaterThan(
+    (await composer.getByTestId("doc-files").boundingBox())!.y + 50,
+  );
+  await field.fill("Add the image on page 2");
+  await field.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Place onto the existing page" }),
+  ).toBeFocused();
+  await expect(page.getByTestId("live-download")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Insert as a new page", exact: true })
+    .click();
+  await expect(field).toHaveValue("Add the image as page 2");
+  await field.press("Shift+Enter");
+  await field.press("Shift+Enter");
+  await expect
+    .poll(async () => (await field.boundingBox())!.height)
+    .toBeGreaterThan(input!.height);
+  const download = async () => {
+    const pending = page.waitForEvent("download");
+    await page.getByTestId("live-download").click();
+    return PDFDocument.load(await readFile(await (await pending).path()));
+  };
+  function content(doc: PDFDocument, n: number) {
+    const list = doc.getPage(n).node.Contents();
+    return (list instanceof PDFArray ? list.asArray() : [list])
+      .map((obj) =>
+        Buffer.from(
+          decodePDFRawStream(doc.context.lookup(obj) as PDFRawStream).decode(),
+        ).toString(),
+      )
+      .join("");
+  }
+  const inputPdf = await PDFDocument.load(original);
+  const expected = Array.from({ length: 12 }, (_, i) => content(inputPdf, i));
+  await page.getByLabel("Playback speed").selectOption("Live");
+  const source = await composer
+    .locator("[data-source] img")
+    .locator("..")
+    .getAttribute("data-source");
+  const originalOrder = await page
+    .locator("[data-thumb]")
+    .evaluateAll((items) => items.map((t) => t.getAttribute("data-page-id")));
+  await page.getByTestId("command").fill("Insert the image as page 2");
+  await page.getByTestId("command").press("Enter");
+  await expect(page.locator("[data-insert-before]")).toHaveAttribute(
+    "data-thumb",
+    "1",
+  );
+  await expect(page.locator("[data-pointer] img")).toHaveAttribute(
+    "data-source-id",
+    source!,
+  );
+  await expect(page.getByTestId("live-download")).toHaveCount(0);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const gap = document
+            .querySelector("[data-gap]")
+            ?.getBoundingClientRect();
+          const pointer = document
+            .querySelector("[data-pointer]")
+            ?.getBoundingClientRect();
+          const shifted = document
+            .querySelector('[data-slot="1"]')
+            ?.getBoundingClientRect();
+          return !!(
+            gap &&
+            pointer &&
+            shifted &&
+            shifted.top >= gap.bottom &&
+            pointer.x >= gap.left &&
+            pointer.x <= gap.right &&
+            pointer.y >= gap.top &&
+            pointer.y <= gap.bottom
+          );
+        }),
+      { intervals: [30, 50] },
+    )
+    .toBe(true);
+  await expect(
+    page.getByRole("button", { name: "Replay", exact: true }),
+  ).toBeEnabled();
+  await expect(page.locator("[aria-current=page][data-thumb]")).toHaveAttribute(
+    "data-thumb",
+    "1",
+  );
+  await expect(page.locator('[data-slot="1"] canvas')).toBeVisible();
+  await expect(page.locator(".rendered-page")).toHaveAttribute(
+    "data-rendered",
+    "2",
+  );
+  await page.screenshot({ path: "qa/inserted-page.png" });
+  const exported = await download();
+  expect(exported.getPageCount()).toBe(13);
+  const objects = exported
+    .getPage(1)
+    .node.Resources()!
+    .lookup(PDFName.of("XObject"), PDFDict);
+  const picture = exported.context.lookup(objects.values()[0]) as PDFRawStream;
+  expect(picture.dict.has(PDFName.of("SMask"))).toBe(true);
+  expect(exported.getPage(1).getSize()).toEqual({ width: 600, height: 420 });
+  expect(content(exported, 1)).toMatch(/\bDo\b/);
+  expect(
+    Array.from({ length: 13 }, (_, i) => content(exported, i)).filter(
+      (_, i) => i !== 1,
+    ),
+  ).toEqual(expected);
+  await page.getByLabel("Playback speed").selectOption("Instant");
+  await page.getByRole("button", { name: "Replay", exact: true }).click();
+  await expect(page.locator("[data-thumb]")).toHaveCount(13);
+  await send(page, "undo");
+  await expect(page.locator("[data-thumb]")).toHaveCount(12);
+  expect(
+    await page
+      .locator("[data-thumb]")
+      .evaluateAll((items) => items.map((t) => t.getAttribute("data-page-id"))),
+  ).toEqual(originalOrder);
+  await send(page, "redo");
+  await expect(page.locator("[data-thumb]")).toHaveCount(13);
+  await send(page, "undo");
+  for (const pos of [1, 13, 6]) {
+    await send(page, "insret the imge as page " + pos);
+    const d = await download();
+    expect(d.getPageCount()).toBe(13);
+    expect(content(d, pos - 1)).toMatch(/\bDo\b/);
+    expect(
+      Array.from({ length: 13 }, (_, i) => content(d, i)).filter(
+        (_, i) => i !== pos - 1,
+      ),
+    ).toEqual(expected);
+    await send(page, "undo");
+  }
+  await page
+    .getByTestId("add-input")
+    .setInputFiles({ ...image, name: "Second.png" });
+  await expect(composer.locator("[data-source] img")).toHaveCount(2);
+  await page.getByLabel("Playback speed").selectOption("Instant");
+  await send(
+    page,
+    "Insert image1 as page 2, image2 as page 7, and compress the final PDF below 30 KB.",
+  );
+  const multi = await download();
+  expect(multi.getPageCount()).toBe(14);
+  const finalBytes = Number(
+    await page.getByTestId("actual-size").getAttribute("data-bytes"),
+  );
+  console.log("14-page PDF bytes", finalBytes);
+  expect(finalBytes).toBeLessThan(30 * 1024);
+  for (const position of [2, 7])
+    expect(content(multi, position - 1)).toMatch(/\bDo\b/);
+  expect(
+    Array.from({ length: 14 }, (_, i) => content(multi, i)).filter(
+      (_, i) => i !== 1 && i !== 6,
+    ),
+  ).toEqual(expected);
+  for (const [width, height] of [
+    [1366, 768],
+    [1920, 1080],
+    [820, 1180],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const n of [0, 1, 2]) {
+      await page.locator('[data-thumb="' + n + '"]').click();
+      await expect(page.locator(".rendered-page")).toHaveAttribute(
+        "data-rendered",
+        String(n + 1),
+      );
+      await expect
+        .poll(() =>
+          page.locator(".sheet-scroll").evaluate((el) => {
+            const outer = el.getBoundingClientRect(),
+              inner = el.querySelector(".sheet")!.getBoundingClientRect();
+            return (
+              document.documentElement.scrollWidth <= window.innerWidth &&
+              inner.bottom <= window.innerHeight + 1 &&
+              inner.top >= 0 &&
+              inner.left >= outer.left - 1 &&
+              inner.right <= outer.right + 1 &&
+              inner.top >= outer.top - 1 &&
+              inner.bottom <= outer.bottom + 1
+            );
+          }),
+        )
+        .toBe(true);
+    }
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    for (const dark of [false, true]) {
+      await page.evaluate(
+        (v) => document.documentElement.classList.toggle("dark", v),
+        dark,
+      );
+      await page.screenshot({
+        path: info.outputPath(width + "-" + (dark ? "dark" : "light") + ".png"),
+      });
+    }
+  }
+  await page.screenshot({ path: "qa/fit-mobile-dark.png" });
+  await page.getByLabel("Page fit").selectOption("Actual Size");
+  await expect(page.getByLabel("Reset zoom")).toHaveText("100%");
+  await page.getByLabel("Next page", { exact: true }).click();
+  await expect(page.locator(".rendered-page")).toHaveAttribute(
+    "data-rendered",
+    "4",
+  );
+  await page.getByLabel("Previous page", { exact: true }).click();
+  await expect(page.locator(".rendered-page")).toHaveAttribute(
+    "data-rendered",
+    "3",
+  );
+  await page.getByLabel("Page fit").selectOption("Fit Width");
+  await page.getByLabel("Zoom in", { exact: true }).click();
+  await expect(page.getByLabel("Page fit")).toHaveValue("Custom Zoom");
+  await page.locator('[data-thumb="0"]').click();
+  await expect(page.getByLabel("Page fit")).toHaveValue("Fit Page");
+  await page.getByLabel("Toggle thumbnails").click();
+  await expect(page.locator(".page-rail")).toBeHidden();
+  await page.getByLabel("Toggle workflow").click();
+  await expect(page.locator(".workflow")).toBeHidden();
+  await page.getByLabel("Fullscreen", { exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => !!document.fullscreenElement))
+    .toBe(true);
+});
+
+test("Drop and paste into the composer, cancel a drag and export an image-sized page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.waitForSelector("html[data-drop-ready]", { state: "attached" });
+  const items = await fixtures();
+  const field = page.getByTestId("command");
+  await field.fill("Put @Lake.png before page 2");
+  await field.evaluate(
+    (target, items) => {
+      for (const [i, item] of items.entries()) {
+        const data = new DataTransfer();
+        data.items.add(
+          new File(
+            [Uint8Array.from(atob(item.data), (c) => c.charCodeAt(0))],
+            item.name,
+          ),
+        );
+        target.dispatchEvent(
+          i === 0
+            ? new DragEvent("drop", {
+                bubbles: true,
+                cancelable: true,
+                dataTransfer: data,
+              })
+            : new ClipboardEvent("paste", {
+                bubbles: true,
+                cancelable: true,
+                clipboardData: data,
+              }),
+        );
+      }
+    },
+    items.slice(0, 2),
+  );
+  await expect(page.locator(".forge-composer [data-source] img")).toBeVisible();
+  await expect(
+    page.locator(".forge-composer [data-source] canvas"),
+  ).toBeVisible();
+  await expect(field).toHaveValue("Put @Lake.png before page 2");
+  await expect(page).toHaveURL(/\/$/);
+  await field.press("Enter");
+  await expect(page.locator("[data-gap]")).toBeVisible();
+  await expect(page.locator("[data-pointer] img")).toBeVisible();
+  await page.screenshot({ path: "qa/insertion-mobile.png" });
+  await page.getByLabel("Stop processing").click();
+  await expect(page.getByText(/previous version is unchanged/)).toBeVisible();
+  await expect(page.locator("[data-thumb]")).toHaveCount(12);
+  await expect(page.getByTestId("live-download")).toHaveCount(0);
+  await page.getByLabel("Playback speed").selectOption("Instant");
+  await page.getByLabel("New page settings").click();
+  await page.getByLabel("Page size", { exact: true }).selectOption("image");
+  await page.getByLabel("Margin (pt)").fill("12");
+  await page.getByLabel("Margin (pt)").press("Escape");
+  await send(page, "Add @Lake.png after page 2");
+  await expect(page.locator('[data-thumb="2"]')).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const pending = page.waitForEvent("download");
+  await page.getByTestId("live-download").click();
+  const doc = await PDFDocument.load(
+    await readFile(await (await pending).path()),
+  );
+  expect(doc.getPageCount()).toBe(13);
+  expect(doc.getPage(2).getSize()).toEqual({ width: 444, height: 260.25 });
 });

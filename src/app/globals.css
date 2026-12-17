@@ -7,7 +7,7 @@
 /* Class-based dark mode: <html class="dark">, set before paint by the inline script in layout.tsx. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* The legacy ember utility names map to neutral controls and blue selections. */
+/* The legacy ember utility names map to blue controls and selections. */
 :root {
   --paper: #f5f5f7;
   --paper-deep: #ebebf0;
@@ -17,8 +17,8 @@
   --muted: #636370;
   --line: #dedee5;
   --line-strong: #bebeca;
-  --ember: #29292d;
-  --ember-hover: #151519;
+  --ember: #245abe;
+  --ember-hover: #18489d;
   --ember-text: #145db7;
   --ember-soft: #e6efff;
   --ok: #166534;
@@ -40,8 +40,8 @@
   --muted: #a0a3ad;
   --line: #393940;
   --line-strong: #565660;
-  --ember: #41414b;
-  --ember-hover: #474750;
+  --ember: #315fc2;
+  --ember-hover: #3968ce;
   --ember-text: #83baff;
   --ember-soft: #1e3554;
   --ok: #6fd69a;
@@ -80,15 +80,15 @@
 
 @theme {
   /* File-type category colours. Used as tile backgrounds behind white glyphs (≥ 3:1). */
-  --color-cat-pdf: #525561;
-  --color-cat-word: #525561;
-  --color-cat-powerpoint: #525561;
-  --color-cat-excel: #525561;
-  --color-cat-images: #525561;
-  --color-cat-video: #525561;
-  --color-cat-audio: #525561;
-  --color-cat-archives: #525561;
-  --color-cat-data: #525561;
+  --color-cat-pdf: #d92d20;
+  --color-cat-word: #2160d8;
+  --color-cat-powerpoint: #e2570f;
+  --color-cat-excel: #14833f;
+  --color-cat-images: #276f78;
+  --color-cat-video: #4b45d6;
+  --color-cat-audio: #d42a78;
+  --color-cat-archives: #c27006;
+  --color-cat-data: #0b8478;
 
   --shadow-card: 0 1px 2px rgb(16 18 24 / 0.06), 0 1px 1px rgb(16 18 24 / 0.03);
   --shadow-lift:
@@ -263,11 +263,11 @@ main:has([data-testid="pdf-editor"])
 .home-files[data-single="true"] [data-testid="document-preview"] {
   max-width: 100%;
 }
-.home-files[data-single="true"]
-  [data-testid="document-preview"]
-  > div:has([data-testid="org-frame"]) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+.home-files [data-testid="document-preview"] > div:has([data-testid="org-frame"]) > div:first-child {
+  max-height: none;
+  max-width: 76dvh;
+  margin-inline: auto;
+  overflow: hidden;
 }
 [data-testid="suggestions"] button {
   overflow-wrap: anywhere;
@@ -288,15 +288,21 @@ main:has([data-testid="pdf-editor"])
   .home-files [data-testid="source-preview"] .checker {
     height: clamp(10rem, 24vh, 14rem);
   }
-  .home-files [data-testid="document-preview"] button {
-    width: 3.4rem;
-  }
-  .home-files [data-testid="document-preview"] > div > div:first-child {
-    max-height: 24vh;
-  }
   .home-files
     [data-testid="document-preview"]
     > div:has([data-testid="org-frame"]) {
     padding: 0.375rem;
   }
+}
+
+#tools {
+  background: linear-gradient(var(--paper), color-mix(in srgb, var(--surface) 54%, var(--paper)) 24rem);
+}
+#tools [data-testid="tools-available"] a {
+  box-shadow: var(--shadow-card);
+  transition: box-shadow 150ms, border-color 150ms;
+}
+#tools [data-testid="tools-available"] a:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-lift);
 }

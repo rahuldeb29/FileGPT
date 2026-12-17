@@ -195,7 +195,7 @@ const compressFields = (what: string): FieldSpec[] => [
     min: 1,
     max: 512000,
     unit: "KB",
-    help: "FileForge searches image quality and size for the best-looking result under this size.",
+    help: "FileGPT searches image quality and size for the best-looking result under this size.",
     showWhen: { field: "preset", in: ["custom"] },
   },
 ];
@@ -868,7 +868,7 @@ export const DOC_OPS: readonly DocOp[] = [
     glyph: "text",
     mcp: "inspect",
     description: "See and remove author, title, dates and XMP data.",
-    lead: "FileForge lists the document properties it finds and removes them: title, author, creator, producer, dates and the XMP metadata stream.",
+    lead: "FileGPT lists the document properties it finds and removes them: title, author, creator, producer, dates and the XMP metadata stream.",
     accepts: PDF,
     outputs: ["pdf"],
     params: z.object({}),

@@ -5,6 +5,7 @@ export type Frame = {
   state: Snapshot;
   index: number;
   region?: Layer;
+  insertion?: number;
   step: number;
 };
 export type Transport = { mode: Mode; paused: boolean; skip: boolean };
@@ -28,6 +29,18 @@ export class Playback {
   private raf = 0;
   private ended = false;
   private events: Execution[] = [];
+  private releaseDrop?: () => void;
+  // Live insertion waits for the visual drop. Replay only feeds recorded events.
+  async drop(event: Extract<Execution, { type: "region" }>) {
+    if (this.ended || this.controls.skip || this.controls.mode === "Instant") {
+      this.push(event);
+      return;
+    }
+    await new Promise<void>((done) => {
+      this.releaseDrop = done;
+      this.push(event);
+    });
+  }
   constructor(
     private root: HTMLElement,
     private controls: Transport,
@@ -42,6 +55,8 @@ export class Playback {
   }
   dispose() {
     this.ended = true;
+    this.releaseDrop?.();
+    delete this.cursor.dataset.click;
     cancelAnimationFrame(this.raf);
     this.cursor.hidden = true;
     this.cursor.querySelector("img")?.remove();
@@ -101,7 +116,11 @@ export class Playback {
       this.cursor.style.transform = "translate3d(" + x + "px," + y + "px,0)";
       if (drag) {
         const w = Math.min(155, innerWidth * 0.28);
-        drag.style.width = w + (rect.width - w) * p ** 3 + "px";
+        const endWidth = Math.min(
+          rect.width,
+          (rect.height * drag.naturalWidth) / (drag.naturalHeight || 1),
+        );
+        drag.style.width = w + (endWidth - w) * p ** 3 + "px";
         drag.style.transform =
           "translate(-50%,-50%) rotate(" + -7 * (1 - p) + "deg)";
       }
@@ -112,7 +131,8 @@ export class Playback {
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
   private async click() {
-    if (this.ended) return;
+    if (this.ended || this.controls.skip || this.controls.mode === "Instant")
+      return;
     this.cursor.dataset.click = "true";
     await this.tick(175);
     delete this.cursor.dataset.click;
@@ -131,8 +151,10 @@ export class Playback {
           await this.tick(220);
         } else if (event.type === "focus" && this.frame) {
           const { index } = event.change;
-          await this.move(find('[data-thumb="' + index + '"]'), 630);
-          await this.click();
+          if (event.change.step.mode !== "new") {
+            await this.move(find('[data-thumb="' + index + '"]'), 630);
+            await this.click();
+          }
           if (this.ended) return;
           this.frame = {
             state: this.frame.state,
@@ -141,12 +163,13 @@ export class Playback {
           };
           this.show(this.frame);
           await this.tick(400);
-        } else if (
-          event.type === "region" &&
-          this.frame &&
-          event.change.step.mode !== "new"
-        ) {
-          this.frame = { ...this.frame, region: event.layer };
+        } else if (event.type === "region" && this.frame) {
+          const insert = event.change.step.mode === "new";
+          this.frame = {
+            ...this.frame,
+            insertion: undefined,
+            region: insert ? undefined : event.layer,
+          };
           this.show(this.frame);
           await this.tick(180);
           const source = this.root
@@ -154,16 +177,36 @@ export class Playback {
             ?.querySelector<HTMLImageElement>(
               '[data-source="' + CSS.escape(event.change.source) + '"] img',
             );
-          if (source) {
+          if (
+            source &&
+            this.controls.mode !== "Instant" &&
+            !this.controls.skip
+          ) {
             await this.move(source, 650);
             await this.click();
             if (this.ended) return;
             const drag = source.cloneNode() as HTMLImageElement;
+            drag.dataset.sourceId = event.change.source;
+            drag.style.width = source.getBoundingClientRect().width + "px";
+            drag.style.transform = "translate(-50%,-50%)";
+            if (insert) {
+              this.frame = { ...this.frame, insertion: event.change.index };
+              this.show(this.frame);
+            }
             drag.dataset.drag = "true";
             this.cursor.prepend(drag);
-            await this.move(find("[data-region]"), 1100, drag);
+            await this.tick(120);
+            await this.move(
+              find(insert ? "[data-gap]" : "[data-region]"),
+              1100,
+              drag,
+            );
             await this.click();
             drag.remove();
+          }
+          if (insert) {
+            this.releaseDrop?.();
+            this.releaseDrop = undefined;
           }
         } else if (event.type === "commit") {
           this.frame = {

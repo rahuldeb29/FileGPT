@@ -706,7 +706,7 @@ function LargePreview({ item }: { item: OrgItem }) {
           className="text-xs leading-relaxed text-muted"
           data-testid="org-preview-note"
         >
-          Simplified preview drawn by FileForge from the slide&apos;s text,
+          Simplified preview drawn by FileGPT from the slide&apos;s text,
           shapes and pictures. Fonts, effects and spacing can differ from
           PowerPoint; the exported file keeps the original slide exactly.
           {preview.slide.notShown.length > 0 &&

@@ -18,9 +18,7 @@ import type { InlineWorkspace } from "./Workbench";
 import { FilePreview } from "./FilePreview";
 import { CommandBar } from "./CommandBar";
 import { ToolIcon } from "./ToolIcon";
-import { UniversalDropzone } from "./UniversalDropzone";
 import { Attachments } from "./Attachments";
-import { PlusIcon } from "./icons";
 
 const loading = () => (
   <p role="status" className="p-4 text-sm text-muted">
@@ -29,6 +27,10 @@ const loading = () => (
 );
 const LiveWorkspace = dynamic(
   () => import("./LiveWorkspace").then((m) => m.LiveWorkspace),
+  { loading },
+);
+const SinglePdf = dynamic(
+  () => import("./PdfCanvas").then((m) => m.PdfFileCanvas),
   { loading },
 );
 const ImageTool = dynamic(
@@ -82,7 +84,7 @@ const rank = (id: string) =>
   priority.includes(id) ? priority.indexOf(id) : id === "zip-create" ? 100 : 90;
 const action =
   "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:border-line-strong disabled:opacity-40";
-async function inspect(item: Entry): Promise<Entry> {
+export async function inspect(item: Entry): Promise<Entry> {
   try {
     const d = await detectDoc(item.file);
     if (!d.ok) return { ...item, error: d.message };
@@ -234,11 +236,12 @@ export function HomeWorkspace({
     store((h) => [files, ...h].slice(0, 8));
   }, []);
   const focus = () =>
-    requestAnimationFrame(() =>
-      document
-        .getElementById("workbench")
-        ?.scrollIntoView({ block: "start", behavior: "instant" }),
-    );
+    requestAnimationFrame(() => {
+      const workbench = document.getElementById("workbench");
+      if (workbench?.closest(".home-studio"))
+        window.scrollTo({ top: 0, behavior: "instant" });
+      else workbench?.scrollIntoView({ block: "start", behavior: "instant" });
+    });
   const back = useCallback(() => {
     open("");
     prompt("");
@@ -290,7 +293,9 @@ export function HomeWorkspace({
       live = false;
     };
   }, [items]);
+  const draft = useState(initialCommand ?? "");
   const startOver = () => {
+    draft[1]("");
     cancel();
     reset?.();
     select(empty);
@@ -426,6 +431,69 @@ export function HomeWorkspace({
     retain((prev) => prev.filter((d) => !d.items.some((i) => i.id === id)));
     change({ items: rest, ids: keep.length ? keep : [rest[0].id] });
   };
+  const actions =
+    show && available ? (
+      <>
+        {combine && (
+          <button
+            type="button"
+            className={action}
+            data-testid="combine-pdf"
+            disabled={running}
+            onClick={async () => {
+              const id = ++generation.current;
+              const controller = new AbortController();
+              request.current = controller;
+              working(true);
+              const notify = observe(id);
+              try {
+                const { execute } = await import("@/lib/assistant");
+                const out = await execute(
+                  ready.map((i) => i.file),
+                  [{ op: "pdf" }, { op: "merge" }],
+                  controller.signal,
+                  notify,
+                );
+                if (generation.current === id) {
+                  capture(out);
+                  continueWith(out);
+                }
+              } catch (e) {
+                if (id === generation.current)
+                  report(
+                    e instanceof Error ? e.message : "Cannot combine files.",
+                  );
+              } finally {
+                if (generation.current === id) working(false);
+              }
+            }}
+          >
+            <ToolIcon size="sm" tool={{ category: "pdf", glyph: "merge" }} />
+            {running ? "Processing..." : "Combine as PDF"}
+          </button>
+        )}
+        {choices
+          .filter((c) => c.id !== "pdf-compose")
+          .map(({ id, tool: t }) => (
+            <button
+              type="button"
+              key={id}
+              data-testid={"tool-" + id}
+              onClick={() => pick(id)}
+              className="flex min-h-14 min-w-0 items-center gap-2 rounded-lg border border-line bg-surface px-2 py-2 text-left text-sm font-medium transition hover:border-ember hover:text-ember-text sm:px-3"
+            >
+              <ToolIcon tool={t} size="sm" />
+              {id === "convert-" + first.kind
+                ? "Re-encode " + first.label
+                : id === "pptx-merge" && ready.length === 1
+                  ? "Organize & extract slides"
+                  : id.startsWith("convert-") && first.pixel
+                    ? t.name.replace("Convert", first.pixel.label)
+                    : t.name}
+            </button>
+          ))}
+      </>
+    ) : null;
   return (
     <section
       id="workbench"
@@ -446,102 +514,94 @@ export function HomeWorkspace({
         }}
       />
       {!items.length && (
-        <UniversalDropzone hint="Images, PDFs, Office documents, media and archives" />
+        <input
+          type="file"
+          multiple
+          hidden
+          data-testid="file-input"
+          onChange={(e) => {
+            ingestFiles(Array.from(e.currentTarget.files ?? []), "picker");
+            e.currentTarget.value = "";
+          }}
+        />
       )}
-      {!!items.length && (
-        <div className="file-bar flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {tool && (
-              <button
-                type="button"
-                className={action}
-                onClick={() => {
-                  cancel();
-                  back();
-                }}
-              >
-                ← All actions
-              </button>
-            )}
-            <h2 className="text-lg font-semibold tracking-tight">
-              {tool === "pptx-merge" && ready.length === 1
-                ? "Organize & extract slides"
-                : (active?.tool.name ?? "Your files")}
-            </h2>
-            <span className="text-sm text-muted">
-              {ids.length} of {items.length} selected ·{" "}
-              {formatBytes(selected.reduce((s, i) => s + i.file.size, 0))}
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {!!past.length && (
-              <button
-                type="button"
-                className={action}
-                onClick={() => travel(true)}
-              >
-                Undo result
-              </button>
-            )}
-            {!!future.length && (
-              <button
-                type="button"
-                className={action}
-                onClick={() => travel(false)}
-              >
-                Redo result
-              </button>
-            )}
-            {show && results.length > 0 && (
-              <details className="text-sm">
-                <summary className="cursor-pointer font-medium">
-                  Previous results ({results.length})
-                </summary>
-                {results.map((group, n) => (
-                  <div className="flex flex-wrap gap-2 py-1" key={n}>
-                    <button
-                      className={action}
-                      onClick={() => continueWith(group)}
-                    >
-                      Use {group.length} {group.length === 1 ? "file" : "files"}
-                    </button>
-                    {group.map((f, index) => (
+      {!!items.length &&
+        (!show || !!past.length || !!future.length || !!results.length) && (
+          <div className="file-bar flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {tool && (
+                <button
+                  type="button"
+                  className={action}
+                  onClick={() => {
+                    cancel();
+                    back();
+                  }}
+                >
+                  ← All actions
+                </button>
+              )}
+              <h2 className="text-lg font-semibold tracking-tight">
+                {tool === "pptx-merge" && ready.length === 1
+                  ? "Organize & extract slides"
+                  : (active?.tool.name ?? "Your files")}
+              </h2>
+              <span className="text-sm text-muted">
+                {ids.length} of {items.length} selected ·{" "}
+                {formatBytes(selected.reduce((s, i) => s + i.file.size, 0))}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {!!past.length && (
+                <button
+                  type="button"
+                  className={action}
+                  onClick={() => travel(true)}
+                >
+                  Undo result
+                </button>
+              )}
+              {!!future.length && (
+                <button
+                  type="button"
+                  className={action}
+                  onClick={() => travel(false)}
+                >
+                  Redo result
+                </button>
+              )}
+              {show && results.length > 0 && (
+                <details className="text-sm">
+                  <summary className="cursor-pointer font-medium">
+                    Previous results ({results.length})
+                  </summary>
+                  {results.map((group, n) => (
+                    <div className="flex flex-wrap gap-2 py-1" key={n}>
                       <button
-                        key={index}
-                        className={action + " max-w-full break-all"}
-                        onClick={() => download(f)}
+                        className={action}
+                        onClick={() => continueWith(group)}
                       >
-                        {f.name} ({formatBytes(f.size)})
+                        Use {group.length}{" "}
+                        {group.length === 1 ? "file" : "files"}
                       </button>
-                    ))}
-                  </div>
-                ))}
-              </details>
-            )}
-            {show && (
-              <>
-                <button type="button" className={action} onClick={inline.add}>
-                  <PlusIcon size={16} />
-                  Add files
-                </button>
-                <button type="button" className={action} onClick={startOver}>
-                  Start over
-                </button>
-              </>
-            )}
+                      {group.map((f, index) => (
+                        <button
+                          key={index}
+                          className={action + " max-w-full break-all"}
+                          onClick={() => download(f)}
+                        >
+                          {f.name} ({formatBytes(f.size)})
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </details>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
       {show && (
         <>
-          <Attachments
-            selection={selection}
-            change={(s) => {
-              remember([]);
-              change(s);
-            }}
-            remove={remove}
-          />
           {past.length > 0 &&
             !mixed &&
             ready.map((i) => (
@@ -608,6 +668,22 @@ export function HomeWorkspace({
       ))}
       {!organizer && (
         <Composer
+          actions={actions}
+          draft={draft}
+          emptyDropzone={!items.length}
+          attachments={
+            show ? (
+              <Attachments
+                selection={selection}
+                change={(s) => {
+                  remember([]);
+                  change(s);
+                }}
+                startOver={startOver}
+                remove={remove}
+              />
+            ) : undefined
+          }
           initial={initialCommand}
           save={saveCommand}
           entries={ready}
@@ -704,81 +780,24 @@ export function HomeWorkspace({
           ))}
         </div>
       )}
-      {show && available && (
-        <div data-testid="suggestions">
-          <h3 className="mb-2 text-sm font-semibold">
-            Actions for{" "}
-            {ready.length === 1 ? first.label : ready.length + " files"}
-          </h3>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {combine && (
-              <button
-                type="button"
-                className={action}
-                data-testid="combine-pdf"
-                disabled={running}
-                onClick={async () => {
-                  const id = ++generation.current;
-                  const controller = new AbortController();
-                  request.current = controller;
-                  working(true);
-                  const notify = observe(id);
-                  try {
-                    const { execute } = await import("@/lib/assistant");
-                    const out = await execute(
-                      ready.map((i) => i.file),
-                      [{ op: "pdf" }, { op: "merge" }],
-                      controller.signal,
-                      notify,
-                    );
-                    if (generation.current === id) {
-                      capture(out);
-                      continueWith(out);
-                    }
-                  } catch (e) {
-                    if (id === generation.current)
-                      report(
-                        e instanceof Error
-                          ? e.message
-                          : "Cannot combine files.",
-                      );
-                  } finally {
-                    if (generation.current === id) working(false);
-                  }
-                }}
-              >
-                {running ? "Processing..." : "Combine as PDF"}
-              </button>
-            )}
-            {choices.map(({ id, tool: t }) => (
-              <button
-                type="button"
-                key={id}
-                data-testid={"tool-" + id}
-                onClick={() => pick(id)}
-                className="flex min-h-14 min-w-0 items-center gap-2 rounded-lg border border-line bg-surface px-2 py-2 text-left text-sm font-medium transition hover:border-ember hover:text-ember-text sm:px-3"
-              >
-                <ToolIcon tool={t} size="sm" />
-                {id === "convert-" + first.kind
-                  ? "Re-encode " + first.label
-                  : id === "pptx-merge" && ready.length === 1
-                    ? "Organize & extract slides"
-                    : id.startsWith("convert-") && first.pixel
-                      ? t.name.replace("Convert", first.pixel.label)
-                      : t.name}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       {show && !mixed && (
         <div
           data-single="true"
           className="home-files grid min-w-0 gap-4 rounded-xl border border-line bg-surface p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(290px,32%)]"
         >
-          <div className="min-w-0 self-center" data-testid="source-preview">
+          <div
+            className="min-w-0 self-center"
+            data-testid={first?.pages ? "document-preview" : "source-preview"}
+          >
             {first?.pixel ? (
               <Picture key={first.id} item={first} />
+            ) : first?.pages && first.bytes ? (
+              <SinglePdf
+                key={first.id}
+                id={first.id}
+                bytes={first.bytes}
+                count={first.pages}
+              />
             ) : first?.locked ? (
               <p className="p-6 text-sm">
                 Encrypted PDF. Unlock with the authorized password to preview

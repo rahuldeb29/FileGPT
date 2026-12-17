@@ -15,11 +15,13 @@ const fallback = (
     Preview unavailable. You can still try processing this file.
   </p>
 );
-function Pages({
+export function Pages({
   kind,
   file,
   bytes,
+  thumbnail = false,
 }: {
+  thumbnail?: boolean;
   kind: "pdf" | "pptx";
   file: File;
   bytes: Uint8Array;
@@ -77,39 +79,43 @@ function Pages({
         ]),
       }}
     >
-      <div className="rounded-xl bg-paper p-3">
+      <div className={thumbnail ? "w-full" : "rounded-xl bg-paper p-3"}>
         <ItemFrame
           key={page}
           item={item(page)}
-          stage={1.42}
-          width={900}
+          stage={thumbnail ? 1 : 1.42}
+          width={thumbnail ? 100 : 900}
           eager
           noun={noun}
         />
-        {kind === "pptx" && (
-          <p className="text-center text-xs text-muted">
-            Simplified slide preview. Charts and effects may differ.
-          </p>
+        {!thumbnail && (
+          <>
+            {kind === "pptx" && (
+              <p className="text-center text-xs text-muted">
+                Simplified slide preview. Charts and effects may differ.
+              </p>
+            )}
+            <p className="my-2 text-center text-xs">
+              {noun} {page + 1} of {source.count}
+            </p>
+            <div className="flex gap-2 overflow-x-auto">
+              {source.dims.map((_, i) => (
+                <button
+                  type="button"
+                  className={
+                    "w-20 shrink-0 rounded-lg border p-1 text-xs " +
+                    (page === i ? "border-ember" : "border-line")
+                  }
+                  key={i}
+                  onClick={() => select(i)}
+                >
+                  <ItemFrame item={item(i)} stage={1} width={110} noun={noun} />
+                  {i + 1}
+                </button>
+              ))}
+            </div>
+          </>
         )}
-        <p className="my-2 text-center text-xs">
-          {noun} {page + 1} of {source.count}
-        </p>
-        <div className="flex gap-2 overflow-x-auto">
-          {source.dims.map((_, i) => (
-            <button
-              type="button"
-              className={
-                "w-20 shrink-0 rounded-lg border p-1 text-xs " +
-                (page === i ? "border-ember" : "border-line")
-              }
-              key={i}
-              onClick={() => select(i)}
-            >
-              <ItemFrame item={item(i)} stage={1} width={110} noun={noun} />
-              {i + 1}
-            </button>
-          ))}
-        </div>
       </div>
     </OrgCtx.Provider>
   );
@@ -160,6 +166,46 @@ async function read(file: File, kind: UKind, bytes: Uint8Array): Promise<View> {
     };
   }
   return { text: new TextDecoder().decode(bytes.subarray(0, 30000)) };
+}
+/** A tiny extract of the real first worksheet or the document text. */
+export function OfficeThumb({
+  file,
+  bytes,
+  kind,
+}: {
+  file: File;
+  bytes: Uint8Array;
+  kind: "docx" | "xlsx";
+}) {
+  const [view, set] = useState<View>();
+  useEffect(() => {
+    let live = true;
+    void read(file, kind, bytes).then(
+      (v) => {
+        if (live) set(v);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [file, kind, bytes]);
+  const rows = view?.sheets?.[0]?.rows;
+  if (!view?.text && !rows?.length)
+    return <span className="format-icon">{kind.toUpperCase()}</span>;
+  return (
+    <span className="office-thumb" aria-hidden>
+      {rows
+        ? rows.slice(0, 10).map((row, r) => (
+            <span key={r}>
+              {row.slice(0, 4).map((cell, c) => (
+                <span key={c}>{cell}</span>
+              ))}
+            </span>
+          ))
+        : view?.text?.slice(0, 450)}
+    </span>
+  );
 }
 function Content({
   file,

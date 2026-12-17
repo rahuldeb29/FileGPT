@@ -7,7 +7,7 @@ import "./workspace.css";
 import "./live.css";
 
 export const metadata: Metadata = {
-  title: "FileForge — Local file workspace",
+  title: "FileGPT — Local file workspace",
   description:
     "Merge, split, compress and convert PDFs, Word, PowerPoint and Excel files, images, archives and data, for free. Files are processed on your device and never uploaded.",
 };

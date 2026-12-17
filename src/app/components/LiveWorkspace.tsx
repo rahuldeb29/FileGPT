@@ -48,7 +48,12 @@ export function LiveWorkspace({
     .join(",");
   const [draft] = useState(() => {
     const previous = drafts.get(pdf.file);
-    return previous?.sources === sources ? previous : undefined;
+    return previous &&
+      previous.history.every((v) =>
+        v.state.layers.every((l) => images.some((i) => i.id === l.source)),
+      )
+      ? previous
+      : undefined;
   });
   const [history, store] = useState<Version[]>(
     () =>
@@ -66,7 +71,18 @@ export function LiveWorkspace({
     ...version.state,
     selected: selected ?? version.state.selected,
   };
-  const [page, navigate] = useState(0);
+  const [pageSize, setPageSize] = useState<"document" | "image">("document");
+  const [margin, setMargin] = useState(0);
+  const [workflow, showWorkflow] = useState(true);
+  const [page, navigate] = useState(() =>
+    Math.max(
+      0,
+      state.pages.findIndex(
+        (p) =>
+          p.id === state.layers.find((l) => l.id === state.selected)?.pageId,
+      ),
+    ),
+  );
   const [frame, display] = useState<Frame>();
   const [mode, setMode] = useState<Mode>("Live");
   const [paused, pause] = useState(false);
@@ -139,6 +155,16 @@ export function LiveWorkspace({
   function travel(index: number) {
     if (!history[index]) throw Error("There is no change in that direction.");
     end();
+    const next = history[index].state;
+    const focused = next.layers.find((l) => l.id === next.selected)?.pageId;
+    navigate(
+      Math.max(
+        0,
+        next.pages.findIndex(
+          (p) => p.id === (focused ?? state.pages[page]?.id),
+        ),
+      ),
+    );
     go(index);
     choose(undefined);
     fail("");
@@ -153,6 +179,8 @@ export function LiveWorkspace({
   function cancel() {
     job.current?.abort();
     resetComposer((n) => n + 1);
+    list([]);
+    mark(0);
     active.current.push({ type: "cancelled", message: "Cancelled" });
     job.current = null;
     end();
@@ -175,6 +203,9 @@ export function LiveWorkspace({
       !plan.some((p) => p.op === "place" || p.op === "compress")
     )
       return props.run(plan, text);
+    plan = plan.map((s) =>
+      s.op === "place" && s.mode === "new" ? { ...s, pageSize, margin } : s,
+    );
     docOp("pdf-compose")!.params.parse({ plan });
     const controller = new AbortController();
     job.current = controller;
@@ -188,6 +219,7 @@ export function LiveWorkspace({
     describe(text);
     showOriginal(false);
     remember(plan);
+    showWorkflow(true);
     begin();
     let last = 0;
     try {
@@ -217,6 +249,8 @@ export function LiveWorkspace({
             report(formatBytes(e.bytes));
           }
           if (e.type === "completed") mark(Infinity);
+          if (e.type === "region" && e.change.step.mode === "new")
+            return player.current?.drop(e);
           if (e.type !== "progress") player.current?.push(e);
         },
         (proposal) =>
@@ -255,6 +289,8 @@ export function LiveWorkspace({
           e instanceof Error ? e.message : "Could not complete the edit.";
         events.push({ type: "failed", message });
         end();
+        list([]);
+        mark(0);
         fail(message);
       }
     } finally {
@@ -306,22 +342,87 @@ export function LiveWorkspace({
       <CommandBar
         key={cancelled + ":" + (props.initial ?? "")}
         {...props}
-        run={run}
-        placeholder={request || undefined}
-        stop={busy ? cancel : props.stop}
-        suggestions={
-          at || busy
-            ? []
-            : [
-                "Insert first image on page " + (page + 1),
-                "Insert first image as page " + (page + 1),
-              ]
+        interpretPlacement
+        controls={
+          <>
+            <details
+              className="page-options"
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget))
+                  e.currentTarget.open = false;
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") e.currentTarget.open = false;
+              }}
+            >
+              <summary title="New page settings" aria-label="New page settings">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                >
+                  <path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h8" />
+                </svg>
+              </summary>
+              <div>
+                <label>
+                  Page size{" "}
+                  <select
+                    aria-label="Page size"
+                    value={pageSize}
+                    onChange={(e) =>
+                      setPageSize(e.target.value as typeof pageSize)
+                    }
+                  >
+                    <option value="document">Match document</option>
+                    <option value="image">Image size</option>
+                  </select>
+                </label>
+                <label>
+                  Margin (pt){" "}
+                  <input
+                    type="number"
+                    min="0"
+                    max="720"
+                    value={margin}
+                    onChange={(e) => setMargin(Number(e.target.value))}
+                  />
+                </label>
+              </div>
+            </details>{" "}
+            <select
+              aria-label="Playback speed"
+              value={mode}
+              onChange={(e) => {
+                const m = e.target.value as Mode;
+                controls.current.mode = m;
+                setMode(m);
+                localStorage.setItem("forge.mode", m);
+                if (m === "Instant") toggle(false);
+              }}
+            >
+              <option>Live</option>
+              <option>Fast</option>
+              <option>Instant</option>
+            </select>
+          </>
         }
+        run={run}
+        placeholder={at ? "What would you like to do next?" : undefined}
+        stop={busy ? cancel : props.stop}
+        suggestions={[
+          "Insert first image as page " + (page + 1),
+          "Place first image inside page " + (page + 1),
+          "Compress PDF under 100 KB",
+        ]}
       />
       <div data-pointer hidden aria-hidden>
         <Pointer />
       </div>
-      <div className="live-grid">
+      <div className="live-grid" data-workflow={workflow}>
         {compare && state.pages.length === history[0].state.pages.length ? (
           <PdfPair
             before={base.bytes}
@@ -332,6 +433,8 @@ export function LiveWorkspace({
           <PdfCanvas
             state={screen}
             index={index}
+            insertion={frame?.insertion}
+            toggleWorkflow={() => showWorkflow(!workflow)}
             region={frame?.region}
             navigate={navigate}
             interact={() => {
@@ -359,53 +462,79 @@ export function LiveWorkspace({
               <path d="M1 12h3l2-6 3 12 3-16 3 20 2-14 2 4h4" />
             </svg>
             Live workflow
-            <select
-              aria-label="Playback speed"
-              value={mode}
-              onChange={(e) => {
-                const m = e.target.value as Mode;
-                controls.current.mode = m;
-                setMode(m);
-                if (m === "Instant") toggle(false);
-              }}
-            >
-              <option>Live</option>
-              <option>Fast</option>
-              <option>Instant</option>
-            </select>
+            {labels.length > 0 && (
+              <small className="ml-auto text-xs">
+                {playing
+                  ? paused
+                    ? "Paused"
+                    : "Playing"
+                  : error
+                    ? "Stopped"
+                    : review
+                      ? "Review"
+                      : busy
+                        ? "Processing"
+                        : state.warning
+                          ? "Check result"
+                          : "Complete"}
+              </small>
+            )}
           </header>
-          {!labels.length && (
+          {!labels.length && !error && (
             <div className="space-y-3 px-2 py-4 text-sm">
               <strong>{base.name}</strong>
               <p>
-                {pdf.pages} pages · {images.length}{" "}
+                {state.pages.length} pages · {images.length}{" "}
                 {images.length === 1 ? "image" : "images"}
               </p>
               <p className="text-muted">
-                Choose a page and an image to place. You can also describe the
-                edits above.
+                Select a page, then insert an image as a new page or place it on
+                the current page.
               </p>
               {images.map((i, n) => (
-                <button
-                  key={i.id}
-                  className="mac-btn block w-full truncate px-3 py-2"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(
-                      [
-                        {
-                          op: "place",
-                          mode: "insert",
-                          page: page + 1,
-                          image: n + 1,
-                        },
-                      ],
-                      "Place " + i.name + " on page " + (page + 1),
-                    )
-                  }
-                >
-                  Place {i.name} on page {page + 1}
-                </button>
+                <div key={i.id} className="workflow-image">
+                  <p className="truncate" title={i.name}>
+                    {i.name}
+                  </p>
+                  <button
+                    className="mac-btn"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(
+                        [
+                          {
+                            op: "place",
+                            mode: "new",
+                            page: page + 1,
+                            image: n + 1,
+                          },
+                        ],
+                        "Insert " + i.name + " as page " + (page + 1),
+                      )
+                    }
+                  >
+                    Insert as page {page + 1}
+                  </button>
+                  <button
+                    className="mac-btn"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(
+                        [
+                          {
+                            op: "place",
+                            mode: "insert",
+                            page: page + 1,
+                            image: n + 1,
+                          },
+                        ],
+                        "Place " + i.name + " on page " + (page + 1),
+                      )
+                    }
+                  >
+                    Place on page {page + 1}
+                  </button>
+                </div>
               ))}
             </div>
           )}
@@ -472,7 +601,7 @@ export function LiveWorkspace({
               <strong>{base.name.replace(/\.pdf$/i, "")}-edited.pdf</strong>
               <div className="my-3 flex justify-between">
                 <span>
-                  <small>Original PDF</small>
+                  <small>Original · {pdf.pages} pages</small>
                   {formatBytes(base.bytes.length)}
                 </span>
                 →
@@ -544,59 +673,69 @@ export function LiveWorkspace({
               </div>
             </div>
           )}
+          {(playing || at > 0 || history.length > 1) && (
+            <div className="transport">
+              {playing ? (
+                <>
+                  <button onClick={() => toggle(!paused)}>
+                    {paused ? "Resume" : "Pause"}
+                  </button>
+                  <button
+                    onClick={() => {
+                      controls.current.skip = true;
+                      toggle(false);
+                    }}
+                  >
+                    Skip
+                  </button>
+                </>
+              ) : (
+                <button
+                  disabled={!at || busy}
+                  onClick={() => {
+                    showOriginal(false);
+                    begin();
+                    for (const event of version.events)
+                      player.current?.push(event);
+                  }}
+                >
+                  Replay
+                </button>
+              )}
+              {playing && (
+                <progress
+                  aria-label="Workflow steps"
+                  value={Math.min(labels.length, frame?.step ?? confirmed)}
+                  max={labels.length || 1}
+                />
+              )}
+              <button disabled={!at || busy} onClick={() => travel(at - 1)}>
+                Undo
+              </button>
+              <button
+                disabled={at === history.length - 1 || busy}
+                onClick={() => travel(at + 1)}
+              >
+                Redo
+              </button>
+              {isEditable &&
+                selectedLayer &&
+                state.pages[index]?.id === selectedLayer.pageId && (
+                  <>
+                    <span className="image-controls">
+                      <button onClick={() => edit("smaller")}>Smaller</button>
+                      <button onClick={() => edit("larger")}>Larger</button>
+                      <button onClick={() => edit("rotate")}>Rotate</button>
+                      <button onClick={() => edit("delete")}>
+                        Delete image
+                      </button>
+                    </span>
+                  </>
+                )}
+            </div>
+          )}
         </aside>
       </div>
-      <div className="transport">
-        {playing ? (
-          <>
-            <button onClick={() => toggle(!paused)}>
-              {paused ? "Resume" : "Pause"}
-            </button>
-            <button
-              onClick={() => {
-                controls.current.skip = true;
-                toggle(false);
-              }}
-            >
-              Skip
-            </button>
-          </>
-        ) : (
-          <button
-            disabled={!at || busy}
-            onClick={() => {
-              showOriginal(false);
-              begin();
-              for (const event of version.events) player.current?.push(event);
-            }}
-          >
-            Replay
-          </button>
-        )}
-        <progress
-          aria-label="Workflow steps"
-          value={Math.min(labels.length, frame?.step ?? confirmed)}
-          max={labels.length || 1}
-        />
-        <button disabled={!at || busy} onClick={() => travel(at - 1)}>
-          Undo
-        </button>
-        <button
-          disabled={at === history.length - 1 || busy}
-          onClick={() => travel(at + 1)}
-        >
-          Redo
-        </button>
-        {isEditable && selectedLayer && (
-          <>
-            <button onClick={() => edit("smaller")}>Smaller</button>
-            <button onClick={() => edit("larger")}>Larger</button>
-            <button onClick={() => edit("rotate")}>Rotate</button>
-            <button onClick={() => edit("delete")}>Delete image</button>
-          </>
-        )}
-      </div>
-      {request && <p className="truncate text-xs text-muted">{request}</p>}
     </div>
   );
 }

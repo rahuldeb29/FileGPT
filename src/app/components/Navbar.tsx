@@ -1,5 +1,6 @@
 "use client";
 
+import { FileGptLogo } from "./FileGptLogo";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ALL_TOOLS, POPULAR_TOOLS } from "../catalog";
@@ -65,23 +66,9 @@ export function Navbar() {
         <Link
           href="/"
           className="mr-2 flex shrink-0 items-center gap-2 rounded-lg text-ink xl:mr-4"
-          aria-label="FileForge home"
+          aria-label="FileGPT home"
         >
-          <svg
-            width="27"
-            height="27"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.65"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            <path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />
-          </svg>
-          <span className="hidden text-[21px] font-semibold tracking-tight min-[360px]:inline">
-            FileForge
-          </span>
+          <FileGptLogo width={128} className="w-24 min-[360px]:w-32" />
         </Link>
 
         <nav

@@ -1,37 +1,31 @@
 "use client";
-import { useState, useEffect } from "react";
-import { HomeWorkspace } from "./HomeWorkspace";
+import { useState, useEffect, useRef } from "react";
+import { HomeWorkspace, inspect, type Entry } from "./HomeWorkspace";
 import { CommandBar } from "./CommandBar";
 import { ImageStage } from "./ImageStage";
 import { DocumentOrganizer } from "./organizer/DocumentOrganizer";
 import { setIngestHandler } from "@/lib/ingest";
-import { UniversalDropzone } from "./UniversalDropzone";
+import { Attachments } from "./Attachments";
 import { formatBytes } from "@/core/limits";
 import { execute } from "@/lib/assistant";
 import { DocumentPreview } from "./DocumentPreview";
-import { detectDoc } from "@/lib/detectDoc";
-import type { DocItem } from "./DocWorkbench";
-function Results({ files }: { files: File[] }) {
-  const [items, load] = useState<DocItem[]>([]);
+function useAttachments(files: File[], enabled: boolean) {
+  const [items, load] = useState<Entry[]>([]);
   useEffect(() => {
+    if (!enabled || !files.length) return;
     let live = true;
     void Promise.all(
-      files.map(async (file, i) => {
-        const d = await detectDoc(file);
-        return {
-          file,
-          id: String(i),
-          ...(d.ok ? { kind: d.kind, bytes: d.bytes } : {}),
-        };
-      }),
-    ).then((v) => {
-      if (live) load(v);
+      files.map((file, i) => inspect({ file, id: String(i) })),
+    ).then((entries) => {
+      if (live) load(entries);
     });
     return () => {
       live = false;
     };
-  }, [files]);
-  return <DocumentPreview items={items} />;
+  }, [files, enabled]);
+  return files.map((file, i) =>
+    items[i]?.file === file ? items[i] : { id: String(i), file },
+  );
 }
 function Download({ file }: { file: File }) {
   const [url, set] = useState("");
@@ -69,6 +63,14 @@ export function Assistant({
     [recent, record] = useState<string[]>([]),
     [saved, save] = useState<string[]>([]);
   const files = history[at];
+  const picker = useRef<HTMLInputElement>(null);
+  const [job, working] = useState<AbortController>();
+  const [excluded, omit] = useState<File[]>([]);
+  useEffect(() => () => job?.abort(), [job]);
+  const replace = (next: File[]) => {
+    job?.abort();
+    setHistory([...history.slice(0, at), next]);
+  };
   const composition =
     files.length > 1 &&
     files.some((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name)) &&
@@ -92,11 +94,14 @@ export function Assistant({
       composition
         ? undefined
         : setIngestHandler((added) => {
+            job?.abort();
             setHistory((h) => [...h.slice(0, at), [...h[at], ...added]]);
           }),
-    [at, composition],
+    [at, composition, job],
   );
   const reset = () => {
+    job?.abort();
+    omit([]);
     if (files.length)
       archive((previous) =>
         [{ files, commands: recent }, ...previous].slice(0, 4),
@@ -126,40 +131,20 @@ export function Assistant({
       : files.length && files.every((f) => /\.pdf$/i.test(f.name))
         ? "pdf"
         : null;
-  const images = files.every((f) => /\.(jpg|jpeg|png|webp)$/i.test(f.name));
-  const items = files.map((file, n) => ({ file, id: String(n) }));
+  const images =
+    files.length > 0 &&
+    files.every((f) => /\.(jpg|jpeg|png|webp)$/i.test(f.name));
   const organizer = kind && at === 0;
+  const items = useAttachments(files, !organizer && !composition);
+  const selectedFiles = files.filter((file) => !excluded.includes(file));
   const sidebar = (
     <aside className="min-w-0 space-y-3 rounded-2xl border border-line bg-surface p-4 text-sm">
       <div className="flex justify-between font-semibold">
-        {organizer ? "Workspace" : "Files"}{" "}
+        Workspace{" "}
         <button className="text-ember" onClick={leave ?? reset}>
           {leave ? "Back" : "Start over"}
         </button>
       </div>
-      {!organizer && (
-        <>
-          {files.map((f, n) => (
-            <p className="truncate" key={n}>
-              {f.name}
-            </p>
-          ))}
-          <label className="block cursor-pointer rounded-lg border border-line p-2 text-center">
-            + Add files
-            <input
-              type="file"
-              multiple
-              className="sr-only"
-              onChange={(e) => {
-                const list = Array.from(e.target.files ?? []);
-                if (list.length)
-                  setHistory([...history.slice(0, at), [...files, ...list]]);
-                e.target.value = "";
-              }}
-            />
-          </label>
-        </>
-      )}
       <details open={!!sessions.length}>
         <summary className="cursor-pointer font-medium">
           Recent sessions
@@ -231,28 +216,20 @@ export function Assistant({
       </>
     );
   return (
-    <div
-      className={
-        organizer
-          ? "min-w-0"
-          : "grid min-w-0 gap-4 lg:grid-cols-[210px_minmax(0,1fr)]"
-      }
-    >
-      {!organizer && sidebar}
+    <div className="min-w-0">
       <section key={sessionId} className="min-w-0">
-        {!files.length && <UniversalDropzone busy={false} />}
-        {!organizer && (
-          <div className="flex flex-wrap gap-2">
-            {files.map((f, i) => (
-              <span
-                className="max-w-full truncate rounded-full border border-line bg-surface px-3 py-1 text-xs"
-                key={i}
-              >
-                {f.name}
-              </span>
-            ))}
-          </div>
-        )}
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          data-testid="file-input"
+          onChange={(e) => {
+            const added = Array.from(e.currentTarget.files ?? []);
+            if (added.length) replace([...files, ...added]);
+            e.currentTarget.value = "";
+          }}
+        />
         {kind && at === 0 ? (
           <DocumentOrganizer
             sidebar={sidebar}
@@ -271,18 +248,55 @@ export function Assistant({
         ) : (
           <>
             <CommandBar
-              files={files.map((f) => f.name)}
+              emptyDropzone={!files.length}
+              add={() => picker.current?.click()}
+              stop={
+                job
+                  ? () => {
+                      job.abort();
+                      working(undefined);
+                    }
+                  : undefined
+              }
+              files={selectedFiles.map((f) => f.name)}
+              attachments={
+                files.length > 0 && (
+                  <Attachments
+                    selection={{
+                      items,
+                      ids: items
+                        .filter((entry) => !excluded.includes(entry.file))
+                        .map((entry) => entry.id),
+                    }}
+                    startOver={leave ?? reset}
+                    remove={(id) =>
+                      replace(files.filter((_, i) => String(i) !== id))
+                    }
+                    change={(selection) => {
+                      omit(
+                        selection.items
+                          .filter((item) => !selection.ids.includes(item.id))
+                          .map((item) => item.file),
+                      );
+                      if (selection.items !== items)
+                        replace(selection.items.map((item) => item.file));
+                    }}
+                  />
+                )
+              }
               key={command}
               initial={command}
               save={saveCommand}
               suggestions={
-                images
-                  ? [
-                      "Convert all images to WebP",
-                      "Compress each image below 50 KB",
-                      "Remove the backgrounds from all images",
-                    ]
-                  : ["Merge these files", "Remove metadata and create a ZIP"]
+                !files.length
+                  ? []
+                  : images
+                    ? [
+                        "Convert all images to WebP",
+                        "Compress each image below 50 KB",
+                        "Remove the backgrounds from all images",
+                      ]
+                    : ["Merge these files", "Remove metadata and create a ZIP"]
               }
               run={async (plan, t) => {
                 if (!files.length) {
@@ -293,6 +307,8 @@ export function Assistant({
                   return go(Math.max(0, at - 1));
                 if (plan.length === 1 && plan[0].op === "redo")
                   return go(Math.min(history.length - 1, at + 1));
+                if (!selectedFiles.length)
+                  throw Error("Select at least one attachment.");
                 const ref = plan.some(
                   (p) => p.op === "place" || p.op === "scope",
                 )
@@ -302,10 +318,10 @@ export function Assistant({
                     );
                 const selected = ref
                   ? ref[1]
-                    ? files.filter(
+                    ? selectedFiles.filter(
                         (f) => f.name.toLowerCase() === ref[1].toLowerCase(),
                       )
-                    : files
+                    : selectedFiles
                         .slice(
                           ref[2].toLowerCase() === "last"
                             ? -1
@@ -314,10 +330,20 @@ export function Assistant({
                               : 0,
                         )
                         .slice(0, 1)
-                  : files;
+                  : selectedFiles;
                 if (ref && selected.length !== 1)
                   throw Error("Specify one attached file.");
-                const output = await execute(selected, plan);
+                const controller = new AbortController();
+                working(controller);
+                let output: File[];
+                try {
+                  output = await execute(selected, plan, controller.signal);
+                  if (controller.signal.aborted) return;
+                } finally {
+                  working((current) =>
+                    current === controller ? undefined : current,
+                  );
+                }
                 describe(
                   plan.map((p) => p.op).join(" → ") +
                     " · " +
@@ -335,14 +361,14 @@ export function Assistant({
               <div className="flex flex-wrap gap-3 text-sm">
                 {at > 0 && summary && <span role="status">{summary}</span>}
                 <button
-                  disabled={!at}
+                  disabled={!at || !!job}
                   className="disabled:opacity-40"
                   onClick={() => go(at - 1)}
                 >
                   Undo
                 </button>
                 <button
-                  disabled={at === history.length - 1}
+                  disabled={at === history.length - 1 || !!job}
                   className="disabled:opacity-40"
                   onClick={() => go(at + 1)}
                 >
@@ -353,10 +379,18 @@ export function Assistant({
               </div>
             )}
             {!!files.length && images && <ImageStage items={items} />}
-            {!!files.length && !images && <Results key={at} files={files} />}
+            {!!files.length && !images && (
+              <DocumentPreview key={at} items={items} />
+            )}
           </>
         )}
       </section>
+      {!organizer && (
+        <details className="mt-5">
+          <summary>Workflows and recent sessions</summary>
+          {sidebar}
+        </details>
+      )}
     </div>
   );
 }

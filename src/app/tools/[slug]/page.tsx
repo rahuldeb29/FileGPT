@@ -27,7 +27,7 @@ export async function generateMetadata({
   params,
 }: PageProps<"/tools/[slug]">): Promise<Metadata> {
   const tool = available((await params).slug);
-  return { title: `${tool.name} — FileForge`, description: tool.lead };
+  return { title: `${tool.name} — FileGPT`, description: tool.lead };
 }
 
 export default async function ToolPage({ params }: PageProps<"/tools/[slug]">) {

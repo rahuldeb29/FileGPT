@@ -1,19 +1,14 @@
 import Link from "next/link";
 import { AVAILABLE_TOOLS, POPULAR_TOOLS } from "../catalog";
 import { HashLink } from "./HashLink";
-import { AnvilMark } from "./icons";
+import { FileGptLogo } from "./FileGptLogo";
 
 export function Footer() {
   return (
     <footer className="border-t border-line bg-surface">
       <div className="mx-auto grid max-w-[1600px] gap-10 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
         <div>
-          <p className="flex items-center gap-2 text-lg font-bold text-ink">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-ember text-white">
-              <AnvilMark size={16} />
-            </span>
-            FileForge
-          </p>
+          <FileGptLogo width={192} className="w-48" />
           <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted">
             File tools that run in your browser. No uploads, no accounts, no
             tracking.
@@ -51,8 +46,8 @@ export function Footer() {
             Open files
           </HashLink>
         </nav>
-        <nav aria-label="FileForge">
-          <p className="text-sm font-semibold text-ink">FileForge</p>
+        <nav aria-label="FileGPT">
+          <p className="text-sm font-semibold text-ink">FileGPT</p>
           <ul className="mt-3 space-y-2 text-sm">
             <li>
               <Link href="/mcp" className="text-muted hover:text-ink">

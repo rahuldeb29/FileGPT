@@ -101,7 +101,7 @@ export function GlobalFileDrop() {
         )
           nav.current.router.push("/#workbench");
       } catch (err) {
-        console.error("FileForge: could not read the dropped files", err);
+        console.error("FileGPT: could not read the dropped files", err);
       }
     };
     const onPaste = (e: ClipboardEvent) => {

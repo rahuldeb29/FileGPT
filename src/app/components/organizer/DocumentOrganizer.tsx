@@ -1080,15 +1080,15 @@ export function DocumentOrganizer({
             !!loading.length ||
             (!state.order.length && !canUndo(history) && !canRedo(history))
           }
+          suggestionCategory={kind === "pdf" ? "pdf" : "powerpoint"}
           suggestions={
-            kind === "pdf"
-              ? [
-                  "Move the last page to the beginning",
-                  "Reverse the page order",
-                ]
+            state.order.length < 2
+              ? []
               : [
-                  "Move the selected slide to position two",
-                  "Remove slides 3 through 6",
+                  selected.length === 1
+                    ? "Move the selected " + noun.one + " to position two"
+                    : "Move the last " + noun.one + " to the beginning",
+                  "Reverse the " + noun.one + " order",
                 ]
           }
           run={async (plan, text) => {

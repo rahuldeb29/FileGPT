@@ -9,16 +9,15 @@ export default function Home() {
         className="home-studio mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-6"
         aria-labelledby="hero-title"
       >
-        <div className="home-heading sr-only">
+        <div className="home-heading text-center mb-5">
           <h1
             id="hero-title"
             className="text-3xl font-semibold tracking-tight text-balance sm:text-[2.5rem]"
           >
-            Your file tools, in one place
+            Tell your files what to do.
           </h1>
           <p className="mt-2 text-sm text-muted sm:text-base">
-            Open a file to preview it, choose a tool or tell the Assistant what
-            to do.
+            Compress. Convert. Edit. Merge. Just ask.
           </p>
         </div>
         <HomeWorkspace />

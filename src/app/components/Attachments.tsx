@@ -1,5 +1,17 @@
 "use client";
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useState } from "react";
+import { Modal } from "./organizer/Modal";
+import dynamic from "next/dynamic";
+const OfficeThumb = dynamic(() =>
+  import("./DocumentPreview").then((m) => m.OfficeThumb),
+);
+const PdfPreview = dynamic(() =>
+  import("./PdfCanvas").then((m) => m.PdfFileCanvas),
+);
+const Slide = dynamic(() => import("./DocumentPreview").then((m) => m.Pages));
+const Preview = dynamic(() =>
+  import("./DocumentPreview").then((m) => m.DocumentPreview),
+);
 import { formatBytes } from "@/core/limits";
 import { CrossIcon } from "./icons";
 import type { Entry, Selection } from "./HomeWorkspace";
@@ -25,10 +37,11 @@ function Thumb({ item }: { item: Entry }) {
           try {
             if (live) {
               const page = await pdf.doc.getPage(1);
+              const dims = page.getViewport({ scale: 1 });
               const canvas = await renderPage(
                 pdf.doc,
                 0,
-                90 / page.getViewport({ scale: 1 }).width,
+                144 / Math.max(dims.width, dims.height),
               );
               if (live) node.replaceChildren(canvas);
             }
@@ -41,23 +54,41 @@ function Thumb({ item }: { item: Entry }) {
       live = false;
     };
   }, [item]);
+  if (item.kind === "pptx" && item.bytes)
+    return (
+      <span className="slide-thumb shrink-0">
+        <Slide kind="pptx" file={item.file} bytes={item.bytes} thumbnail />
+      </span>
+    );
   return (
     <span
       data-source={item.id}
       className="grid shrink-0 place-items-center"
       ref={slot}
-    />
+    >
+      {item.bytes && (item.kind === "docx" || item.kind === "xlsx") ? (
+        <OfficeThumb kind={item.kind} file={item.file} bytes={item.bytes} />
+      ) : (
+        item.kind && (
+          <span className="format-icon">{item.kind.toUpperCase()}</span>
+        )
+      )}
+    </span>
   );
 }
 export function Attachments({
   selection: { items, ids },
   change,
   remove,
+  startOver,
 }: {
   selection: Selection;
   change: (selection: Selection) => void;
+  startOver: () => void;
   remove: (id: string) => void;
 }) {
+  const [advanced, manage] = useState(ids.length !== items.length);
+  const [preview, inspect] = useState<Entry>();
   function reorder(id: string, to: number) {
     const list = [...items],
       from = list.findIndex((x) => x.id === id);
@@ -66,11 +97,13 @@ export function Attachments({
     change({ items: list, ids });
   }
   return (
-    <div data-testid="file-queue">
+    <div data-testid="file-queue" data-advanced={advanced}>
       <ul data-testid="doc-files" className="forge-files">
         {items.map((i, index) => (
           <li
             key={i.id}
+            data-kind={i.kind}
+            data-included={ids.includes(i.id)}
             draggable
             onDragStart={(e) =>
               e.dataTransfer.setData("application/x-forge-id", i.id)
@@ -87,7 +120,7 @@ export function Attachments({
               (ids.includes(i.id) ? "border-line-strong" : "border-line")
             }
           >
-            {items.length > 1 && (
+            {advanced && items.length > 1 && (
               <input
                 type="checkbox"
                 className="size-3.5 shrink-0"
@@ -103,23 +136,41 @@ export function Attachments({
                 }
               />
             )}
-            <Thumb item={i} />
+
             <button
-              className="min-w-0 flex-1 py-2 text-left text-sm"
-              onClick={() => change({ items, ids: [i.id] })}
+              className="flex items-center gap-2 min-w-0 flex-1 py-2 text-left text-sm"
+              aria-label={"Preview " + i.file.name}
+              disabled={!i.bytes}
+              onClick={() => inspect(i)}
             >
-              <span className="block truncate font-medium" title={i.file.name}>
-                {i.file.name}
-              </span>
-              <span
-                className={i.error ? "text-xs text-bad" : "text-xs text-muted"}
-                data-testid="doc-file-kind"
-              >
-                {i.error ?? i.label ?? "Checking…"} · {formatBytes(i.file.size)}
-                {i.pages ? " · " + i.pages + " pages" : ""}
+              <Thumb
+                key={
+                  i.file.name + ":" + i.file.size + ":" + i.file.lastModified
+                }
+                item={i}
+              />
+              <span className="min-w-0">
+                <span
+                  className="block truncate font-medium"
+                  title={i.file.name}
+                >
+                  {i.file.name}
+                </span>
+                <span
+                  className={
+                    i.error
+                      ? "block truncate text-xs text-bad"
+                      : "block truncate text-xs text-muted"
+                  }
+                  data-testid="doc-file-kind"
+                >
+                  {i.error ?? i.label ?? "Checking…"}
+                  {i.pages ? " · " + i.pages + " pages" : ""} ·{" "}
+                  {formatBytes(i.file.size)}
+                </span>
               </span>
             </button>
-            {items.length > 1 && (
+            {advanced && items.length > 1 && (
               <div className="reorder flex flex-col">
                 <button
                   aria-label={"Move earlier " + i.file.name}
@@ -149,7 +200,49 @@ export function Attachments({
           </li>
         ))}
       </ul>
-      {items.length > 1 && ids.length !== items.length && (
+      <div className="file-controls">
+        <button
+          title="File selection"
+          aria-label="File selection"
+          className="attachment-options"
+          aria-expanded={advanced}
+          onClick={() => manage(!advanced)}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="5" cy="12" r="1.6" />
+            <circle cx="12" cy="12" r="1.6" />
+            <circle cx="19" cy="12" r="1.6" />
+          </svg>
+        </button>
+      </div>
+      {advanced && (
+        <div className="flex gap-3 text-xs items-center">
+          <span>
+            {ids.length} of {items.length} selected
+          </span>
+          <button className="ml-auto py-2" onClick={startOver}>
+            Start over
+          </button>
+        </div>
+      )}
+      {preview && (
+        <Modal
+          title={preview.file.name}
+          wide
+          onClose={() => inspect(undefined)}
+        >
+          {preview.pages && preview.bytes ? (
+            <PdfPreview
+              id={preview.id}
+              bytes={preview.bytes}
+              count={preview.pages}
+            />
+          ) : (
+            <Preview items={[preview]} />
+          )}
+        </Modal>
+      )}
+      {advanced && items.length > 1 && ids.length !== items.length && (
         <button
           className="min-h-10 text-sm text-ember-text"
           onClick={() =>

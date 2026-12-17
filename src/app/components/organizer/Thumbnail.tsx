@@ -459,7 +459,7 @@ function InsertButton({
       data-testid="org-insert"
       data-position={position}
       onClick={(e) => onInsert(position, e.currentTarget)}
-      className={`absolute top-1/2 z-10 hidden size-7 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong bg-surface text-ink-soft opacity-0 shadow-card transition-opacity group-hover/thumb:opacity-100 hover:border-ember hover:text-ember focus-visible:opacity-100 [@media(hover:hover)]:flex ${side === "left" ? "-left-[1.15rem]" : "-right-[1.15rem]"}`}
+      className={`absolute top-1/2 z-10 hidden size-7 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong bg-surface text-ink-soft opacity-0 shadow-card transition-opacity group-hover/thumb:opacity-100 hover:border-ember hover:text-ember focus-visible:opacity-100 [@media(hover:hover)]:flex ${side === "left" ? "-left-3 sm:-left-[1.15rem]" : "-right-3 sm:-right-[1.15rem]"}`}
     >
       <svg
         viewBox="0 0 24 24"

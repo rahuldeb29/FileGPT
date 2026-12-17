@@ -129,11 +129,14 @@ test("mobile drop and paste preserve selections and settings", async ({
   await expect(page.getByTestId("doc-files").locator("li")).toHaveCount(2);
   await expect(page.getByTestId("tool-zip-create")).toBeVisible();
   await expect(page.getByTestId("tool-resize")).toHaveCount(0);
+  await expect(page.locator(".rendered-page canvas")).toBeVisible();
   await shot(page, "mobile-mixed");
-  await page.getByRole("button", { name: /^text-3p.pdf/ }).click();
+  await page.getByLabel("File selection", { exact: true }).click();
+  await page.getByLabel("Include alpha.png").click();
+  await expect(page.getByLabel("Include alpha.png")).not.toBeChecked();
   await expect(page.getByTestId("tool-pdf-unlock")).toHaveCount(0);
   await expect(
-    page.getByTestId("document-preview").locator("img").first(),
+    page.getByTestId("document-preview").locator(".rendered-page canvas"),
   ).toBeVisible();
   await shot(page, "mobile-pdf");
   await page.getByTestId("tool-pdf-protect").click();

@@ -1,6 +1,6 @@
 import { MCPIntegrationCard } from "../components/MCPIntegrationCard";
 import { McpManifest } from "../components/McpManifest";
-export const metadata = { title: "MCP Integrations — FileForge" };
+export const metadata = { title: "MCP Integrations — FileGPT" };
 const args = [
   "/absolute/path/to/FileForge/mcp/launch.cjs",
   "/absolute/path/to/inbox",
@@ -18,7 +18,7 @@ export default function McpPage() {
           Your files. Your favorite AI assistant.
         </h1>
         <p className="leading-relaxed text-muted">
-          Give your assistant access to a dedicated folder. FileForge processes
+          Give your assistant access to a dedicated folder. FileGPT processes
           files on your machine and returns file names, sizes and relative
           output paths to the client.
         </p>
@@ -28,7 +28,7 @@ export default function McpPage() {
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted">
           <li>
             Install Node.js 22.18 or newer and run <code>npm ci</code> in the
-            FileForge repository, including development dependencies.
+            FileGPT repository, including development dependencies.
           </li>
           <li>
             Create an inbox with only the files you want to share. The client
