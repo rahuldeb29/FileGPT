@@ -1,0 +1,210 @@
+[WebServer] (node:28544) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 26 tests using 2 workers
+
+(node:7368) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:33484) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+PDF export 24784 bytes 2,7
+PDF export 78131 bytes 2,7
+PDF export 24784 bytes 2,7
+PDF export 78021 bytes 2,7
+  ok  1 [chromium] › tests\e2e\live.spec.ts:226:1 › Above-target result, retry, cancellation and reduced motion on mobile (47.4s)
+PDF export 24785 bytes 2,8
+PDF export 23424 bytes 2,8
+PDF export 24785 bytes 2,8
+  ok  2 [chromium] › tests\e2e\live.spec.ts:175:1 › Mixed placement, playback, follow-ups and byte-exact undo (1.0m)
+PDF export 16295 bytes 2
+PDF export 16310 bytes 2
+PDF export 7289 bytes 
+  ok  4 [chromium] › tests\e2e\live.spec.ts:294:1 › Assistant uses the same editable workspace and actual comparison (33.5s)
+  ok  3 [chromium] › tests\e2e\live.spec.ts:254:1 › Manual review, image handles, rotation and a new page (49.0s)
+  ok  5 [chromium] › tests\e2e\live.spec.ts:325:1 › Assistant combines decks and embeds the original logo (13.2s)
+  ok  6 [chromium] › tests\e2e\live.spec.ts:369:1 › Assistant extracts two pages into an editable Word file (16.3s)
+  ok  7 [chromium] › tests\e2e\live.spec.ts:394:1 › Excluded logo stays untouched during scoped image conversion and undo (12.1s)
+  ok  9 [chromium] › tests\e2e\live.spec.ts:448:1 › Workspace toolbar and drop surface at desktop and narrow widths (7.2s)
+  ok 10 [chromium] › tests\e2e\live.spec.ts:465:1 › A failed later step leaves the merged PDF available (16.2s)
+  ok  8 [chromium] › tests\e2e\live.spec.ts:422:1 › Office conversion feeds a mixed PDF merge and compression (31.9s)
+PNG pipeline bytes 3212 2046 2046
+  ok 12 [chromium] › tests\e2e\workspace.spec.ts:60:1 › home PNG to WebP, compression and lossless metadata removal (41.8s)
+  x  11 [chromium] › tests\e2e\live.spec.ts:490:1 › Composer, fitted mixed-size pages and exported final positions (38.3s)
+(node:42528) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 14 [chromium] › tests\e2e\workspace.spec.ts:147:1 › Assistant acts on selection and undo restores the original (10.8s)
+PDF compression bytes 4780160 623108
+  ok 15 [chromium] › tests\e2e\workspace.spec.ts:159:1 › homepage PDF compression returns a readable two page file (40.8s)
+  ok 16 [chromium] › tests\e2e\workspace.spec.ts:173:1 › mixed inputs assemble a PDF without changing the route (10.0s)
+  ok 17 [chromium] › tests\e2e\workspace.spec.ts:188:1 › multi-part Assistant plan trims the last two pages of a merge (13.7s)
+report-a.docx 105420
+  ok 18 [chromium] › tests\e2e\workspace.spec.ts:217:3 › home preview and export report-a.docx (9.3s)
+sales.xlsx 1980
+  ok 19 [chromium] › tests\e2e\workspace.spec.ts:217:3 › home preview and export sales.xlsx (11.8s)
+  x  13 [chromium] › tests\e2e\workspace.spec.ts:116:1 › mobile drop and paste preserve selections and settings (1.6m)
+(node:48688) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+forge-audio.wav 20682
+  ok 21 [chromium] › tests\e2e\workspace.spec.ts:217:3 › home preview and export forge-audio.wav (57.9s)
+  x  20 [chromium] › tests\e2e\workspace.spec.ts:217:3 › home preview and export deck-a.pptx (1.6m)
+(node:22084) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 23 [chromium] › tests\e2e\workspace.spec.ts:244:1 › retains organizer changes when switching tools (22.9s)
+  ok 24 [chromium] › tests\e2e\workspace.spec.ts:263:1 › fill an existing PDF text widget and continue without adding another field (21.6s)
+forge-video.mp4 61751
+  ok 22 [chromium] › tests\e2e\workspace.spec.ts:217:3 › home preview and export forge-video.mp4 (1.2m)
+  ok 25 [chromium] › tests\e2e\workspace.spec.ts:292:1 › keeps the native PDF edit and undo history across tools (24.6s)
+  x  26 [chromium] › tests\e2e\workspace.spec.ts:323:1 › a single mobile presentation opens with slide export controls (14.8s)
+
+
+  1) [chromium] › tests\e2e\live.spec.ts:490:1 › Composer, fitted mixed-size pages and exported final positions 
+
+    TypeError: Cannot read properties of undefined (reading 'length')
+
+      557 |       .map((obj) =>
+      558 |         Buffer.from(
+    > 559 |           decodePDFRawStream(doc.context.lookup(obj) as PDFRawStream).decode(),
+          |           ^
+      560 |         ).toString(),
+      561 |       )
+      562 |       .join("");
+        at Stream (C:\Users\91883\Downloads\Telegram Desktop\FileForge\node_modules\pdf-lib\src\core\streams\Stream.ts:39:66)
+        at exports.decodePDFRawStream (C:\Users\91883\Downloads\Telegram Desktop\FileForge\node_modules\pdf-lib\src\core\streams\decode.ts:49:28)
+        at map (C:\Users\91883\Downloads\Telegram Desktop\FileForge\tests\e2e\live.spec.ts:559:11)
+        at content (C:\Users\91883\Downloads\Telegram Desktop\FileForge\tests\e2e\live.spec.ts:557:8)
+        at from (C:\Users\91883\Downloads\Telegram Desktop\FileForge\tests\e2e\live.spec.ts:564:57)
+        at C:\Users\91883\Downloads\Telegram Desktop\FileForge\tests\e2e\live.spec.ts:564:26
+
+    Error Context: test-results\workbench\live-Composer-fitted-mixed-5488f-nd-exported-final-positions-chromium\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\workbench\live-Composer-fitted-mixed-5488f-nd-exported-final-positions-chromium\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\workbench\live-Composer-fitted-mixed-5488f-nd-exported-final-positions-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › tests\e2e\workspace.spec.ts:116:1 › mobile drop and paste preserve selections and settings 
+
+    Test timeout of 90000ms exceeded.
+
+    Error: locator.uncheck: Test timeout of 90000ms exceeded.
+    Call log:
+      - waiting for getByLabel('Include alpha.png')
+        - locator resolved to <input checked type="checkbox" class="size-3.5 shrink-0" aria-label="Include alpha.png"/>
+      - attempting click action
+        - waiting for element to be visible, enabled and stable
+        - element is visible, enabled and stable
+        - scrolling into view if needed
+        - done scrolling
+        - performing click action
+        - click action done
+        - waiting for scheduled navigations to finish
+        - navigations have finished
+
+
+      132 |   await shot(page, "mobile-mixed");
+      133 |   await page.getByLabel("File selection", { exact: true }).click();
+    > 134 |   await page.getByLabel("Include alpha.png").uncheck();
+          |                                              ^
+      135 |   await expect(page.getByTestId("tool-pdf-unlock")).toHaveCount(0);
+      136 |   await expect(
+      137 |     page.getByTestId("document-preview").locator(".rendered-page canvas"),
+        at C:\Users\91883\Downloads\Telegram Desktop\FileForge\tests\e2e\workspace.spec.ts:134:46
+
+    Error Context: test-results\workbench\workspace-mobile-drop-and--f4e95-rve-selections-and-settings-chromium\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\workbench\workspace-mobile-drop-and--f4e95-rve-selections-and-settings-chromium\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\workbench\workspace-mobile-drop-and--f4e95-rve-selections-and-settings-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [chromium] › tests\e2e\workspace.spec.ts:217:3 › home preview and export deck-a.pptx ──────────
+
+    Test timeout of 90000ms exceeded.
+
+    Error: locator.click: Test timeout of 90000ms exceeded.
+    Call log:
+      - waiting for getByTestId('tool-pptx-to-pdf')
+        - locator resolved to <button type="button" data-testid="tool-pptx-to-pdf" class="flex min-h-14 min-w-0 items-center gap-2 rounded-lg border border-line bg-surface px-2 py-2 text-left text-sm font-medium transition hover:border-ember hover:text-ember-text sm:px-3">…</button>
+      - attempting click action
+        2 × waiting for element to be visible, enabled and stable
+          - element is visible, enabled and stable
+          - scrolling into view if needed
+          - done scrolling
+          - <div class="absolute top-1/2 left-1/2 transition-transform duration-200 motion-reduce:transition-none">…</div> from <div data-single="true" class="home-files grid min-w-0 gap-4 rounded-xl border border-line bg-surface p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(290px,32%)]">…</div> subtree intercepts pointer events
+        - retrying click action
+        - waiting 20ms
+        2 × waiting for element to be visible, enabled and stable
+          - element is visible, enabled and stable
+          - scrolling into view if needed
+          - done scrolling
+          - <div class="absolute top-1/2 left-1/2 transition-transform duration-200 motion-reduce:transition-none">…</div> from <div data-single="true" class="home-files grid min-w-0 gap-4 rounded-xl border border-line bg-surface p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(290px,32%)]">…</div> subtree intercepts pointer events
+        - retrying click action
+          - waiting 100ms
+        133 × waiting for element to be visible, enabled and stable
+            - element is visible, enabled and stable
+            - scrolling into view if needed
+            - done scrolling
+            - <div class="absolute top-1/2 left-1/2 transition-transform duration-200 motion-reduce:transition-none">…</div> from <div data-single="true" class="home-files grid min-w-0 gap-4 rounded-xl border border-line bg-surface p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(290px,32%)]">…</div> subtree intercepts pointer events
+          - retrying click action
+            - waiting 500ms
+        - waiting for element to be visible, enabled and stable
+
+
+      229 |       await expect(original.getByLabel("Worksheet")).toBeVisible();
+      230 |     else if (expected)
+    > 231 |       await expect(original.getByTestId("org-frame").first()).toBeVisible();
+          |                                          ^
+      232 |     else await expect(original.locator("video,audio")).toBeVisible();
+      233 |     await page.getByTestId("tool-" + op).click();
+      234 |     if (op === "audio-convert")
+        at C:\Users\91883\Downloads\Telegram Desktop\FileForge\tests\e2e\workspace.spec.ts:231:42
+
+    Error Context: test-results\workbench\workspace-home-preview-and-export-deck-a-pptx-chromium\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\workbench\workspace-home-preview-and-export-deck-a-pptx-chromium\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\workbench\workspace-home-preview-and-export-deck-a-pptx-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [chromium] › tests\e2e\workspace.spec.ts:323:1 › a single mobile presentation opens with slide export controls 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      54 |       () => document.documentElement.scrollWidth <= innerWidth,
+      55 |     ),
+    > 56 |   ).toBe(true);
+         |     ^
+      57 |   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      58 |   await page.screenshot({ path: "qa/" + name + ".png" });
+      59 | }
+        at shot (C:\Users\91883\Downloads\Telegram Desktop\FileForge\tests\e2e\workspace.spec.ts:56:5)
+        at C:\Users\91883\Downloads\Telegram Desktop\FileForge\tests\e2e\workspace.spec.ts:337:3
+
+    Error Context: test-results\workbench\workspace-a-single-mobile--f3ff9--with-slide-export-controls-chromium\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\workbench\workspace-a-single-mobile--f3ff9--with-slide-export-controls-chromium\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\workbench\workspace-a-single-mobile--f3ff9--with-slide-export-controls-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4 failed
+    [chromium] › tests\e2e\live.spec.ts:490:1 › Composer, fitted mixed-size pages and exported final positions 
+    [chromium] › tests\e2e\workspace.spec.ts:116:1 › mobile drop and paste preserve selections and settings 
+    [chromium] › tests\e2e\workspace.spec.ts:217:3 › home preview and export deck-a.pptx ───────────
+    [chromium] › tests\e2e\workspace.spec.ts:323:1 › a single mobile presentation opens with slide export controls 
+  22 passed (9.4m)

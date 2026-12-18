@@ -1,0 +1,15 @@
+
+> fileforge@0.1.0 test
+> vitest run --pool=threads --maxWorkers=1 --no-isolate --testTimeout=60000
+
+
+ RUN  v5.1.2 C:/Users/91883/Downloads/Telegram Desktop/FileForge
+
+(node:10016) ExperimentalWarning: Importing JSON modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+ Test Files  17 passed (17)
+      Tests  657 passed (657)
+   Start at  11:43:41
+   Duration  225.10s (tests 90%, import 6%, transform 4%)
+

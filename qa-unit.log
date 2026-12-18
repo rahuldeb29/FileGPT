@@ -1,0 +1,62 @@
+
+> fileforge@0.1.0 test
+> vitest run --maxWorkers=2 --testTimeout=30000
+
+
+ RUN  v5.1.2 C:/Users/91883/Downloads/Telegram Desktop/FileForge
+
+(node:15332) ExperimentalWarning: Importing JSON modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:24556) ExperimentalWarning: Importing JSON modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:18920) ExperimentalWarning: Importing JSON modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:22984) ExperimentalWarning: Importing JSON modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:29212) ExperimentalWarning: Importing JSON modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:22236) ExperimentalWarning: Importing JSON modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ ❯ tests/unit/commands.test.ts (203 tests | 1 failed) 1664ms
+   × follow up 365ms
+(node:13112) ExperimentalWarning: Importing JSON modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:45400) ExperimentalWarning: Importing JSON modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[vitest-pool]: Failed to terminate forks worker for test files C:/Users/91883/Downloads/Telegram Desktop/FileForge/tests/unit/workerClient.test.ts. Error: kill EPERM
+    at ChildProcess.kill (node:internal/child_process:512:26)
+    at ForksPoolWorker.stop (file:///C:/Users/91883/Downloads/Telegram%20Desktop/FileForge/node_modules/vitest/dist/chunks/index.6pLw0FLK.js:5628:8)
+    at file:///C:/Users/91883/Downloads/Telegram%20Desktop/FileForge/node_modules/vitest/dist/chunks/index.6pLw0FLK.js:5410:118
+    at Traces.$ (file:///C:/Users/91883/Downloads/Telegram%20Desktop/FileForge/node_modules/vitest/dist/traces.js:143:27)
+    at PoolRunner.stop (file:///C:/Users/91883/Downloads/Telegram%20Desktop/FileForge/node_modules/vitest/dist/chunks/index.6pLw0FLK.js:5410:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5) {
+  errno: -4048,
+  code: 'EPERM',
+  syscall: 'kill'
+}
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/commands.test.ts > follow up
+Error: Export the current order before running that file operation.
+ ❯ organize src/core/assistant.ts:471:15
+    469|       }
+    470|       default:
+    471|         throw Error(
+       |               ^
+    472|           "Export the current order before running that file operation…
+    473|         );
+ ❯ result tests/unit/commands.test.ts:32:10
+ ❯ tests/unit/commands.test.ts:116:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 16 passed (17)
+      Tests  1 failed | 656 passed (657)
+   Start at  11:38:18
+   Duration  279.59s (tests 67%, import 30%, transform 2%)
+
+    Isolate  17 workers spawned · ~2.37s startup each (spawn + environment, per file)
+             at least ~17.74s faster with isolate: false — reuses workers across files instead of one per file
+

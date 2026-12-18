@@ -1,0 +1,68 @@
+[WebServer] (node:4772) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 13 tests using 2 workers
+
+(node:19124) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:28976) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  2 [chromium] › tests\e2e\assistant.spec.ts:30:3 › Assistant Word print download (18.0s)
+  ok  1 [chromium] › tests\e2e\assistant.spec.ts:30:3 › Assistant Image chain download (19.7s)
+PDF export 24784 bytes 2,7
+PDF export 24784 bytes 2,7
+PDF export 78133 bytes 2,7
+PDF export 24784 bytes 2,8
+PDF export 78031 bytes 2,7
+  ok  4 [chromium] › tests\e2e\live.spec.ts:226:1 › Above-target result, retry, cancellation and reduced motion on mobile (59.7s)
+PDF export 23423 bytes 2,8
+PDF export 24784 bytes 2,8
+  ok  3 [chromium] › tests\e2e\live.spec.ts:175:1 › Mixed placement, playback, follow-ups and byte-exact undo (1.2m)
+PDF export 16294 bytes 2
+PDF export 16309 bytes 2
+  ok  6 [chromium] › tests\e2e\live.spec.ts:294:1 › Assistant uses the same editable workspace and actual comparison (53.8s)
+PDF export 7288 bytes 
+  ok  7 [chromium] › tests\e2e\live.spec.ts:448:1 › Workspace toolbar and drop surface at desktop and narrow widths (6.8s)
+  ok  5 [chromium] › tests\e2e\live.spec.ts:254:1 › Manual review, image handles, rotation and a new page (1.2m)
+  ok  8 [chromium] › tests\e2e\live.spec.ts:490:1 › Composer, fitted mixed-size pages and exported final positions (1.3m)
+  ok 10 [chromium] › tests\e2e\workspace.spec.ts:116:1 › mobile drop and paste preserve selections and settings (19.0s)
+report-a.docx 105420
+  ok 11 [chromium] › tests\e2e\workspace.spec.ts:219:3 › home preview and export report-a.docx (13.7s)
+sales.xlsx 1979
+  ok 12 [chromium] › tests\e2e\workspace.spec.ts:219:3 › home preview and export sales.xlsx (8.6s)
+deck-a.pptx 657061
+  ok 13 [chromium] › tests\e2e\workspace.spec.ts:219:3 › home preview and export deck-a.pptx (7.3s)
+  x   9 [chromium] › tests\e2e\live.spec.ts:750:1 › Drop and paste into the composer, cancel a drag and export an image-sized page (3.1m)
+
+
+  1) [chromium] › tests\e2e\live.spec.ts:750:1 › Drop and paste into the composer, cancel a drag and export an image-sized page 
+
+    Test timeout of 180000ms exceeded.
+
+    Error: locator.selectOption: Test timeout of 180000ms exceeded.
+    Call log:
+      - waiting for getByLabel('Page size', { exact: true })
+
+
+      798 |   await page.getByLabel("Playback speed").selectOption("Instant");
+      799 |   await page.getByLabel("New page settings").click();
+    > 800 |   await page.getByLabel("Page size", { exact: true }).selectOption("image");
+          |                                                       ^
+      801 |   await page.getByLabel("Margin (pt)").fill("12");
+      802 |   await page.getByLabel("Margin (pt)").press("Escape");
+      803 |   await send(page, "Add @Lake.png after page 2");
+        at C:\Users\91883\Downloads\Telegram Desktop\FileForge\tests\e2e\live.spec.ts:800:55
+
+    Error Context: test-results\final\live-Drop-and-paste-into-t-89a26--export-an-image-sized-page-chromium\error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\final\live-Drop-and-paste-into-t-89a26--export-an-image-sized-page-chromium\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\final\live-Drop-and-paste-into-t-89a26--export-an-image-sized-page-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium] › tests\e2e\live.spec.ts:750:1 › Drop and paste into the composer, cancel a drag and export an image-sized page 
+  12 passed (6.1m)
