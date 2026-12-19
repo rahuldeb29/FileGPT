@@ -1,6 +1,24 @@
 import { it, expect } from "vitest";
 import { compileWorkflow, selectionFor } from "@/core/workflow";
 import { parseCommand } from "@/core/assistant";
+it("maps the workspace suggestions to validated local document tasks", () => {
+  expect(
+    compileWorkflow(["pdf"], parseCommand("Compress this PDF"))[0].tasks,
+  ).toMatchObject([{ id: "pdf-compress", params: { preset: "balanced" } }]);
+  expect(
+    compileWorkflow(["pdf", "pdf"], parseCommand("Merge these PDFs"))[0].tasks,
+  ).toMatchObject([{ id: "pdf-merge", indices: [0, 1] }]);
+  expect(
+    compileWorkflow(
+      ["png", "jpeg"],
+      parseCommand("Convert these images to PDF"),
+    )[0].tasks,
+  ).toMatchObject([{ id: "images-to-pdf", indices: [0, 1], output: ["pdf"] }]);
+  expect(() =>
+    compileWorkflow(["pdf"], parseCommand("Convert these images to PDF")),
+  ).toThrow();
+});
+
 it("plans mixed Office files through a PDF merge to compression", () => {
   const stages = compileWorkflow(
     ["xlsx", "pdf", "docx"],

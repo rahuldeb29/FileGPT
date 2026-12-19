@@ -817,7 +817,7 @@ export async function compressPdf(
     );
   if (missed)
     notes.push(
-      "Above target. Try a larger limit or explicitly allow page rasterization in Extreme settings.",
+      "The requested size could not be reached with these settings. Try a larger limit.",
     );
   if (base.failed)
     notes.push(

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { ALL_TOOLS, CATEGORIES, categoryLabel, searchTools } from "../catalog";
+import { ALL_TOOLS, categoryLabel, searchTools } from "../catalog";
 import { CategoryFilter, type CategoryValue } from "./CategoryFilter";
 import { SearchIcon } from "./icons";
 import { ToolCard } from "./ToolCard";
@@ -14,6 +14,20 @@ const HASH_QUERY: Record<string, string> = {
   "#edit": "edit",
 };
 
+const featured = [
+  "merge-pdf",
+  "compress-pdf",
+  "edit-pdf",
+  "jpg-to-pdf",
+  "pdf-to-word",
+  "compress-image",
+  "merge-powerpoint",
+  "create-zip",
+];
+function priority(slug: string) {
+  const rank = featured.indexOf(slug);
+  return rank < 0 ? featured.length : rank;
+}
 const subscribeHash = (cb: () => void) => {
   window.addEventListener("hashchange", cb);
   return () => window.removeEventListener("hashchange", cb);
@@ -39,20 +53,12 @@ export function ToolGrid() {
       ? ALL_TOOLS
       : ALL_TOOLS.filter((t) => t.category === category);
   const shown = searchTools(query, inCategory);
-  const available = shown.filter((t) => t.status === "available");
+  const available = shown
+    .filter((t) => t.status === "available")
+    .sort((a, b) => priority(a.slug) - priority(b.slug));
   const planned = shown.filter((t) => t.status === "planned");
 
-  const counts = Object.fromEntries([
-    ["all", ALL_TOOLS.length],
-    ...CATEGORIES.map((c) => [
-      c.id,
-      ALL_TOOLS.filter((t) => t.category === c.id).length,
-    ]),
-  ]) as Record<CategoryValue, number>;
-
-  const grid =
-    "grid gap-3 min-[480px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 min-[1600px]:grid-cols-5 min-[1800px]:grid-cols-6";
-
+  const grid = "library-grid";
   return (
     <div>
       {/* Anchors for the navigation shortcuts. */}
@@ -65,13 +71,10 @@ export function ToolGrid() {
         />
       ))}
 
-      <div className="flex flex-col gap-5">
-        <CategoryFilter
-          value={category}
-          onChange={setCategory}
-          counts={counts}
-        />
-        <div className="mx-auto w-full max-w-xl">
+      <div className="library-toolbar">
+        <h2 id="tools-title">All tools</h2>
+        <CategoryFilter value={category} onChange={setCategory} />
+        <div className="library-search">
           <label htmlFor="tool-search" className="sr-only">
             Search tools
           </label>
@@ -85,18 +88,21 @@ export function ToolGrid() {
               type="search"
               value={query}
               onChange={(e) => setTyped({ hash, value: e.currentTarget.value })}
-              placeholder="Search by name, format or task — e.g. “png”, “smaller”, “pdf”"
+              placeholder="Search tools"
               data-testid="tool-search"
-              className="w-full rounded-lg border border-line-strong bg-surface py-2.5 pr-4 pl-10 text-[15px] text-ink placeholder:text-muted focus:border-ember focus:outline-none"
+              className="w-full rounded-lg border border-line bg-surface py-2 pr-3 pl-10 text-sm text-ink placeholder:text-muted focus:border-ember focus:outline-none"
             />
           </div>
         </div>
       </div>
 
-      <div className="mt-8 space-y-10" aria-live="polite">
+      <div className="mt-4 space-y-6">
+        <span className="sr-only" role="status">
+          {available.length} available tools
+        </span>
         {available.length > 0 && (
           <div>
-            <h3 className="mb-3 text-sm font-semibold text-ink">
+            <h3 className="sr-only">
               Available now{" "}
               <span className="font-normal text-muted">
                 · runs on your device

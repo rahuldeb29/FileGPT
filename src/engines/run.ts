@@ -22,6 +22,8 @@ import type {
 
 /** Capabilities that need a platform (canvas in the browser worker, sharp in tests). */
 export interface Platform {
+  /** The browser can present a validated file alongside an unmet Office target. */
+  retainOfficeOutput?: boolean;
   qpdf?: import("./security").Qpdf;
   toPng(bytes: Uint8Array, mime: string): Promise<Uint8Array>;
   recodeJpeg(
@@ -248,6 +250,7 @@ async function execute(
           ? {
               effort: p.effort as import("@/core/compress/targetSize").Effort,
               targetBytes: Math.round(Number(p.targetKB) * 1024),
+              retainOutput: platform.retainOfficeOutput,
             }
           : { level: compressLevel(p, oc.OFFICE_PRESETS) },
         platform,

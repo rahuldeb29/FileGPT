@@ -2,6 +2,8 @@
 import { useState, useEffect, useRef } from "react";
 import { HomeWorkspace, inspect, type Entry } from "./HomeWorkspace";
 import { CommandBar } from "./CommandBar";
+import { storeWorkflows, useSavedWorkflows } from "./WorkflowPicker";
+import { ProcessingStatus } from "./ProcessingStatus";
 import { ImageStage } from "./ImageStage";
 import { DocumentOrganizer } from "./organizer/DocumentOrganizer";
 import { setIngestHandler } from "@/lib/ingest";
@@ -60,11 +62,12 @@ export function Assistant({
   const [history, setHistory] = useState<File[][]>([initial]),
     [at, go] = useState(0),
     [command, set] = useState(prompt),
-    [recent, record] = useState<string[]>([]),
-    [saved, save] = useState<string[]>([]);
+    [recent, record] = useState<string[]>([]);
+  const saved = useSavedWorkflows();
   const files = history[at];
   const picker = useRef<HTMLInputElement>(null);
   const [job, working] = useState<AbortController>();
+  const [activity, updateActivity] = useState("");
   const [excluded, omit] = useState<File[]>([]);
   useEffect(() => () => job?.abort(), [job]);
   const replace = (next: File[]) => {
@@ -82,13 +85,6 @@ export function Assistant({
     [],
   );
   const [sessionId, switchSession] = useState(0);
-  useEffect(() => {
-    try {
-      const list = JSON.parse(localStorage.getItem("forge.commands") || "[]");
-      if (Array.isArray(list))
-        queueMicrotask(() => save(list.filter((v) => typeof v === "string")));
-    } catch {}
-  }, []);
   useEffect(
     () =>
       composition
@@ -120,8 +116,7 @@ export function Assistant({
   };
   const saveCommand = (t: string) => {
     const next = [t, ...saved.filter((v) => v !== t)].slice(0, 12);
-    save(next);
-    localStorage.setItem("forge.commands", JSON.stringify(next));
+    storeWorkflows(next);
   };
   const remember = (t: string) =>
     record((r) => [t, ...r.filter((v) => v !== t)].slice(0, 6));
@@ -284,8 +279,7 @@ export function Assistant({
                   />
                 )
               }
-              key={command}
-              initial={command}
+              draft={[command, set]}
               save={saveCommand}
               suggestions={
                 !files.length
@@ -296,7 +290,21 @@ export function Assistant({
                         "Compress each image below 50 KB",
                         "Remove the backgrounds from all images",
                       ]
-                    : ["Merge these files", "Remove metadata and create a ZIP"]
+                    : [
+                        ...(selectedFiles.length > 1 &&
+                        selectedFiles.every(
+                          (file) =>
+                            /\.(docx|xlsx)$/i.test(file.name) &&
+                            file.name.split(".").pop()?.toLowerCase() ===
+                              selectedFiles[0].name
+                                .split(".")
+                                .pop()
+                                ?.toLowerCase(),
+                        )
+                          ? ["Merge these files"]
+                          : []),
+                        "Create a ZIP",
+                      ]
               }
               run={async (plan, t) => {
                 if (!files.length) {
@@ -334,10 +342,24 @@ export function Assistant({
                 if (ref && selected.length !== 1)
                   throw Error("Specify one attached file.");
                 const controller = new AbortController();
+                updateActivity("Preparing your files…");
                 working(controller);
                 let output: File[];
                 try {
-                  output = await execute(selected, plan, controller.signal);
+                  output = await execute(
+                    selected,
+                    plan,
+                    controller.signal,
+                    (event) => {
+                      if (controller.signal.aborted) return;
+                      if (event.type === "progress")
+                        updateActivity(event.message);
+                      if (event.type === "step")
+                        updateActivity(
+                          "Processing step " + (event.index + 1) + "…",
+                        );
+                    },
+                  );
                   if (controller.signal.aborted) return;
                 } finally {
                   working((current) =>
@@ -357,6 +379,7 @@ export function Assistant({
                 remember(t);
               }}
             />
+            {job && <ProcessingStatus label={activity} />}
             {!!files.length && (
               <div className="flex flex-wrap gap-3 text-sm">
                 {at > 0 && summary && <span role="status">{summary}</span>}

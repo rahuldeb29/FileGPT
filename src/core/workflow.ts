@@ -180,9 +180,14 @@ export function compileWorkflow(kinds: UKind[], plan: Plan): Stage[] {
           params = step.op === "scanWord" ? { mode: "ocr" } : {};
           output = kinds.map(() => "docx");
           break;
+        case "imagesPdf":
+          id = "images-to-pdf";
+          output = ["pdf"];
+          break;
+        case "balancedPdf":
         case "strongPdf":
           id = "pdf-compress";
-          params = { preset: "max" };
+          params = { preset: step.op === "balancedPdf" ? "balanced" : "max" };
           break;
         case "background":
           id = "image-background";

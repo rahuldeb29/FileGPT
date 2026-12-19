@@ -9,6 +9,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    // Playwright trace bundles include copies of application and third-party JS.
+    "test-results/**",
     ".model-cache/**",
     "public/qpdf/**",
     "public/ocr/**",

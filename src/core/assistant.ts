@@ -45,6 +45,8 @@ const step = z.discriminatedUnion("op", [
       "word",
       "scanWord",
       "strongPdf",
+      "balancedPdf",
+      "imagesPdf",
       "pdf",
     ]),
   }),
@@ -190,6 +192,14 @@ export function parseCommand(text: string): Plan {
         )
       )
         return { op: "word" };
+      if (/^compress (?:this |my |the |a )?pdf$/.test(s))
+        return { op: "balancedPdf" };
+      if (
+        /^(?:convert )?(?:these |my |all |the )?(?:images?|photos?) to (?:a |one )?pdf$/.test(
+          s,
+        )
+      )
+        return { op: "imagesPdf" };
       const pic = imageInstruction(s, continued);
       continued = !!pic;
       if (pic) return pic;

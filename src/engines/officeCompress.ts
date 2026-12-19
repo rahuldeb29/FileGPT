@@ -181,6 +181,7 @@ export async function compressOffice(
   opts: {
     level?: CompressLevel;
     targetBytes?: number;
+    retainOutput?: boolean;
     effort?: import("@/core/compress/targetSize").Effort;
   },
   codec: OfficeImageCodec,
@@ -231,7 +232,9 @@ export async function compressOffice(
   }
   const useOriginal = b.bytes.length >= original;
   const outBytes = useOriginal ? input.bytes.slice() : b.bytes;
-  if (opts.targetBytes && outBytes.length > opts.targetBytes) {
+  const missed =
+    opts.targetBytes !== undefined && outBytes.length > opts.targetBytes;
+  if (opts.targetBytes && missed && !opts.retainOutput) {
     throw new JobFailure(
       jobError(
         "TARGET_UNREACHABLE",
@@ -273,6 +276,13 @@ export async function compressOffice(
     ],
     notes,
     facts: {
+      ...(opts.retainOutput && opts.targetBytes
+        ? {
+            "Target bytes": opts.targetBytes,
+            "Target met": missed ? "No" : "Yes",
+            "Output bytes": outBytes.length,
+          }
+        : {}),
       "Images optimised": useOriginal ? "0" : `${b.recoded} / ${b.images}`,
       ...(b.level.quality ? { Quality: b.level.quality } : {}),
     },

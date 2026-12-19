@@ -1,4 +1,5 @@
 "use client";
+import { download } from "@/lib/download";
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,6 +19,7 @@ import type { InlineWorkspace } from "./Workbench";
 import { FilePreview } from "./FilePreview";
 import { CommandBar } from "./CommandBar";
 import { ToolIcon } from "./ToolIcon";
+import { ProcessingStatus } from "./ProcessingStatus";
 import { Attachments } from "./Attachments";
 
 const loading = () => (
@@ -139,13 +141,6 @@ function Picture({ item }: { item: Entry }) {
     loading()
   );
 }
-function download(file: File) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(file);
-  a.download = file.name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-}
 export function HomeWorkspace({
   initialFiles,
   initialCommand,
@@ -177,12 +172,9 @@ export function HomeWorkspace({
   const generation = useRef(0);
   const request = useRef<AbortController | null>(null);
   const [activity, setActivity] = useState("");
-  const [recovery, setRecovery] = useState<File[]>([]);
   function observe(id: number) {
     let count = 0;
-    let last: File[] = [];
     setActivity("");
-    setRecovery([]);
     return (e: WorkflowEvent) => {
       if (id !== generation.current) return;
       if (e.type === "started") count = e.stages.length;
@@ -193,13 +185,10 @@ export function HomeWorkspace({
             : e.op.replace(/([A-Z])/g, " $1").toLowerCase();
         setActivity("Step " + (e.index + 1) + " of " + count + " · " + label);
       }
-      if (e.type === "committed") last = e.files;
-      if (e.type === "failed") setRecovery(last);
     };
   }
   const cancel = useCallback(() => {
     setActivity("");
-    setRecovery([]);
     generation.current++;
     request.current?.abort();
     request.current = null;
@@ -424,76 +413,110 @@ export function HomeWorkspace({
     return () => document.removeEventListener("click", handle, true);
   });
   const remove = (id: string) => {
-    if (items.length === 1) return startOver();
+    if (items.length === 1) {
+      startOver();
+      draft[1](draft[0]);
+      return;
+    }
     remember([]);
     const rest = items.filter((i) => i.id !== id);
     const keep = ids.filter((i) => i !== id);
     retain((prev) => prev.filter((d) => !d.items.some((i) => i.id === id)));
     change({ items: rest, ids: keep.length ? keep : [rest[0].id] });
   };
-  const actions =
-    show && available ? (
-      <>
-        {combine && (
+  const actions = !items.length ? (
+    <>
+      {[
+        ["pdf-compress", "Compress a PDF", "Compress this PDF"],
+        ["pdf-merge", "Merge PDFs", "Merge these PDFs"],
+        ["images-to-pdf", "Images to PDF", "Convert these images to PDF"],
+      ].map(([id, label, instruction]) => (
+        <button
+          type="button"
+          key={id}
+          onClick={() => {
+            draft[1](instruction);
+            document
+              .querySelector<HTMLTextAreaElement>(
+                "#workbench [data-testid=command]",
+              )
+              ?.focus();
+          }}
+        >
+          <ToolIcon
+            tool={
+              id === "images-to-pdf"
+                ? { category: "images", glyph: "image" }
+                : toolForDocOp(id)
+            }
+            size="sm"
+          />
+          {label}
+        </button>
+      ))}
+    </>
+  ) : show && available ? (
+    <>
+      {combine && (
+        <button
+          type="button"
+          className={action}
+          data-testid="combine-pdf"
+          disabled={running}
+          onClick={async () => {
+            const id = ++generation.current;
+            const controller = new AbortController();
+            request.current = controller;
+            working(true);
+            const notify = observe(id);
+            try {
+              const { execute } = await import("@/lib/assistant");
+              const out = await execute(
+                ready.map((i) => i.file),
+                [{ op: "pdf" }, { op: "merge" }],
+                controller.signal,
+                notify,
+              );
+              if (generation.current === id) {
+                capture(out);
+                continueWith(out);
+              }
+            } catch (e) {
+              if (id === generation.current)
+                report(
+                  e instanceof Error ? e.message : "Cannot combine files.",
+                );
+            } finally {
+              if (generation.current === id) working(false);
+            }
+          }}
+        >
+          <ToolIcon size="sm" tool={{ category: "pdf", glyph: "merge" }} />
+          {running ? "Processing..." : "Combine as PDF"}
+        </button>
+      )}
+      {choices
+        .filter((c) => c.id !== "pdf-compose")
+        .map(({ id, tool: t }) => (
           <button
             type="button"
-            className={action}
-            data-testid="combine-pdf"
-            disabled={running}
-            onClick={async () => {
-              const id = ++generation.current;
-              const controller = new AbortController();
-              request.current = controller;
-              working(true);
-              const notify = observe(id);
-              try {
-                const { execute } = await import("@/lib/assistant");
-                const out = await execute(
-                  ready.map((i) => i.file),
-                  [{ op: "pdf" }, { op: "merge" }],
-                  controller.signal,
-                  notify,
-                );
-                if (generation.current === id) {
-                  capture(out);
-                  continueWith(out);
-                }
-              } catch (e) {
-                if (id === generation.current)
-                  report(
-                    e instanceof Error ? e.message : "Cannot combine files.",
-                  );
-              } finally {
-                if (generation.current === id) working(false);
-              }
-            }}
+            key={id}
+            data-testid={"tool-" + id}
+            onClick={() => pick(id)}
+            className="flex min-h-14 min-w-0 items-center gap-2 rounded-lg border border-line bg-surface px-2 py-2 text-left text-sm font-medium transition hover:border-ember hover:text-ember-text sm:px-3"
           >
-            <ToolIcon size="sm" tool={{ category: "pdf", glyph: "merge" }} />
-            {running ? "Processing..." : "Combine as PDF"}
+            <ToolIcon tool={t} size="sm" />
+            {id === "convert-" + first.kind
+              ? "Re-encode " + first.label
+              : id === "pptx-merge" && ready.length === 1
+                ? "Organize & extract slides"
+                : id.startsWith("convert-") && first.pixel
+                  ? t.name.replace("Convert", first.pixel.label)
+                  : t.name}
           </button>
-        )}
-        {choices
-          .filter((c) => c.id !== "pdf-compose")
-          .map(({ id, tool: t }) => (
-            <button
-              type="button"
-              key={id}
-              data-testid={"tool-" + id}
-              onClick={() => pick(id)}
-              className="flex min-h-14 min-w-0 items-center gap-2 rounded-lg border border-line bg-surface px-2 py-2 text-left text-sm font-medium transition hover:border-ember hover:text-ember-text sm:px-3"
-            >
-              <ToolIcon tool={t} size="sm" />
-              {id === "convert-" + first.kind
-                ? "Re-encode " + first.label
-                : id === "pptx-merge" && ready.length === 1
-                  ? "Organize & extract slides"
-                  : id.startsWith("convert-") && first.pixel
-                    ? t.name.replace("Convert", first.pixel.label)
-                    : t.name}
-            </button>
-          ))}
-      </>
-    ) : null;
+        ))}
+    </>
+  ) : null;
   return (
     <section
       id="workbench"
@@ -501,6 +524,7 @@ export function HomeWorkspace({
       aria-label="File workspace"
       data-mixed={mixed}
       data-loaded={!!items.length}
+      data-active-tool={tool}
     >
       <input
         type="file"
@@ -607,11 +631,14 @@ export function HomeWorkspace({
             ready.map((i) => (
               <button
                 key={i.id}
-                className={action + " mt-3 w-full truncate"}
+                className="mx-auto flex min-h-11 max-w-full items-center gap-2 rounded-xl bg-ember px-5 py-2 text-sm font-semibold text-white hover:bg-ember-hover"
                 data-testid="assistant-download"
                 onClick={() => download(i.file)}
               >
-                Download {i.file.name}
+                <span className="truncate">Download {i.file.name}</span>
+                <span className="shrink-0 font-normal">
+                  {formatBytes(i.file.size)}
+                </span>
               </button>
             ))}
           {pending.length > 0 && (
@@ -766,19 +793,7 @@ export function HomeWorkspace({
         />
       )}
       {running && (
-        <p role="status" className="text-sm text-muted">
-          {activity || "Checking files…"}
-        </p>
-      )}
-      {recovery.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          Last available output
-          {recovery.map((file, i) => (
-            <button key={i} className={action} onClick={() => download(file)}>
-              Download {file.name} · {formatBytes(file.size)}
-            </button>
-          ))}
-        </div>
+        <ProcessingStatus label={activity || "Preparing your files…"} />
       )}
       {show && !mixed && (
         <div
@@ -815,16 +830,32 @@ export function HomeWorkspace({
           </div>
         </div>
       )}
-      {show && !available && !checking && (
-        <p role="status" className="text-sm text-muted">
-          Select supported files to see compatible actions.
-        </p>
+      {show && selected.some((item) => item.error) && (
+        <div
+          className="rounded-xl bg-bad-soft p-4 text-sm text-bad"
+          role="alert"
+        >
+          {selected
+            .filter((item) => item.error)
+            .map((item) => (
+              <p key={item.id} className="wrap-anywhere">
+                <strong>{item.file.name}</strong> · {item.error}
+              </p>
+            ))}
+          <p className="mt-1">
+            Remove the affected files or deselect them to continue. Your
+            originals are unchanged.
+          </p>
+        </div>
       )}
-      {running && (
-        <button type="button" className={action} onClick={cancel}>
-          Cancel processing
-        </button>
-      )}
+      {show &&
+        !available &&
+        !checking &&
+        !selected.some((item) => item.error) && (
+          <p role="status" className="text-sm text-muted">
+            Select supported files to see compatible actions.
+          </p>
+        )}
       {recent.length > 0 && (
         <p className="text-xs text-muted">Last request · {recent[0]}</p>
       )}

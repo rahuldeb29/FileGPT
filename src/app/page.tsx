@@ -9,30 +9,18 @@ export default function Home() {
         className="home-studio mx-auto max-w-[1440px] px-4 py-5 sm:px-6 sm:py-6"
         aria-labelledby="hero-title"
       >
-        <div className="home-heading text-center mb-5">
-          <h1
-            id="hero-title"
-            className="text-3xl font-semibold tracking-tight text-balance sm:text-[2.5rem]"
-          >
+        <div className="home-heading text-center">
+          <h1 id="hero-title" className="font-semibold text-balance">
             Tell your files what to do.
           </h1>
-          <p className="mt-2 text-sm text-muted sm:text-base">
-            Compress. Convert. Edit. Merge. Just ask.
-          </p>
         </div>
         <HomeWorkspace />
       </section>
       <section
         id="tools"
         aria-labelledby="tools-title"
-        className="mx-auto max-w-[1440px] scroll-mt-4 border-t border-line px-4 py-7 sm:px-6"
+        className="tool-library"
       >
-        <h2
-          id="tools-title"
-          className="mb-5 text-center text-2xl font-semibold tracking-tight"
-        >
-          All tools
-        </h2>
         <ToolGrid />
       </section>
       <div className="mx-auto grid max-w-[1440px] gap-6 border-t border-line px-6 py-9 text-sm leading-relaxed text-muted md:grid-cols-3">

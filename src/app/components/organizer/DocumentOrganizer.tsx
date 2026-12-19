@@ -1,6 +1,6 @@
 "use client";
-import {Pointer} from "../Pointer";
-import {useOrderMotion} from "./useOrderMotion";
+import { Pointer } from "../Pointer";
+import { useOrderMotion } from "./useOrderMotion";
 import { CommandBar } from "../CommandBar";
 import { organize } from "@/core/assistant";
 
@@ -218,6 +218,8 @@ export function DocumentOrganizer({
   const [phase, setPhase] = useState<ExportPhase>({ s: "idle" });
   const [name, setName] = useState<string | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [showFiles, setShowFiles] = useState(true);
+  const [showExport, setShowExport] = useState(true);
 
   const bytes = useRef(new Map<string, { name: string; bytes: Uint8Array }>());
   const seen = useRef(new Set<string>());
@@ -228,8 +230,8 @@ export function DocumentOrganizer({
   const addInput = useRef<HTMLInputElement>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
-  const cursor=useRef<HTMLDivElement>(null);
-  const motion=useOrderMotion(gridRef,state,cursor);
+  const cursor = useRef<HTMLDivElement>(null);
+  const motion = useOrderMotion(gridRef, state, cursor);
   const pendingImport = useRef<{ at: number; replace?: string } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -267,7 +269,7 @@ export function DocumentOrganizer({
   /** Records a change as one undo step. */
   const apply = (next: OrgState, label: string, nextSel?: Selection) => {
     if (next === state) return;
-    motion.capture(next,nextSel?.ids.values().next().value);
+    motion.capture(next, nextSel?.ids.values().next().value);
     setHistory((h) => commit(h, next, label));
     setSel(nextSel ?? pruneSelection(sel, next.order));
     setAnnounce(label);
@@ -478,6 +480,7 @@ export function DocumentOrganizer({
   };
 
   const runExport = (only?: readonly string[], label?: string) => {
+    if (busy) return;
     const plan = adapter.plan(state, only);
     if (plan.entries.length === 0) {
       flash(`There are no ${noun.many} to export.`, { error: true });
@@ -497,6 +500,7 @@ export function DocumentOrganizer({
       return;
     }
     clearUrls();
+    setShowExport(true);
     setPhase({ s: "running", fraction: 0, message: "Starting" });
     if (!window.matchMedia("(min-width: 1024px)").matches)
       setDialog({ t: "export" });
@@ -535,6 +539,7 @@ export function DocumentOrganizer({
             };
         if (je.code === "CANCELLED") {
           setPhase({ s: "idle" });
+          flash("Export cancelled. Your changes are still here.");
           setDialog((d) => (d?.t === "export" ? null : d));
           return;
         }
@@ -995,7 +1000,7 @@ export function DocumentOrganizer({
           `Slide sizes differ. The result uses ${base.meta["Slide size"]} from "${base.name}"; slides from presentations of another size are not rescaled and may need adjusting in PowerPoint.`,
         );
       out.push(
-        "Previews are simplified drawings; the exported slides keep their full original design and stay editable.",
+        "Previews simplify some objects. Exported slides stay editable.",
       );
     } else {
       const forms = usedSources.filter((s) => s.meta.Form);
@@ -1013,11 +1018,11 @@ export function DocumentOrganizer({
   const empty = state.order.length === 0 && loading.length === 0;
   const gridCols =
     cols === "auto"
-      ? "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 2xl:grid-cols-5"
+      ? "grid-cols-2 @[36rem]:grid-cols-3 @[56rem]:grid-cols-4 @[72rem]:grid-cols-5"
       : COLS[cols];
   // Display is kept out of the base so responsive hidden/inline-flex never conflict.
   const toolBase =
-    "h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-ink-soft transition-colors hover:bg-paper hover:text-ink disabled:pointer-events-none disabled:opacity-40";
+    "min-h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-ink-soft transition-colors hover:bg-paper hover:text-ink disabled:pointer-events-none disabled:opacity-40 max-md:min-h-10 max-md:min-w-10";
   const tool = `inline-flex ${toolBase}`;
   const settings = (
     <ExportSettings
@@ -1068,7 +1073,9 @@ export function DocumentOrganizer({
             ))}
           </div>
         )}
-        <div ref={cursor} data-pointer aria-hidden style={{opacity:0}}><Pointer/></div>
+        <div ref={cursor} data-pointer aria-hidden style={{ opacity: 0 }}>
+          <Pointer />
+        </div>
         <CommandBar
           key={command}
           initial={command}
@@ -1101,6 +1108,7 @@ export function DocumentOrganizer({
                 "scanWord",
                 "extract",
                 "strongPdf",
+                "balancedPdf",
                 "metadata",
                 "zip",
                 "pdf",
@@ -1258,9 +1266,18 @@ export function DocumentOrganizer({
           <div
             role="toolbar"
             aria-label="Organizer tools"
-            className="flex items-center gap-0.5 overflow-x-auto rounded-xl border border-line bg-surface/95 p-1 shadow-card backdrop-blur-sm"
+            className="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl border border-line bg-surface p-1.5 shadow-card"
             data-testid="org-toolbar"
           >
+            <button
+              type="button"
+              aria-expanded={showFiles}
+              title="Show or hide source files"
+              className={`hidden lg:inline-flex aria-expanded:bg-ember-soft aria-expanded:text-ember-text ${toolBase}`}
+              onClick={() => setShowFiles(!showFiles)}
+            >
+              <LayersIcon size={17} /> Files
+            </button>
             <button
               type="button"
               className={tool}
@@ -1269,7 +1286,7 @@ export function DocumentOrganizer({
               aria-label="Add files"
             >
               <PlusIcon size={17} />{" "}
-              <span className="hidden sm:inline">Add files</span>
+              <span className="hidden xl:inline">Add files</span>
             </button>
             <button
               type="button"
@@ -1423,7 +1440,7 @@ export function DocumentOrganizer({
               <GridIcon size={17} />
             </button>
             {state.sources.length > 1 && (
-              <label className="hidden items-center gap-1 pl-1 text-xs text-muted xl:flex">
+              <label className="hidden items-center gap-1 pl-1 text-xs text-muted 2xl:flex">
                 <span className="sr-only">Show pages from</span>
                 <select
                   value={filter ?? ""}
@@ -1442,6 +1459,16 @@ export function DocumentOrganizer({
             )}
             <button
               type="button"
+              aria-expanded={showExport}
+              title="Show or hide export settings"
+              disabled={!!status}
+              className={`hidden lg:inline-flex aria-expanded:bg-ember-soft aria-expanded:text-ember-text ${toolBase}`}
+              onClick={() => setShowExport(!showExport)}
+            >
+              <ExtractIcon size={17} /> Export
+            </button>
+            <button
+              type="button"
               className={tool}
               onClick={(e) => moreMenu(e.currentTarget)}
               aria-label="More actions"
@@ -1455,7 +1482,7 @@ export function DocumentOrganizer({
           {/* Phone selection bar. */}
           {selected.length > 0 && (
             <div
-              className="flex items-center gap-0.5 rounded-xl border border-ember/40 bg-ember-soft px-1.5 py-1 shadow-card sm:hidden"
+              className="flex items-center gap-0.5 overflow-x-auto rounded-xl border border-ember/40 bg-ember-soft px-1.5 py-1 shadow-card sm:hidden"
               data-testid="org-mobile-selection"
             >
               <span className="px-1 text-sm font-semibold text-ember-text tabular-nums">
@@ -1519,17 +1546,17 @@ export function DocumentOrganizer({
           )}
         </div>
 
-        <div className="grid items-start gap-3 lg:grid-cols-[220px_minmax(0,1fr)_290px]">
+        <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start">
           {/* Sources: a side column on desktop, a collapsible block on smaller screens. */}
           <div
-            className="rounded-2xl border border-line bg-surface p-3 lg:sticky lg:top-32"
+            className={`min-w-0 rounded-xl border border-line bg-surface p-3 shadow-card lg:sticky lg:top-32 lg:max-h-[calc(100dvh-9rem)] lg:w-56 lg:shrink-0 lg:overflow-y-auto ${showFiles ? "" : "lg:hidden"}`}
             data-testid="org-sources-box"
           >
             <button
               type="button"
               onClick={() => setSourcesOpen((v) => !v)}
               aria-expanded={sourcesOpen}
-              className="flex w-full items-center gap-2 text-left text-sm font-semibold text-ink lg:hidden"
+              className="flex min-h-6 w-full items-center gap-2 text-left text-sm font-semibold text-ink lg:hidden"
               data-testid="org-sources-toggle"
             >
               <LayersIcon size={17} /> {state.sources.length} file
@@ -1563,7 +1590,7 @@ export function DocumentOrganizer({
 
           <section
             aria-label={`${toolName}: ${plural(state.order.length, noun)}`}
-            className="flex min-w-0 flex-col gap-3"
+            className="@container flex min-w-0 flex-1 flex-col gap-3"
           >
             {filter && (
               <div
@@ -1688,21 +1715,26 @@ export function DocumentOrganizer({
                 </DragOverlay>
               </DndContext>
             )}
-            <p className="px-1 text-xs leading-relaxed text-muted">
-              Drag {noun.many} to reorder; on touch screens, press and hold
-              first. Click to select, Ctrl/⌘-click or Shift-click for several.
-              Right-click or ⋯ for more. Keyboard: Space picks up, arrow keys
-              move, Space drops.
-            </p>
+            <details className="px-1 text-[13px] leading-relaxed text-muted">
+              <summary className="cursor-pointer py-1 font-medium">
+                How to reorder {noun.many}
+              </summary>
+              Drag to reorder. On touch screens, press and hold first. Use
+              Ctrl/⌘ or Shift to select several. Right-click or choose ⋯ for
+              more actions. Use Space to pick up and drop, and arrow keys to
+              move.
+            </details>
           </section>
 
           {/* Export: a sticky side panel on desktop; settings in the flow on smaller screens. */}
           <aside
-            className="rounded-2xl border border-line bg-surface p-4 lg:sticky lg:top-32"
+            className={`min-w-0 rounded-xl border border-line bg-surface p-4 shadow-card lg:sticky lg:top-32 lg:max-h-[calc(100dvh-9rem)] lg:w-[280px] lg:shrink-0 lg:overflow-y-auto ${showExport ? "" : "lg:hidden"}`}
             aria-label="Export"
             data-testid="org-export-panel"
           >
-            <h3 className="mb-3 text-sm font-semibold text-ink">{toolName}</h3>
+            <h3 className="mb-3 font-semibold text-ink">
+              {status ? "Export" : "Export settings"}
+            </h3>
             {/* One settings form; on desktop a running/finished export replaces it in place. */}
             {status && <div className="hidden lg:block">{status}</div>}
             <div className={status ? "lg:hidden" : undefined}>{settings}</div>
@@ -1754,13 +1786,13 @@ export function DocumentOrganizer({
           <div
             role="status"
             data-testid="org-toast"
-            className={`fixed inset-x-3 bottom-24 z-[60] mx-auto flex max-w-md items-center gap-3 rounded-xl px-4 py-3 text-sm text-white shadow-lift lg:bottom-6 ${toast.error ? "bg-bad" : "bg-ink"}`}
+            className={`fixed inset-x-3 bottom-24 z-[60] mx-auto flex max-w-md animate-fade items-center gap-3 rounded-xl px-4 py-3 text-sm shadow-lift lg:bottom-6 ${toast.error ? "bg-bad-soft text-bad ring-1 ring-bad" : "bg-ink text-surface"}`}
           >
             <span className="min-w-0 flex-1">{toast.text}</span>
             {toast.undo && canUndo(history) && (
               <button
                 type="button"
-                className="shrink-0 font-semibold text-[#fdba8c] hover:underline"
+                className="shrink-0 font-semibold underline underline-offset-4"
                 onClick={doUndo}
                 data-testid="org-toast-undo"
               >

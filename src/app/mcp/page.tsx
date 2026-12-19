@@ -9,12 +9,12 @@ const command = 'node "' + args.join('" "') + '"';
 const config = { command: "node", args };
 export default function McpPage() {
   return (
-    <main id="main" className="mx-auto max-w-5xl space-y-8 px-4 py-12 text-ink">
-      <header className="mx-auto max-w-3xl text-center">
-        <p className="text-sm font-semibold text-ember-text">
-          MCP Integrations · Local preview
+    <main id="main" className="mx-auto max-w-5xl space-y-6 px-4 py-8 text-ink">
+      <header className="max-w-3xl">
+        <p className="mb-2 text-sm font-medium text-ember-text">
+          MCP Integrations
         </p>
-        <h1 className="my-4 text-4xl font-bold tracking-tight sm:text-5xl">
+        <h1 className="mb-3 text-3xl font-semibold tracking-tight">
           Your files. Your favorite AI assistant.
         </h1>
         <p className="leading-relaxed text-muted">
@@ -23,7 +23,7 @@ export default function McpPage() {
           output paths to the client.
         </p>
       </header>
-      <section className="rounded-2xl border border-line bg-paper p-6">
+      <section className="rounded-2xl border border-line bg-surface p-5">
         <h2 className="text-xl font-semibold">Prepare your workspace</h2>
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted">
           <li>
@@ -56,11 +56,7 @@ export default function McpPage() {
         <MCPIntegrationCard
           name="Claude Desktop"
           detail="Open Settings → Developer → Edit Config. Merge this entry into claude_desktop_config.json. Client verification pending."
-          config={JSON.stringify(
-            { mcpServers: { filegpt: config } },
-            null,
-            2,
-          )}
+          config={JSON.stringify({ mcpServers: { filegpt: config } }, null, 2)}
         />
         <MCPIntegrationCard
           name="Other compatible clients"
@@ -82,10 +78,10 @@ export default function McpPage() {
         <p className="text-sm text-muted">
           Call capabilities with an operation ID for settings. Use convert,
           compress, merge, organize, split, resize, extract, remove_background,
-          protect_pdf or unlock_pdf with relative filenames. Supply the operation
-          ID when a tool supports several formats. Use execute_workflow to chain
-          up to eight operations. For background jobs, use
-          status or cancel with the returned ID.
+          protect_pdf or unlock_pdf with relative filenames. Supply the
+          operation ID when a tool supports several formats. Use
+          execute_workflow to chain up to eight operations. For background jobs,
+          use status or cancel with the returned ID.
         </p>
       </section>
       <section className="rounded-2xl border border-line p-6">
@@ -110,9 +106,9 @@ export default function McpPage() {
         <p className="mt-2 leading-relaxed text-muted">
           If startup fails, use the full path to Node and check that both paths
           exist. For file errors, supply a plain file name and check the 50 MiB
-          total limit. Results appear in a new FileGPT folder inside the
-          inbox. Run <code>npm run test:mcp</code> from the repository to test
-          both transports.
+          total limit. Results appear in a new FileGPT folder inside the inbox.
+          Run <code>npm run test:mcp</code> from the repository to test both
+          transports.
         </p>
       </section>
     </main>

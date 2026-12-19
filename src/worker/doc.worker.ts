@@ -133,6 +133,7 @@ async function recode(
   }
 }
 const platform: Platform = {
+  retainOfficeOutput: true,
   qpdf: browserQpdf(new AbortController().signal),
   async toPng(bytes, mime) {
     const bmp = await bitmap(bytes, mime);

@@ -48,6 +48,15 @@ export function Pages({
       adapter.disposeAll();
     };
   }, [kind, file.name, bytes]);
+  if (thumbnail && !loaded)
+    return (
+      <span
+        className="format-icon"
+        title={loaded === null ? "Preview unavailable" : "Loading preview"}
+      >
+        {kind.toUpperCase()}
+      </span>
+    );
   if (loaded === null) return fallback;
   if (!loaded) return <p className="text-sm text-muted">Rendering preview…</p>;
   const { source, adapter } = loaded;
@@ -102,6 +111,8 @@ export function Pages({
               {source.dims.map((_, i) => (
                 <button
                   type="button"
+                  aria-current={page === i ? "page" : undefined}
+                  aria-label={noun + " " + (i + 1)}
                   className={
                     "w-20 shrink-0 rounded-lg border p-1 text-xs " +
                     (page === i ? "border-ember" : "border-line")

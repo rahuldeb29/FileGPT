@@ -188,6 +188,28 @@ describe("Office compression", () => {
     expect(err?.message).toMatch(/staying editable/);
   }, 120_000);
 
+  it("keeps a validated editable result for a missed browser target", async () => {
+    const input = fixture("deck-b.pptx");
+    const original = input.bytes.slice();
+    const result = await runDocOp(
+      "pptx-compress",
+      [input],
+      { preset: "custom", targetKB: 5 },
+      { ...nodePlatform, retainOfficeOutput: true },
+    );
+    const out = result.outputs[0]!;
+    expect(result.validation.ok).toBe(true);
+    expect(checkPackage(readPkg(out.bytes, out.name))).toEqual([]);
+    expect(out.bytes.length).toBeGreaterThan(5 * 1024);
+    expect(out.bytes.length).toBeLessThan(original.length);
+    expect(result.facts).toMatchObject({
+      "Output bytes": out.bytes.length,
+      "Target bytes": 5 * 1024,
+      "Target met": "No",
+    });
+    expect(Buffer.compare(input.bytes, original)).toBe(0);
+  }, 120_000);
+
   it("optimises Word images losslessly and keeps the text", async () => {
     const input = fixture("report-a.docx");
     const r = await run("docx-compress", "report-a.docx", {

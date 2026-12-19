@@ -55,7 +55,7 @@ async function shot(page: Page, name: string) {
     ),
   ).toBe(true);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  await page.screenshot({ path: "qa/" + name + ".png" });
+  await page.screenshot({ path: "test-results/qa/" + name + ".png" });
 }
 test("home PNG to WebP, compression and lossless metadata removal", async ({
   page,

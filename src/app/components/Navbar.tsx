@@ -11,7 +11,7 @@ import { MegaMenu, MenuTool } from "./MegaMenu";
 import { SearchDialog } from "./SearchDialog";
 import { ThemeToggle } from "./ThemeToggle";
 
-type MenuId = "all" | "convert" | null;
+type MenuId = "all" | null;
 
 const link =
   "inline-flex h-10 items-center gap-1 rounded-lg px-3 text-[15px] font-medium whitespace-nowrap text-ink-soft transition-colors hover:bg-paper hover:text-ink";
@@ -26,10 +26,18 @@ export function Navbar() {
   useEffect(() => {
     if (!menu) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenu(null);
+      if (e.key === "Escape") {
+        setMenu(null);
+        headerRef.current
+          ?.querySelector<HTMLButtonElement>('[aria-controls="mega-all"]')
+          ?.focus();
+      }
     };
     const onDown = (e: MouseEvent) => {
-      if (!headerRef.current?.contains(e.target as Node)) setMenu(null);
+      if (
+        !(e.target as Element).closest('#mega-all, [aria-controls="mega-all"]')
+      )
+        setMenu(null);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", onDown);
@@ -44,6 +52,15 @@ export function Navbar() {
       type="button"
       aria-expanded={menu === id}
       aria-controls={`mega-${id}`}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          setMenu(id);
+          requestAnimationFrame(() =>
+            document.querySelector<HTMLAnchorElement>("#mega-all a")?.focus(),
+          );
+        }
+      }}
       onClick={() => setMenu((m) => (m === id ? null : id))}
       className={`${link} ${menu === id ? "bg-paper text-ink" : ""}`}
     >
@@ -56,6 +73,18 @@ export function Navbar() {
   );
 
   const closeDrawer = () => drawerRef.current?.close();
+  const openWorkflows = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    closeDrawer();
+    const picker = document.querySelector<HTMLDialogElement>(
+      "dialog[data-workflows]",
+    );
+    if (picker) {
+      event.preventDefault();
+      picker.showModal();
+    }
+  };
 
   return (
     <header
@@ -68,12 +97,15 @@ export function Navbar() {
           className="mr-2 flex shrink-0 items-center gap-2 rounded-lg text-ink xl:mr-4"
           aria-label="FileGPT home"
         >
-          <FileGptLogo width={128} className="w-24 min-[360px]:w-32" />
+          <FileGptLogo
+            width={128}
+            className="w-24 min-[380px]:w-28 sm:w-[122px]"
+          />
         </Link>
 
         <nav
           aria-label="Primary"
-          className="hidden min-w-0 items-center mx-auto gap-1 lg:flex"
+          className="hidden min-w-0 items-center gap-1 lg:flex"
         >
           <Link
             href="/"
@@ -83,7 +115,7 @@ export function Navbar() {
             Workspace
           </Link>
           {trigger("all", "All Tools")}
-          <HashLink href="/#workflows" className={link}>
+          <HashLink href="/#workflows" onClick={openWorkflows} className={link}>
             Workflows
           </HashLink>
           <Link
@@ -95,17 +127,17 @@ export function Navbar() {
           </Link>
         </nav>
 
-        <div className="ml-auto flex items-center gap-0 lg:ml-0">
+        <div className="flex flex-1 items-center gap-0">
           <Link
             href="/mcp"
             data-testid="nav-mcp"
             aria-current={path === "/mcp" ? "page" : undefined}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-[15px] font-semibold whitespace-nowrap text-ink transition-colors hover:bg-paper sm:px-3"
+            className={link + " ml-auto lg:ml-0 lg:mr-auto"}
           >
             MCP<span className="hidden sm:inline"> Integrations</span>
           </Link>
           <SearchDialog />
-          <ThemeToggle className="hidden sm:inline-flex" />
+          <ThemeToggle />
           <button
             type="button"
             aria-label="Settings"
@@ -116,6 +148,7 @@ export function Navbar() {
             <Sliders />
           </button>
           <dialog
+            aria-label="Workspace settings"
             ref={prefs}
             className="m-auto w-80 rounded-2xl border border-line bg-surface p-5 text-ink shadow-xl"
           >
@@ -173,15 +206,6 @@ export function Navbar() {
           onNavigate={() => setMenu(null)}
         />
       )}
-      {menu === "convert" && (
-        <MegaMenu
-          id="mega-convert"
-          label="Convert"
-          tools={ALL_TOOLS.filter((t) => t.intent === "convert")}
-          onNavigate={() => setMenu(null)}
-        />
-      )}
-
       <dialog
         ref={drawerRef}
         aria-label="Menu"
@@ -205,6 +229,9 @@ export function Navbar() {
           </div>
         </div>
         <nav aria-label="Mobile" className="flex flex-col gap-0.5 p-3">
+          <Link href="/" className={link} onClick={closeDrawer}>
+            Workspace
+          </Link>
           <HashLink href="/#tools" onClick={closeDrawer} className={link}>
             All Tools
           </HashLink>
@@ -223,7 +250,7 @@ export function Navbar() {
           <Link href="/assistant" onClick={closeDrawer} className={link}>
             Assistant
           </Link>
-          <HashLink href="/#workflows" onClick={closeDrawer} className={link}>
+          <HashLink href="/#workflows" onClick={openWorkflows} className={link}>
             Workflows
           </HashLink>
           <Link

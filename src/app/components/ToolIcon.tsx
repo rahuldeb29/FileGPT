@@ -25,7 +25,7 @@ const GLYPHS: Record<Glyph, React.ReactNode> = {
     </>
   ),
   merge: (
-    <path d="M6 4v3.5c0 3 6 3.5 6 7V20M18 4v3.5c0 3-6 3.5-6 7M8.5 17.5 12 21l3.5-3.5" />
+    <path d="M7 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v2M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z" />
   ),
   split: (
     <path d="M12 3v6c0 3.5-6 4-6 7.5V21M12 9c0 3.5 6 4 6 7.5V21M3.5 18.5 6 21l2.5-2.5M15.5 18.5 18 21l2.5-2.5" />
@@ -65,7 +65,7 @@ const GLYPHS: Record<Glyph, React.ReactNode> = {
 };
 
 /**
- * A tool's icon: a coloured tile in its file-type category colour with a white glyph, or a
+ * A tool's icon: a tinted file-type tile with a line glyph, or a
  * short format label for conversions ("JPG", "PDF"). Original FileGPT artwork.
  */
 export function ToolIcon({
@@ -81,33 +81,45 @@ export function ToolIcon({
       : size === "sm"
         ? "size-8 rounded-lg"
         : "size-11 rounded-[10px]";
-  const glyph = size === "lg" ? 28 : size === "sm" ? 17 : 22;
+  const glyph = size === "lg" ? 28 : size === "sm" ? 19 : 23;
   return (
     <span
       aria-hidden
-      className={`relative inline-flex shrink-0 items-center justify-center text-white ${box} ${CATEGORY_BG[tool.category]}`}
+      className={`tool-symbol relative inline-flex shrink-0 items-center justify-center ${box}`}
+      style={
+        {
+          "--symbol": "var(--color-cat-" + tool.category + ")",
+        } as React.CSSProperties
+      }
     >
       {tool.letters ? (
-        <>
-          <span
-            className={`font-mono font-bold tracking-tight ${size === "lg" ? "text-[15px]" : size === "sm" ? "text-[8.5px]" : "text-[11px]"}`}
+        <svg width={glyph + 5} height={glyph + 5} viewBox="0 0 28 28">
+          <path
+            d="M5 5a2 2 0 0 1 2-2h10l6 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM17 3v6h6"
+            stroke="currentColor"
+            fill="none"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="1"
+            y="11"
+            width="21"
+            height="10"
+            rx="2"
+            fill="currentColor"
+          />
+          <text
+            x="11.5"
+            y="18.5"
+            textAnchor="middle"
+            fill="var(--surface)"
+            fontWeight="750"
+            fontSize={tool.letters.length > 3 ? 6 : 7}
           >
             {tool.letters}
-          </span>
-          <svg
-            width={size === "sm" ? 9 : 13}
-            height={size === "sm" ? 9 : 13}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={3}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={`absolute ${size === "sm" ? "top-0.5 left-0.5" : "top-1 left-1"} opacity-90`}
-          >
-            <path d="M7 17 17 7m0 0H9m8 0v8" />
-          </svg>
-        </>
+          </text>
+        </svg>
       ) : (
         <svg
           width={glyph}

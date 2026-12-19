@@ -18,6 +18,36 @@ import type { Entry, Selection } from "./HomeWorkspace";
 
 function Thumb({ item }: { item: Entry }) {
   const slot = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const node = slot.current;
+    if (!node) return;
+    // Limit concurrent PDF and Office rendering to the visible strip plus a buffer.
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setVisible(entry.isIntersecting);
+      },
+      { root: node.closest("ul"), rootMargin: "0px 520px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <span ref={slot} className="thumb-slot" aria-hidden>
+      {visible && item.bytes ? (
+        <FileThumbnail item={item} />
+      ) : (
+        <span className="format-icon">
+          {item.kind?.toUpperCase() ?? (item.error ? "!" : "…")}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function FileThumbnail({ item }: { item: Entry }) {
+  const [failed, setFailed] = useState(false);
+  const slot = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const node = slot.current;
     if (!node || !item.bytes) return;
@@ -25,9 +55,16 @@ function Thumb({ item }: { item: Entry }) {
     if (item.pixel) {
       const img = new Image();
       img.alt = "";
+      img.decoding = "async";
+      img.onerror = () => {
+        if (live) setFailed(true);
+      };
       img.src = URL.createObjectURL(item.file);
       node.replaceChildren(img);
-      return () => URL.revokeObjectURL(img.src);
+      return () => {
+        live = false;
+        URL.revokeObjectURL(img.src);
+      };
     }
     if (item.pages)
       void import("@/lib/pdfRender")
@@ -49,11 +86,19 @@ function Thumb({ item }: { item: Entry }) {
             pdf.close();
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          if (live) setFailed(true);
+        });
     return () => {
       live = false;
     };
   }, [item]);
+  if (failed)
+    return (
+      <span className="format-icon" title="Thumbnail unavailable">
+        {item.kind?.toUpperCase()}
+      </span>
+    );
   if (item.kind === "pptx" && item.bytes)
     return (
       <span className="slide-thumb shrink-0">
@@ -89,6 +134,9 @@ export function Attachments({
 }) {
   const [advanced, manage] = useState(ids.length !== items.length);
   const [preview, inspect] = useState<Entry>();
+  const counts = new Map<string, number>();
+  for (const { file } of items)
+    counts.set(file.name, (counts.get(file.name) ?? 0) + 1);
   function reorder(id: string, to: number) {
     const list = [...items],
       from = list.findIndex((x) => x.id === id);
@@ -138,7 +186,8 @@ export function Attachments({
             )}
 
             <button
-              className="flex items-center gap-2 min-w-0 flex-1 py-2 text-left text-sm"
+              className="shrink-0 py-2"
+              title={"Preview " + i.file.name}
               aria-label={"Preview " + i.file.name}
               disabled={!i.bytes}
               onClick={() => inspect(i)}
@@ -149,12 +198,30 @@ export function Attachments({
                 }
                 item={i}
               />
-              <span className="min-w-0">
+            </button>
+            <button
+              className="min-w-0 flex-1 py-2 text-left text-sm"
+              disabled={!i.bytes}
+              title={
+                (items.length === 1 ? "Preview " : "Select only ") + i.file.name
+              }
+              onClick={() => {
+                if (items.length === 1) inspect(i);
+                else {
+                  manage(true);
+                  change({ items, ids: [i.id] });
+                }
+              }}
+            >
+              <span className="block min-w-0">
                 <span
                   className="block truncate font-medium"
                   title={i.file.name}
                 >
                   {i.file.name}
+                  {counts.get(i.file.name)! > 1 && (
+                    <span className="text-muted"> · {index + 1}</span>
+                  )}
                 </span>
                 <span
                   className={
@@ -165,8 +232,10 @@ export function Attachments({
                   data-testid="doc-file-kind"
                 >
                   {i.error ?? i.label ?? "Checking…"}
-                  {i.pages ? " · " + i.pages + " pages" : ""} ·{" "}
-                  {formatBytes(i.file.size)}
+                  {i.pages
+                    ? " · " + i.pages + (i.pages === 1 ? " page" : " pages")
+                    : ""}{" "}
+                  · {formatBytes(i.file.size)}
                 </span>
               </span>
             </button>

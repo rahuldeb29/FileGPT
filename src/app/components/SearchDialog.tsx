@@ -1,8 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { categoryLabel, searchTools } from "../catalog";
+import {
+  AVAILABLE_TOOLS,
+  POPULAR_TOOLS,
+  categoryLabel,
+  searchTools,
+} from "../catalog";
 import { SearchIcon } from "./icons";
 import { MenuTool } from "./MegaMenu";
 
@@ -13,11 +17,22 @@ import { MenuTool } from "./MegaMenu";
 export function SearchDialog() {
   const ref = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
-  const router = useRouter();
-  const results = searchTools(query);
+  const [active, highlight] = useState(0);
+  const results = query.trim()
+    ? searchTools(query, AVAILABLE_TOOLS)
+    : POPULAR_TOOLS;
+  const move = (index: number) => {
+    if (!results.length) return;
+    const next = (index + results.length) % results.length;
+    highlight(next);
+    document
+      .getElementById("match-" + next)
+      ?.scrollIntoView({ block: "nearest" });
+  };
 
   const open = () => {
     setQuery("");
+    highlight(0);
     ref.current?.showModal();
   };
   const close = () => ref.current?.close();
@@ -44,7 +59,9 @@ export function SearchDialog() {
         aria-label="Search tools"
         className="inline-flex size-10 items-center justify-center gap-2 rounded-lg text-ink-soft transition-colors hover:bg-paper hover:text-ink"
       >
-        <SearchIcon size={21} className="shrink-0" />
+        <SearchIcon size={18} className="shrink-0" />
+        <span className="hidden xl:inline">Search</span>
+        <kbd className="ml-auto hidden xl:inline">Ctrl K</kbd>
       </button>
 
       <dialog
@@ -58,11 +75,10 @@ export function SearchDialog() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const first = results.find((t) => t.status === "available");
-            if (first) {
-              close();
-              router.push(`/tools/${first.slug}`);
-            }
+            // Follow the link through the same file-preserving handler as pointer selection.
+            ref.current
+              ?.querySelector<HTMLAnchorElement>("#match-" + active + " a")
+              ?.click();
           }}
           className="flex items-center gap-2 border-b border-line px-4"
         >
@@ -75,9 +91,30 @@ export function SearchDialog() {
             autoFocus
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.currentTarget.value)}
+            aria-controls="search-results"
+            aria-autocomplete="list"
+            aria-activedescendant={
+              results.length ? "match-" + active : undefined
+            }
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+                // Native search fields otherwise consume the first Escape to clear the query.
+                event.preventDefault();
+                close();
+                return;
+              }
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                move(active + (event.key === "ArrowDown" ? 1 : -1));
+              }
+            }}
+            onChange={(e) => {
+              setQuery(e.currentTarget.value);
+              highlight(0);
+              ref.current?.querySelector("ul")?.scrollTo(0, 0);
+            }}
             placeholder="Find a tool: “compress”, “png”, “pdf”…"
-            className="h-14 w-full bg-transparent text-base text-ink placeholder:text-muted focus:outline-none"
+            className="my-2 h-10 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-base text-ink placeholder:text-muted"
           />
           <button
             type="button"
@@ -87,14 +124,32 @@ export function SearchDialog() {
             Esc
           </button>
         </form>
-        <ul className="max-h-[55vh] overflow-y-auto p-2" aria-label="Results">
+        <p className="px-4 pt-3 text-xs font-medium text-muted" role="status">
+          {query.trim()
+            ? results.length +
+              (results.length === 1 ? " matching tool" : " matching tools")
+            : "Popular tools"}
+        </p>
+        <ul
+          id="search-results"
+          role="listbox"
+          className="max-h-[55vh] overflow-y-auto p-2"
+          aria-label="Results"
+        >
           {results.length === 0 && (
             <li className="px-3 py-6 text-center text-sm text-muted">
               No tools match “{query}”.
             </li>
           )}
-          {results.map((t) => (
-            <li key={t.slug} className="flex items-center">
+          {results.map((t, index) => (
+            <li
+              key={t.slug}
+              id={"match-" + index}
+              role="option"
+              aria-selected={index === active}
+              onPointerMove={() => highlight(index)}
+              className="flex items-center rounded-lg aria-selected:bg-ember-soft"
+            >
               <div className="min-w-0 flex-1">
                 <MenuTool tool={t} onNavigate={close} />
               </div>
@@ -104,6 +159,9 @@ export function SearchDialog() {
             </li>
           ))}
         </ul>
+        <div className="border-t border-line px-4 py-3 text-xs text-muted">
+          ↑ ↓ Navigate　　 Enter Open　　 Esc Close
+        </div>
       </dialog>
     </>
   );

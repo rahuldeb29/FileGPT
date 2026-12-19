@@ -143,7 +143,10 @@ export async function extreme(
           Reduction:
             ((1 - bytes.length / input.bytes.length) * 100).toFixed(1) + "%",
           ...(target
-            ? { "Target met": bytes.length <= target ? "Yes" : "No" }
+            ? {
+                "Target bytes": target,
+                "Target met": bytes.length <= target ? "Yes" : "No",
+              }
             : {}),
         },
       };

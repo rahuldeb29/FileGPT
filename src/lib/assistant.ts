@@ -3,7 +3,8 @@ import { runDocJob, type DocJob } from "./docClient";
 import { WorkerClient, createProcessingWorker } from "./workerClient";
 import { isImageFormat } from "@/core/contracts/file";
 import { planSchema, type Plan } from "@/core/assistant";
-import { LIMITS } from "@/core/limits";
+import { LIMITS, formatBytes } from "@/core/limits";
+import { WorkflowFailure } from "./workflowFailure";
 import { compileWorkflow, selectionFor, type Stage } from "@/core/workflow";
 
 export type WorkflowEvent =
@@ -36,6 +37,7 @@ export async function execute(
   notify?: (event: WorkflowEvent) => void,
 ) {
   const client = new WorkerClient(createProcessingWorker);
+  let committed: File[] = [];
   let second: WorkerClient | undefined;
   let current: DocJob | undefined,
     index = -1;
@@ -135,14 +137,26 @@ export async function execute(
       }
       signal?.throwIfAborted();
       files = next;
+      committed = files;
       notify?.({ type: "committed", index, files });
-      if (stage.limit && files.some((f) => f.size > stage.limit! * 1024))
-        throw Error("Could not reach the requested limit. Try a larger size.");
+      if (stage.limit) {
+        const target = Math.round(stage.limit * 1024);
+        const largest = Math.max(...files.map((file) => file.size));
+        if (largest > target)
+          throw Error(
+            `The largest result is ${formatBytes(largest)}, ${(largest - target).toLocaleString()} bytes above target. Try a limit of at least ${Math.ceil(largest / 1024)} KB.`,
+          );
+      }
     }
     notify?.({ type: "completed", files });
     return files;
   } catch (error) {
     notify?.({ type: signal?.aborted ? "cancelled" : "failed", index, error });
+    if (!signal?.aborted && committed.length)
+      throw new WorkflowFailure(
+        error instanceof Error ? error.message : "The next step failed.",
+        committed,
+      );
     throw error;
   } finally {
     signal?.removeEventListener("abort", stop);

@@ -8,11 +8,9 @@ export type CategoryValue = "all" | FileCategory;
 export function CategoryFilter({
   value,
   onChange,
-  counts,
 }: {
   value: CategoryValue;
   onChange(v: CategoryValue): void;
-  counts: Record<CategoryValue, number>;
 }) {
   const options: { id: CategoryValue; label: string }[] = [
     { id: "all", label: "All" },
@@ -22,9 +20,9 @@ export function CategoryFilter({
     <div
       role="group"
       aria-label="Filter tools by file type"
-      className="-mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
+      className="category-strip"
     >
-      <div className="flex w-max gap-2 sm:w-auto sm:flex-wrap sm:justify-center">
+      <div className="flex w-max items-center gap-1">
         {options.map((o) => {
           const selected = o.id === value;
           return (
@@ -34,19 +32,9 @@ export function CategoryFilter({
               aria-pressed={selected}
               data-testid={`category-${o.id}`}
               onClick={() => onChange(o.id)}
-              className={[
-                "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-[15px] font-medium transition-colors",
-                selected
-                  ? "border-ink bg-ink text-paper"
-                  : "border-line-strong bg-surface text-ink-soft hover:border-ink/40 hover:text-ink",
-              ].join(" ")}
+              className="category-tab"
             >
               {o.label}
-              <span
-                className={`text-xs tabular-nums ${selected ? "text-paper/70" : "text-muted"}`}
-              >
-                {counts[o.id]}
-              </span>
             </button>
           );
         })}

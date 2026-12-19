@@ -185,7 +185,7 @@ test("Mixed placement, playback, follow-ups and byte-exact undo", async ({
       .locator('[data-thumb="1"] canvas')
       .evaluate((c) => (c as HTMLCanvasElement).toDataURL());
   const before = await thumb();
-  await page.screenshot({ path: "qa/live-import.png" });
+  await page.screenshot({ path: "test-results/qa/live-import.png" });
   const command = page.getByTestId("command");
   await command.fill(instruction);
   await command.press("Enter");
@@ -195,7 +195,7 @@ test("Mixed placement, playback, follow-ups and byte-exact undo", async ({
   await expect.poll(() => pointer.getAttribute("style")).not.toEqual(pos);
   await expect(pointer.locator("img")).toBeVisible();
   await page.getByRole("button", { name: "Pause", exact: true }).click();
-  await page.screenshot({ path: "qa/live-placement.png" });
+  await page.screenshot({ path: "test-results/qa/live-placement.png" });
   await expect(page.getByTestId("live-download")).toBeVisible();
   await page.getByRole("button", { name: "Resume" }).click();
   await page.getByLabel("Playback speed").selectOption("Fast");
@@ -204,7 +204,7 @@ test("Mixed placement, playback, follow-ups and byte-exact undo", async ({
   await expect.poll(async () => (await thumb()) !== before).toBe(true);
   const first = await output(page);
   expect(first.data.length).toBeLessThan(30 * 1024);
-  await page.screenshot({ path: "qa/live-result.png" });
+  await page.screenshot({ path: "test-results/qa/live-result.png" });
   await page.getByRole("button", { name: "Replay" }).click();
   await page.getByLabel("Zoom in", { exact: true }).click();
   await expect(page.getByRole("button", { name: "Resume" })).toBeVisible();
@@ -243,7 +243,7 @@ test("Above-target result, retry, cancellation and reduced motion on mobile", as
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  await page.screenshot({ path: "qa/live-mobile.png" });
+  await page.screenshot({ path: "test-results/qa/live-mobile.png" });
   await page.getByLabel("Revised KB").fill("100");
   await page.getByRole("button", { name: "Retry compression" }).click();
   await expect(page.getByLabel("Stop processing")).toHaveCount(0);
@@ -451,13 +451,13 @@ test("Workspace toolbar and drop surface at desktop and narrow widths", async ({
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto("/");
   await expect(page.getByTestId("dropzone")).toBeVisible();
-  await page.screenshot({ path: "qa/live-home.png" });
+  await page.screenshot({ path: "test-results/qa/live-home.png" });
   await page.getByTestId("theme-toggle").first().click();
   await expect(page.locator("html")).toHaveClass(/dark/);
-  await page.screenshot({ path: "qa/live-dark.png" });
+  await page.screenshot({ path: "test-results/qa/live-dark.png" });
   await page.getByTestId("theme-toggle").first().click();
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: "qa/home-390.png" });
+  await page.screenshot({ path: "test-results/qa/home-390.png" });
   for (const width of [320, 360, 768, 1024]) {
     await page.setViewportSize({ width, height: 750 });
     expect(
@@ -629,7 +629,7 @@ test("Composer, fitted mixed-size pages and exported final positions", async ({
     "data-rendered",
     "2",
   );
-  await page.screenshot({ path: "qa/inserted-page.png" });
+  await page.screenshot({ path: "test-results/qa/inserted-page.png" });
   const exported = await download();
   expect(exported.getPageCount()).toBe(13);
   const objects = exported
@@ -735,7 +735,7 @@ test("Composer, fitted mixed-size pages and exported final positions", async ({
       });
     }
   }
-  await page.screenshot({ path: "qa/fit-mobile-dark.png" });
+  await page.screenshot({ path: "test-results/qa/fit-mobile-dark.png" });
   await page.getByLabel("Page fit").selectOption("Actual Size");
   await expect(page.getByLabel("Reset zoom")).toHaveText("100%");
   await page.getByLabel("Next page", { exact: true }).click();
@@ -808,7 +808,7 @@ test("Drop and paste into the composer, cancel a drag and export an image-sized 
   await field.press("Enter");
   await expect(page.locator("[data-gap]")).toBeVisible();
   await expect(page.locator("[data-pointer] img")).toBeVisible();
-  await page.screenshot({ path: "qa/insertion-mobile.png" });
+  await page.screenshot({ path: "test-results/qa/insertion-mobile.png" });
   await page.getByLabel("Stop processing").click();
   await expect(page.getByText(/previous version is unchanged/)).toBeVisible();
   await expect(page.locator("[data-thumb]")).toHaveCount(12);

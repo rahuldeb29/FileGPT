@@ -40,21 +40,21 @@ export default async function ToolPage({ params }: PageProps<"/tools/[slug]">) {
     <main id="main">
       <section
         aria-labelledby="tool-title"
-        className="mx-auto max-w-[1600px] px-4 pt-8 pb-14 sm:px-6 sm:pt-12"
+        className="tool-studio mx-auto max-w-[1600px] px-4 pt-6 pb-9 sm:px-6"
       >
         <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
           <ToolIcon tool={tool} size="lg" />
           <h1
             id="tool-title"
-            className="mt-4 text-[2rem] leading-tight font-bold tracking-tight text-ink sm:text-5xl"
+            className="mt-3 text-2xl leading-tight font-semibold tracking-tight text-ink sm:text-3xl"
           >
             {tool.name}
           </h1>
-          <p className="mt-3 text-base leading-relaxed text-pretty text-muted sm:text-lg">
+          <p className="mt-2 text-sm leading-relaxed text-pretty text-muted sm:text-base">
             {tool.lead}
           </p>
         </div>
-        <div className="mx-auto mt-7 max-w-6xl sm:mt-9">
+        <div className="mx-auto mt-5">
           {tool.operation === "pdf-compose" ? (
             <HomeWorkspace />
           ) : tool.engine === "image" ? (

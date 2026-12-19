@@ -42,7 +42,7 @@ test("homepage renders the drop zone and the registry-driven tool grid", async (
 }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "in one place",
+    "Tell your files what to do.",
   );
   await expect(page.getByTestId("dropzone")).toBeVisible();
   await expect(page.getByTestId("nav-mcp")).toBeVisible();

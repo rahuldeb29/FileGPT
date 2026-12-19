@@ -48,6 +48,8 @@ const DocumentPreview = dynamic(
 const PdfEditor = dynamic(() => import("./PdfEditor"), { ssr: false });
 import type { InlineWorkspace } from "./Workbench";
 import { ToolIcon } from "./ToolIcon";
+import { ProcessingStatus } from "./ProcessingStatus";
+import { SizeComparison } from "./SizeComparison";
 
 export interface DocItem {
   readonly id: string;
@@ -135,6 +137,7 @@ export function DocWorkbench({
     v: {},
   });
   const [phase, setPhase] = useState<Phase>({ s: "setup" });
+  const [cancelled, setCancelled] = useState(false);
   const [fieldError, setFieldError] = useState<{
     field?: string | undefined;
     message: string;
@@ -264,7 +267,15 @@ export function DocWorkbench({
     }
     setFieldError(null);
     clearUrls();
-    setPhase({ s: "running", fraction: 0, message: "Starting" });
+    setCancelled(false);
+    setPhase({
+      s: "running",
+      fraction: 0,
+      message:
+        op.intent === "compress"
+          ? "Preparing compression…"
+          : "Preparing your files…",
+    });
     const inputs = ready.map((i) => ({
       name: i.file.name,
       bytes: i.bytes!,
@@ -307,7 +318,10 @@ export function DocWorkbench({
               message:
                 err instanceof Error ? err.message : "Something went wrong.",
             };
-        if (je.code === "CANCELLED") return setPhase({ s: "setup" });
+        if (je.code === "CANCELLED") {
+          setCancelled(true);
+          return setPhase({ s: "setup" });
+        }
         if (je.code === "INVALID_PARAMS") {
           setFieldError({
             field: je.details?.field as string | undefined,
@@ -533,7 +547,7 @@ export function DocWorkbench({
         />
       </div>
 
-      <div className="min-w-0 rounded-2xl border border-line bg-surface p-4 sm:p-5 lg:sticky lg:top-20">
+      <div className="document-controls min-w-0 rounded-2xl border border-line bg-surface p-4 sm:p-5 lg:sticky lg:top-20">
         {phase.s === "done" && op ? (
           <ResultPanel
             op={op}
@@ -547,27 +561,36 @@ export function DocWorkbench({
             onNew={onStartOver}
           />
         ) : (
-          <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+          <form onSubmit={submit} noValidate className="flex flex-col gap-3">
             {!inline && (
-              <OpPicker
-                offered={offered}
-                active={op}
-                disabled={busy}
-                detecting={detecting && ready.length === 0}
-                onPick={pick}
-              />
+              <details
+                open={!op || !fits || op.intent !== "compress"}
+                className="border-b border-line pb-2"
+              >
+                <summary className="cursor-pointer py-1 text-sm font-medium text-ink-soft">
+                  Change tool
+                </summary>
+                <OpPicker
+                  offered={offered}
+                  active={op}
+                  disabled={busy}
+                  detecting={detecting && ready.length === 0}
+                  onPick={pick}
+                />
+              </details>
             )}
 
             {op && (
               <>
-                {!inline && <hr className="border-line" />}
                 <div className="flex items-start gap-3">
                   <ToolIcon tool={toolForDocOp(op.id)} size="sm" />
                   <div className="min-w-0">
                     <p className="font-semibold text-ink">{op.name}</p>
-                    <p className="text-sm leading-relaxed text-muted">
-                      {op.lead}
-                    </p>
+                    {op.intent !== "compress" && (
+                      <p className="text-sm leading-relaxed text-muted">
+                        {op.lead}
+                      </p>
+                    )}
                   </div>
                 </div>
                 {hint && (
@@ -579,6 +602,11 @@ export function DocWorkbench({
                     {hint}
                   </p>
                 )}
+                {cancelled && phase.s === "setup" && (
+                  <p role="status" className="text-sm text-muted">
+                    Cancelled. Your original files are unchanged.
+                  </p>
+                )}
                 {phase.s === "failed" && (
                   <div
                     role="alert"
@@ -587,7 +615,9 @@ export function DocWorkbench({
                     className="flex gap-2.5 rounded-lg bg-bad-soft p-3 text-sm leading-relaxed text-bad"
                   >
                     <AlertIcon size={18} className="mt-0.5 shrink-0" />
-                    <p>{phase.error.message}</p>
+                    <p>
+                      {phase.error.message} Your original files are unchanged.
+                    </p>
                   </div>
                 )}
                 {fieldError && (
@@ -670,7 +700,7 @@ export function DocWorkbench({
                         detecting ||
                         (op.id === "image-crop" && !formValues.width)
                       }
-                      className="h-12 rounded-xl bg-ember text-base font-semibold text-white shadow-card transition-colors hover:bg-ember-hover disabled:cursor-not-allowed disabled:opacity-50"
+                      className="sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-10 h-12 shrink-0 rounded-xl bg-ember text-base font-semibold text-white shadow-card transition-colors hover:bg-ember-hover disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {phase.s === "failed" ? "Try again" : op.name}
                     </button>
@@ -937,44 +967,20 @@ export function DocProgress({
   message: string;
   onCancel(): void;
 }) {
-  const pct = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
+  // Stage checkpoints and search attempts are not percentages of a job.
+  const count = /(?:page|image|file|slide|frame) (\d+) of (\d+)/i.exec(message);
+  const measured =
+    count && +count[2] > 0 ? Number(count[1]) / Number(count[2]) : undefined;
   return (
-    <div className="flex flex-col gap-4" data-testid="progress">
-      <div>
-        <div className="flex items-baseline justify-between gap-3">
-          <p
-            className="min-w-0 truncate text-sm font-medium text-ink"
-            aria-live="polite"
-          >
-            {message}…
-          </p>
-          <span className="font-mono text-sm text-muted tabular-nums">
-            {pct}%
-          </span>
-        </div>
-        <div
-          role="progressbar"
-          aria-label={message}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={pct}
-          className="mt-2 h-2 overflow-hidden rounded-full bg-paper-deep"
-        >
-          <div
-            className="h-full rounded-full bg-ember transition-[width] duration-300"
-            style={{ width: `${Math.max(3, pct)}%` }}
-          />
-        </div>
-      </div>
-      <button
-        type="button"
-        onClick={onCancel}
-        data-testid="cancel"
-        className="h-11 rounded-xl border border-line-strong text-sm font-semibold text-ink-soft transition-colors hover:border-bad hover:text-bad"
-      >
-        Cancel
-      </button>
-    </div>
+    <ProcessingStatus
+      label={message || "Preparing your files…"}
+      onCancel={onCancel}
+      fraction={
+        measured !== undefined && Math.abs(measured - fraction) < 0.001
+          ? measured
+          : undefined
+      }
+    />
   );
 }
 
@@ -1015,10 +1021,12 @@ export function ResultPanel({
     op.intent === "compress" || op.intent === "merge" || op.runtime === "media";
   const noSavings = op.intent === "compress" && ratio >= 1;
   const missed = result.facts?.["Target met"] === "No";
+  const compression = op.intent === "compress";
+  const target = Number(result.facts?.["Target bytes"]) || undefined;
 
   return (
     <div
-      className="flex flex-col gap-5"
+      className="flex flex-col gap-3"
       data-testid="result"
       aria-live="polite"
     >
@@ -1045,10 +1053,11 @@ export function ResultPanel({
             : !missed
               ? "Done. "
               : ""}
-          {missed && "Above target. "}
-          {many
-            ? `${result.outputs.length} files are ready.`
-            : "Your file is ready."}
+          {missed
+            ? "Target size missed"
+            : many
+              ? `${result.outputs.length} files are ready.`
+              : "Your file is ready."}
         </p>
         <p className="mt-1 text-xs text-muted" data-testid="result-checks">
           {passed}/{result.validation.checks.length} output checks passed ·{" "}
@@ -1062,42 +1071,57 @@ export function ResultPanel({
         ) : (
           <audio controls className="w-full" src={urls[0]} />
         ))}
-      {(showSize || result.facts) && (
-        <dl
-          className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-line bg-paper p-4 text-sm"
-          data-testid="result-facts"
-        >
-          {showSize && (
-            <>
-              <dt className="text-muted">Before</dt>
-              <dd className="text-right font-semibold text-ink-soft tabular-nums">
-                {formatBytes(result.inputBytes)}
-              </dd>
-              <dt className="text-muted">After</dt>
-              <dd
-                className="text-right font-semibold text-ink tabular-nums"
-                data-testid="result-size"
-              >
-                {formatBytes(result.outputBytes)}
-                {(op.intent === "compress" || op.runtime === "media") && (
-                  <span
-                    className={`ml-1.5 text-xs ${ratio < 1 ? "text-ok" : "text-muted"}`}
-                  >
-                    {ratio < 1
-                      ? `−${Math.round((1 - ratio) * 1000) / 10}%`
-                      : "no smaller"}
-                  </span>
-                )}
-              </dd>
-            </>
-          )}
-          {Object.entries(result.facts ?? {}).map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-muted">{k}</dt>
-              <dd className="truncate text-right text-ink tabular-nums">{v}</dd>
-            </div>
-          ))}
-        </dl>
+      {compression && (
+        <SizeComparison
+          original={result.inputBytes}
+          output={result.outputBytes}
+          target={target}
+          onRetry={onAdjust}
+        />
+      )}
+      {((showSize && !compression) || result.facts) && (
+        <details open={!compression} className="text-sm">
+          <summary className="py-2 font-medium text-ink-soft">
+            Output details
+          </summary>
+          <dl
+            className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-line bg-paper p-4 text-sm"
+            data-testid="result-facts"
+          >
+            {showSize && !compression && (
+              <>
+                <dt className="text-muted">Before</dt>
+                <dd className="text-right font-semibold text-ink-soft tabular-nums">
+                  {formatBytes(result.inputBytes)}
+                </dd>
+                <dt className="text-muted">After</dt>
+                <dd
+                  className="text-right font-semibold text-ink tabular-nums"
+                  data-testid="result-size"
+                >
+                  {formatBytes(result.outputBytes)}
+                  {op.runtime === "media" && (
+                    <span
+                      className={`ml-1.5 text-xs ${ratio < 1 ? "text-ok" : "text-muted"}`}
+                    >
+                      {ratio < 1
+                        ? `−${Math.round((1 - ratio) * 1000) / 10}%`
+                        : "no smaller"}
+                    </span>
+                  )}
+                </dd>
+              </>
+            )}
+            {Object.entries(result.facts ?? {}).map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="text-muted">{k}</dt>
+                <dd className="wrap-anywhere text-right text-ink tabular-nums">
+                  {v}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       )}
 
       <ul

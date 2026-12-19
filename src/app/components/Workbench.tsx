@@ -559,7 +559,6 @@ export function Workbench({
                       </p>
                       <ProcessingProgress
                         stage={state.progress.stage}
-                        fraction={state.progress.fraction}
                         message={state.progress.message}
                         onCancel={cancel}
                       />

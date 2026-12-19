@@ -1,10 +1,16 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { ToolIcon } from "./ToolIcon";
+import { UniversalDropzone } from "./UniversalDropzone";
 import { Sliders } from "./Navbar";
 import { ingestFiles } from "@/lib/ingest";
 import { defaults, type Mode } from "@/lib/playback";
 import { parseCommand, type Plan } from "@/core/assistant";
+import { WorkflowFailure } from "@/lib/workflowFailure";
+import { ProcessingStatus } from "./ProcessingStatus";
+import { formatBytes } from "@/core/limits";
+import { download } from "@/lib/download";
+import { WorkflowPicker } from "./WorkflowPicker";
 
 export function CommandBar({
   run,
@@ -59,6 +65,7 @@ export function CommandBar({
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
   const placementChoice = useRef<HTMLButtonElement>(null);
+  const [recovery, recover] = useState<File[]>([]);
   const form = useRef<HTMLFormElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -108,22 +115,44 @@ export function CommandBar({
   }
   return (
     <div className="composer-stack">
-      <div
-        className="forge-composer"
-        data-testid={emptyDropzone ? "dropzone" : undefined}
-      >
+      {(add || save) && (
+        <WorkflowPicker
+          hasDraft={!!text}
+          insert={(instruction) => {
+            set(instruction);
+            fail("");
+            report("");
+            area.current?.focus();
+            area.current?.scrollIntoView({ block: "center" });
+          }}
+        />
+      )}
+      {emptyDropzone && add && (
+        <UniversalDropzone
+          title="Drop files here"
+          hint="Choose one or more files, or paste them here."
+          onChoose={add}
+        />
+      )}
+      <div className="forge-composer">
         {attachments}
         <form
           ref={form}
           onSubmit={async (e) => {
             e.preventDefault();
             if (disabled || busy || stop || !text.trim()) return;
+            if (emptyDropzone && add) {
+              add();
+              return;
+            }
             if (needsChoice) {
               placementChoice.current?.focus();
               return;
             }
             const id = ++submission.current;
             fail("");
+            report("");
+            recover([]);
             wait(true);
             try {
               await run(parseCommand(text), text);
@@ -132,6 +161,7 @@ export function CommandBar({
               if (!stop && !add) report("Applied · " + text);
             } catch (e) {
               if (submission.current !== id) return;
+              if (e instanceof WorkflowFailure) recover(e.outputs);
               fail(e instanceof Error ? e.message : "Cannot run command.");
             } finally {
               if (submission.current === id) wait(false);
@@ -142,6 +172,8 @@ export function CommandBar({
             ref={area}
             rows={1}
             data-testid="command"
+            aria-keyshortcuts="Enter Shift+Enter"
+            enterKeyHint="send"
             aria-label="FileGPT Assistant"
             placeholder={
               placeholder ?? "What would you like to do with your files?"
@@ -197,12 +229,23 @@ export function CommandBar({
               <button
                 type="button"
                 aria-label="Attach files"
-                data-testid={emptyDropzone ? "select-files" : undefined}
                 title="Attach files"
-                className="forge-icon text-2xl"
+                className="attach-button"
                 onClick={add}
               >
-                +
+                <svg
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  aria-hidden
+                >
+                  <path d="m20 11-8.3 8.3a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7L9 16.4a2 2 0 0 1-2.8-2.8l8-8" />
+                </svg>
+                Attach
               </button>
             )}
             <button
@@ -233,6 +276,9 @@ export function CommandBar({
               </button>
             )}
             <span className="flex-1" />
+            <span className="command-hint hidden text-xs text-muted md:inline">
+              Shift + Enter for a new line
+            </span>
             {controls ??
               (add && (
                 <select
@@ -258,6 +304,9 @@ export function CommandBar({
                   submission.current++;
                   wait(false);
                   stop();
+                  report(
+                    "Processing cancelled. Your original files are unchanged.",
+                  );
                 }}
               >
                 ■
@@ -309,9 +358,26 @@ export function CommandBar({
         </div>
       )}
       {save && plan.length > 0 && !busy && (
-        <button className="mt-1 text-xs text-muted" onClick={() => save(text)}>
+        <button
+          type="button"
+          className="mt-1 min-h-9 text-sm text-ember-text"
+          onClick={() => {
+            try {
+              save(text);
+              fail("");
+              report("Workflow saved on this device.");
+            } catch {
+              fail(
+                "Couldn’t save this workflow. Check browser storage permissions and try again.",
+              );
+            }
+          }}
+        >
           Save workflow
         </button>
+      )}
+      {busy && !stop && !interpretPlacement && (
+        <ProcessingStatus label="Applying your instruction…" />
       )}
       {done && !error && (
         <p className="mt-2 text-xs text-muted" role="status">
@@ -319,12 +385,48 @@ export function CommandBar({
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-sm text-bad">
+        <p
+          role="alert"
+          className="mt-2 rounded-xl bg-bad-soft p-3 text-sm text-bad"
+        >
           {error}
         </p>
       )}
+      {recovery.length > 0 && (
+        <div className="mt-2 space-y-2 rounded-xl bg-warn-soft p-3 text-sm text-warn">
+          <strong>Last available output</strong>
+          <p>
+            Your originals are unchanged. You can download the last completed
+            step.
+          </p>
+          {recovery.map((file, i) => (
+            <button
+              type="button"
+              className="mac-btn block wrap-anywhere px-3 py-2 font-semibold"
+              key={i}
+              data-testid="recovered-download"
+              onClick={() => {
+                try {
+                  download(file);
+                } catch {
+                  fail(
+                    "Couldn’t start the download. Check your browser’s download settings and try again.",
+                  );
+                }
+              }}
+            >
+              Download {file.name} · {formatBytes(file.size)}
+            </button>
+          ))}
+        </div>
+      )}
       {(actions || suggestions.length > 0) && (
-        <div className="command-actions" data-testid="suggestions">
+        <div
+          className="command-actions"
+          data-testid="suggestions"
+          role="group"
+          aria-label="Suggested actions"
+        >
           {suggestions.map((s, i) => (
             <button
               type="button"

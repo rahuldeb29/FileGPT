@@ -190,7 +190,7 @@ export interface ThumbHandlers {
 }
 
 const quick =
-  "inline-flex size-8 items-center justify-center rounded-md bg-surface/95 text-ink-soft shadow-card ring-1 ring-line transition-colors hover:text-ink focus-visible:opacity-100";
+  "inline-flex size-8 items-center justify-center rounded-lg bg-surface/95 text-ink-soft shadow-card ring-1 ring-line transition-colors hover:bg-surface hover:text-ink focus-visible:opacity-100 [@media(hover:none)]:size-9";
 
 /** One page/slide card in the sortable grid. */
 export const SortableThumbnail = memo(function SortableThumbnail({
@@ -289,11 +289,11 @@ export const SortableThumbnail = memo(function SortableThumbnail({
           }
         }}
         className={[
-          "relative flex cursor-grab touch-manipulation flex-col gap-2 rounded-xl border bg-surface p-2 select-none [-webkit-touch-callout:none] active:cursor-grabbing sm:p-2.5",
+          "relative flex cursor-grab touch-manipulation flex-col gap-2 rounded-xl border p-2 select-none [-webkit-touch-callout:none] active:cursor-grabbing sm:p-2.5",
           "transition-[border-color,box-shadow] duration-150",
           selected
-            ? "border-ember shadow-[0_0_0_2px_var(--ember)]"
-            : "border-line hover:border-line-strong hover:shadow-card",
+            ? "border-ember bg-ember-soft shadow-[0_0_0_1px_var(--ember)]"
+            : "border-line bg-surface shadow-card hover:border-line-strong hover:shadow-lift",
           isDragging
             ? "border-dashed border-ember bg-ember-soft shadow-none [&>*]:opacity-0"
             : "",
@@ -302,7 +302,7 @@ export const SortableThumbnail = memo(function SortableThumbnail({
         <ItemFrame item={item} stage={stage} noun={noun} />
         <div className="flex min-w-0 items-center gap-1.5 text-xs">
           <span
-            className="inline-flex h-5 min-w-6 shrink-0 items-center justify-center rounded-md bg-ink px-1 font-semibold text-white tabular-nums"
+            className={`inline-flex h-5 min-w-6 shrink-0 items-center justify-center rounded-md px-1 font-semibold tabular-nums ${selected ? "bg-ember text-white" : "bg-paper-deep text-ink"}`}
             data-testid="org-position"
           >
             {position}

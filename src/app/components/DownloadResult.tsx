@@ -9,6 +9,7 @@ import { toolForOperation } from "../catalog";
 import { FormatTag } from "./FormatTag";
 import { AlertIcon, CheckIcon, CrossIcon, DownloadIcon } from "./icons";
 import { ToolIcon } from "./ToolIcon";
+import { SizeComparison } from "./SizeComparison";
 
 /**
  * Success state. Every number here comes from the actual output bytes, which passed
@@ -33,7 +34,6 @@ export function DownloadResult({
 }) {
   const { stats } = result;
   const ratio = stats.outputBytes / stats.inputBytes;
-  const pct = Math.round(Math.abs(ratio - 1) * 1000) / 10;
   const smaller = ratio < 1;
   const noSavings = operation === "compress-target" && !smaller;
   const passed = result.validation.checks.filter((c) => c.passed).length;
@@ -71,37 +71,22 @@ export function DownloadResult({
         </p>
       </div>
 
-      <div className="rounded-xl border border-line bg-paper p-4">
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <p className="text-xs text-muted">Original</p>
-            <p className="font-semibold text-ink-soft tabular-nums">
-              {formatBytes(stats.inputBytes)}
-            </p>
-          </div>
-          <span aria-hidden className="pb-0.5 text-muted">
-            →
+      {operation === "compress-target" ? (
+        <SizeComparison
+          original={stats.inputBytes}
+          output={stats.outputBytes}
+          sizeId="output-size"
+        />
+      ) : (
+        <p className="flex justify-between gap-3 rounded-xl bg-paper p-3 text-sm tabular-nums">
+          <span className="text-muted">
+            Original {formatBytes(stats.inputBytes)}
           </span>
-          <div className="text-right">
-            <p className="text-xs text-muted">Result</p>
-            <p
-              className="font-semibold text-ink tabular-nums"
-              data-testid="output-size"
-            >
-              {formatBytes(stats.outputBytes)}
-            </p>
-          </div>
-        </div>
-        <p
-          className={`mt-3 text-3xl font-bold tracking-tight tabular-nums ${smaller ? "text-ok" : "text-warn"}`}
-        >
-          {smaller ? "−" : "+"}
-          {pct}%
-          <span className="ml-2 text-sm font-medium text-muted">
-            {smaller ? "smaller" : ratio === 1 ? "unchanged" : "larger"}
-          </span>
+          <strong data-testid="output-size">
+            Result {formatBytes(stats.outputBytes)}
+          </strong>
         </p>
-      </div>
+      )}
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
         <div className="min-w-0">

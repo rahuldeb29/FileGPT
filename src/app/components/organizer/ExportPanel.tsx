@@ -43,7 +43,7 @@ export function ExportSettings({
   return (
     <div className="flex flex-col gap-4">
       <dl
-        className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-xl border border-line bg-paper p-3.5 text-sm"
+        className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1.5 border-b border-line pb-3 text-[13px]"
         data-testid="org-summary"
       >
         <dt className="text-muted">Files used</dt>
@@ -64,7 +64,7 @@ export function ExportSettings({
           {selected}
         </dd>
         <dt className="text-muted">Format</dt>
-        <dd className="text-right text-ink">
+        <dd className="text-right font-medium text-ink">
           {adapter.kind === "pdf" ? "PDF" : "PowerPoint (editable)"}
         </dd>
       </dl>
@@ -83,13 +83,13 @@ export function ExportSettings({
       </label>
       {warnings.length > 0 && (
         <ul
-          className="flex flex-col gap-1.5 rounded-lg bg-warn-soft p-3 text-xs leading-relaxed text-warn"
+          className="flex flex-col gap-2 text-[13px] leading-relaxed text-muted"
           data-testid="org-warnings"
         >
           {warnings.map((w) => (
             <li key={w} className="flex gap-2">
-              <AlertIcon size={14} className="mt-0.5 shrink-0" />
-              {w}
+              <AlertIcon size={15} className="mt-0.5 shrink-0 text-warn" />
+              <span className="min-w-0 wrap-anywhere">{w}</span>
             </li>
           ))}
         </ul>
@@ -100,9 +100,10 @@ export function ExportSettings({
           onClick={onExport}
           disabled={busy || state.order.length === 0}
           data-testid="org-export"
-          className="h-12 rounded-xl bg-ember text-base font-semibold text-white shadow-card transition-colors hover:bg-ember-hover disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-11 rounded-lg bg-ember text-sm font-semibold text-white shadow-card transition-colors hover:bg-ember-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Merge &amp; export {adapter.kind === "pdf" ? "PDF" : "PowerPoint"}
+          {used > 1 ? "Merge & export" : "Export"}{" "}
+          {adapter.kind === "pdf" ? "PDF" : "PowerPoint"}
         </button>
       )}
       <button
@@ -110,12 +111,12 @@ export function ExportSettings({
         onClick={onExportSelected}
         disabled={busy || selected === 0}
         data-testid="org-export-selected"
-        className="h-10 rounded-lg border border-line-strong text-sm font-medium text-ink-soft hover:border-ink/40 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+        className="h-10 rounded-lg border border-line-strong text-sm font-medium text-ink-soft hover:border-ink/40 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 disabled:hidden"
       >
         Export selected only{selected ? ` (${selected})` : ""}
       </button>
       <p className="text-center text-xs text-muted">
-        Processed on this device. Your original files are not changed.
+        Saved locally. Originals stay unchanged.
       </p>
     </div>
   );

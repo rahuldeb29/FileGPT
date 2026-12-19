@@ -314,7 +314,7 @@ export async function compose(
           target,
           warning:
             bytes.length >= target * 1024
-              ? "Above target. This is the smallest measured version with text and vectors preserved. Reduce image resolution or choose a larger limit."
+              ? `Above target. This copy is ${(bytes.length - Math.ceil(target * 1024) + 1).toLocaleString()} bytes over the strict limit. Text and vectors are preserved. Reduce image resolution or raise the limit.`
               : undefined,
         };
       } catch (e) {
