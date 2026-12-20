@@ -1,0 +1,1533 @@
+{
+ "note": [
+  "Frozen on 2026-12-20 before the parser read any of it. Don't edit it to make a change pass.",
+  "human: question titles by Stack Exchange users, licensed CC BY-SA, each linked in `from`. Names of other software were removed. `brief` is the product owner's wording. Labels are by the parser's author.",
+  "plain: scenarios worded by the parser's author, so not independent.",
+  "typed: the plain phrases with typos, short forms and missing punctuation added by a seeded script.",
+  "want: the notation in workspaces.ts. `||` separates answers that are equally right."
+ ],
+ "human": [
+  {
+   "ws": "pdf",
+   "text": "Batch convert 4 PDF pages to one PDF page",
+   "want": "no",
+   "from": "superuser.com/q/958220"
+  },
+  {
+   "ws": "pdf",
+   "text": "Can split a big PDF file into individual PDF pages?",
+   "want": "split thesis.pdf mode=each",
+   "from": "superuser.com/q/1546709"
+  },
+  {
+   "ws": "pdf",
+   "text": "Resizing PDF pages to uniform size",
+   "want": "no",
+   "from": "superuser.com/q/1580406"
+  },
+  {
+   "ws": "pdf",
+   "text": "fit multiple pdf pages to one",
+   "want": "no",
+   "from": "superuser.com/q/460021"
+  },
+  {
+   "ws": "pdf",
+   "text": "Extract PDF pages from document, but keep them searchable",
+   "want": "ask",
+   "from": "superuser.com/q/1737542"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Combine/merge PDF files?",
+   "want": "merge contract-v2.pdf,appendix.pdf",
+   "from": "superuser.com/q/34284"
+  },
+  {
+   "ws": "pdfs3",
+   "text": "merge pdf",
+   "want": "merge alpha.pdf,beta.pdf,gamma.pdf",
+   "from": "superuser.com/q/576319"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Merge pdf and remove pages in one pass",
+   "want": "ask",
+   "from": "superuser.com/q/774815"
+  },
+  {
+   "ws": "pdfs",
+   "text": "merge pdf files a4 and letter",
+   "want": "merge contract-v2.pdf,appendix.pdf",
+   "from": "superuser.com/q/622768"
+  },
+  {
+   "ws": "pdfs",
+   "text": "append merge pdf into single file",
+   "want": "merge contract-v2.pdf,appendix.pdf",
+   "from": "superuser.com/q/1444352"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Merge PDF to ePub",
+   "want": "no",
+   "from": "superuser.com/q/691548"
+  },
+  {
+   "ws": "pdf",
+   "text": "Compress pdf file?",
+   "want": "compress thesis.pdf level=auto",
+   "from": "superuser.com/q/207606"
+  },
+  {
+   "ws": "pdf",
+   "text": "Compress PDF to 2MB or less",
+   "want": "compress thesis.pdf kb=2048",
+   "from": "superuser.com/q/1423337"
+  },
+  {
+   "ws": "pdf",
+   "text": "Compress PDF of images without downsampling",
+   "want": "compress thesis.pdf level=lossless|light",
+   "from": "superuser.com/q/1616098"
+  },
+  {
+   "ws": "pdf",
+   "text": "Reduce scanned PDF Size",
+   "want": "compress thesis.pdf level=auto|strong",
+   "from": "superuser.com/q/1144813"
+  },
+  {
+   "ws": "pdf",
+   "text": "Split PDF document?",
+   "want": "ask || split thesis.pdf mode=each",
+   "from": "superuser.com/q/345086"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to split pdf file?",
+   "want": "ask || split thesis.pdf mode=each",
+   "from": "superuser.com/q/684769"
+  },
+  {
+   "ws": "pdf",
+   "text": "Split PDF separate some pages without losing quality",
+   "want": "ask",
+   "from": "superuser.com/q/1197872"
+  },
+  {
+   "ws": "pdf",
+   "text": "Split pdf file into multiple parts of specific file size",
+   "want": "ask || no",
+   "from": "superuser.com/q/1223642"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to split pdf file into different pages",
+   "want": "split thesis.pdf mode=each",
+   "from": "superuser.com/q/215176"
+  },
+  {
+   "ws": "pdf",
+   "text": "How can I rotate PDF files by 90°?",
+   "want": "rotate thesis.pdf angle=90",
+   "from": "superuser.com/q/327879"
+  },
+  {
+   "ws": "pdf",
+   "text": "rotate pdf by a certain degree",
+   "want": "ask",
+   "from": "superuser.com/q/139674"
+  },
+  {
+   "ws": "pdf",
+   "text": "Rotate PDF file",
+   "want": "ask || rotate thesis.pdf angle=90",
+   "from": "superuser.com/q/502199"
+  },
+  {
+   "ws": "pdf",
+   "text": "Rotate PDF pages in different directions",
+   "want": "ask",
+   "from": "superuser.com/q/817681"
+  },
+  {
+   "ws": "pics",
+   "text": "Resize images with good quality",
+   "want": "ask",
+   "from": "superuser.com/q/445260"
+  },
+  {
+   "ws": "pics",
+   "text": "How can I most efficiently batch resize images?",
+   "want": "ask",
+   "from": "superuser.com/q/441805"
+  },
+  {
+   "ws": "pics",
+   "text": "How do I resize images without a loss in quality?",
+   "want": "ask",
+   "from": "superuser.com/q/74611"
+  },
+  {
+   "ws": "pics",
+   "text": "Batch resize images without changing the creation date",
+   "want": "ask",
+   "from": "superuser.com/q/1091643"
+  },
+  {
+   "ws": "pics",
+   "text": "Convert .png images into a .ppt presentation?",
+   "want": "no",
+   "from": "superuser.com/q/132767"
+  },
+  {
+   "ws": "pics",
+   "text": "Convert PNG or JPEG into PDF without reencoding",
+   "want": "convert sky.png,red-car.jpg,logo.png to=pdf",
+   "from": "superuser.com/q/1190612"
+  },
+  {
+   "ws": "pics",
+   "text": "How to convert PNG to PDF",
+   "want": "convert sky.png,logo.png to=pdf",
+   "from": "superuser.com/q/1255867"
+  },
+  {
+   "ws": "pics",
+   "text": "Convert png sequence to x264",
+   "want": "no",
+   "from": "superuser.com/q/513915"
+  },
+  {
+   "ws": "pics",
+   "text": "How to convert png to draw.io xml",
+   "want": "no",
+   "from": "superuser.com/q/1490935"
+  },
+  {
+   "ws": "pics",
+   "text": "Convert PNG to Multi-page PDF",
+   "want": "convert sky.png,logo.png to=pdf",
+   "from": "superuser.com/q/842006"
+  },
+  {
+   "ws": "pics",
+   "text": "How to convert PNG to ICO so it doesn't get resized",
+   "want": "no",
+   "from": "superuser.com/q/997560"
+  },
+  {
+   "ws": "plain",
+   "text": "How to convert .jpg images to .eps?",
+   "want": "no",
+   "from": "superuser.com/q/228446"
+  },
+  {
+   "ws": "plain",
+   "text": "Convert JPG to Video",
+   "want": "no",
+   "from": "superuser.com/q/608569"
+  },
+  {
+   "ws": "plain",
+   "text": "convert jpg images into a video",
+   "want": "no",
+   "from": "superuser.com/q/37947"
+  },
+  {
+   "ws": "plain",
+   "text": "convert JPG images into specific file size on disk?",
+   "want": "ask",
+   "from": "superuser.com/q/232630"
+  },
+  {
+   "ws": "plain",
+   "text": "How to convert JPG to PDF without a huge file size?",
+   "want": "convert IMG_1.jpg,IMG_2.jpg to=pdf || convert IMG_1.jpg,IMG_2.jpg to=pdf ; compress * level=auto || compress IMG_1.jpg,IMG_2.jpg level=auto ; convert IMG_1.jpg,IMG_2.jpg to=pdf",
+   "from": "superuser.com/q/696071"
+  },
+  {
+   "ws": "plain",
+   "text": "How to batch-convert JPG files to uncompressed TIFF",
+   "want": "no",
+   "from": "superuser.com/q/408603"
+  },
+  {
+   "ws": "video",
+   "text": "Convert video with vp9 codec",
+   "want": "convert clip.mp4 to=webm || ask || no",
+   "from": "superuser.com/q/705579"
+  },
+  {
+   "ws": "video",
+   "text": "Convert video from .mp4 to .ogg",
+   "want": "no",
+   "from": "superuser.com/q/530451"
+  },
+  {
+   "ws": "video",
+   "text": "Convert video to apng/png?",
+   "want": "no",
+   "from": "superuser.com/q/92495"
+  },
+  {
+   "ws": "video",
+   "text": "How to convert video to GIF",
+   "want": "no",
+   "from": "superuser.com/q/547865"
+  },
+  {
+   "ws": "video",
+   "text": "How to convert video for slow Android device",
+   "want": "ask || no || compress clip.mp4 level=auto",
+   "from": "superuser.com/q/638208"
+  },
+  {
+   "ws": "video",
+   "text": "Batch convert video to audio",
+   "want": "no || ask",
+   "from": "superuser.com/q/429200"
+  },
+  {
+   "ws": "video",
+   "text": "Automatically convert video to text?",
+   "want": "no",
+   "from": "superuser.com/q/351371"
+  },
+  {
+   "ws": "video",
+   "text": "Convert video to mpg format",
+   "want": "no",
+   "from": "superuser.com/q/920703"
+  },
+  {
+   "ws": "video",
+   "text": "How can I convert MP4 video to MP3 audio?",
+   "want": "no",
+   "from": "superuser.com/q/332347"
+  },
+  {
+   "ws": "video",
+   "text": "How do I convert MP4 to OGV while still retaining the same quality?",
+   "want": "no",
+   "from": "superuser.com/q/1096841"
+  },
+  {
+   "ws": "video",
+   "text": "Convert MP4 to OGG (Video)",
+   "want": "no",
+   "from": "superuser.com/q/108237"
+  },
+  {
+   "ws": "video",
+   "text": "Convert Mp4 to Mp3 with thumbnail",
+   "want": "no",
+   "from": "superuser.com/q/1182824"
+  },
+  {
+   "ws": "video",
+   "text": "Convert mp4 to mp3",
+   "want": "no",
+   "from": "superuser.com/q/76951"
+  },
+  {
+   "ws": "video",
+   "text": "How can I convert MP4 video files to DVD?",
+   "want": "no",
+   "from": "superuser.com/q/44207"
+  },
+  {
+   "ws": "video",
+   "text": "How to convert MP4 to SWF",
+   "want": "no",
+   "from": "superuser.com/q/547022"
+  },
+  {
+   "ws": "video",
+   "text": "convert mp4 file to y4m keeping audio stream",
+   "want": "no",
+   "from": "superuser.com/q/1380162"
+  },
+  {
+   "ws": "video",
+   "text": "How to convert mp4 to avi?",
+   "want": "no",
+   "from": "superuser.com/q/1581329"
+  },
+  {
+   "ws": "video",
+   "text": "Convert mp4 to webm",
+   "want": "convert clip.mp4 to=webm",
+   "from": "superuser.com/q/1853397"
+  },
+  {
+   "ws": "video",
+   "text": "How to convert mp4 to gif within a target file size?",
+   "want": "no",
+   "from": "superuser.com/q/1855021"
+  },
+  {
+   "ws": "deck",
+   "text": "Extract audio files from powerpoint",
+   "want": "no",
+   "from": "superuser.com/q/142247"
+  },
+  {
+   "ws": "video",
+   "text": "extract audio from video",
+   "want": "no || ask",
+   "from": "superuser.com/q/594008"
+  },
+  {
+   "ws": "deck",
+   "text": "Convert powerpoint slides to word document",
+   "want": "no",
+   "from": "superuser.com/q/191359"
+  },
+  {
+   "ws": "deckimg",
+   "text": "Inserting logo into Powerpoint slides",
+   "want": "ask",
+   "from": "superuser.com/q/101920"
+  },
+  {
+   "ws": "deck",
+   "text": "Best way to export PowerPoint slides into PNGs with different resolutions?",
+   "want": "no",
+   "from": "superuser.com/q/406751"
+  },
+  {
+   "ws": "deck",
+   "text": "Eliminate repetition between Powerpoint slides",
+   "want": "no || ask",
+   "from": "superuser.com/q/216379"
+  },
+  {
+   "ws": "deck",
+   "text": "Converting Powerpoint slides to an HTML slide show",
+   "want": "no",
+   "from": "superuser.com/q/242954"
+  },
+  {
+   "ws": "words",
+   "text": "Batch convert docx files to pdf",
+   "want": "convert chapter1.docx,chapter2.docx to=pdf",
+   "from": "superuser.com/q/1523869"
+  },
+  {
+   "ws": "word",
+   "text": "How convert Docx file to fillable PDF file?",
+   "want": "no",
+   "from": "superuser.com/q/1340701"
+  },
+  {
+   "ws": "word",
+   "text": "Convert docx to PDF",
+   "want": "convert letter.docx to=pdf",
+   "from": "superuser.com/q/166446"
+  },
+  {
+   "ws": "word",
+   "text": "convert docx to doc",
+   "want": "no",
+   "from": "superuser.com/q/1025512"
+  },
+  {
+   "ws": "word",
+   "text": "Convert DOCX footnotes into HTML or plain text?",
+   "want": "no || ask",
+   "from": "superuser.com/q/652967"
+  },
+  {
+   "ws": "video",
+   "text": "remove background from an MP4 video",
+   "want": "no",
+   "from": "superuser.com/q/1563766"
+  },
+  {
+   "ws": "pdf",
+   "text": "Pdf Password Protection",
+   "want": "ask",
+   "from": "superuser.com/q/426302"
+  },
+  {
+   "ws": "pdfs",
+   "text": "batch remove pdf password",
+   "want": "ask",
+   "from": "superuser.com/q/534776"
+  },
+  {
+   "ws": "pdf",
+   "text": "Remove PDF password without cracking it",
+   "want": "ask",
+   "from": "superuser.com/q/1053029"
+  },
+  {
+   "ws": "pdf",
+   "text": "PDF Text Search & Replace",
+   "want": "no || ask",
+   "from": "superuser.com/q/408383"
+  },
+  {
+   "ws": "pdf",
+   "text": "how to make a scanned PDF text-selectable",
+   "want": "ocr thesis.pdf",
+   "from": "superuser.com/q/1676052"
+  },
+  {
+   "ws": "mixed",
+   "text": "Zip files without compression",
+   "want": "ask || no || zip report.docx,budget.xlsx,scan.pdf,team-photo.png",
+   "from": "superuser.com/q/411394"
+  },
+  {
+   "ws": "mixed",
+   "text": "How do I create separate zip files for each selected file/directory?",
+   "want": "no || ask",
+   "from": "superuser.com/q/311937"
+  },
+  {
+   "ws": "zips",
+   "text": "How to combine / merge zip files?",
+   "want": "merge old.zip,new.zip",
+   "from": "superuser.com/q/92963"
+  },
+  {
+   "ws": "zips",
+   "text": "How to unzip multiple zip files into a single directory structure",
+   "want": "unzip old.zip,new.zip || merge old.zip,new.zip || merge old.zip,new.zip ; unzip *",
+   "from": "superuser.com/q/1255221"
+  },
+  {
+   "ws": "mixed",
+   "text": "Splitting into many .ZIP files",
+   "want": "no || ask",
+   "from": "superuser.com/q/1370713"
+  },
+  {
+   "ws": "word",
+   "text": "How to convert Markdown to PDF?",
+   "want": "no",
+   "from": "softwarerecs.stackexchange.com/q/3588"
+  },
+  {
+   "ws": "pdfs3",
+   "text": "selecting and combining pages from multiple PDFs into a single PDF",
+   "want": "ask",
+   "from": "softwarerecs.stackexchange.com/q/106"
+  },
+  {
+   "ws": "plain",
+   "text": "join many JPG images into one PDF without recompressing",
+   "want": "convert IMG_1.jpg,IMG_2.jpg to=pdf",
+   "from": "softwarerecs.stackexchange.com/q/26084"
+  },
+  {
+   "ws": "pdf",
+   "text": "PDF to Word Converter",
+   "want": "convert thesis.pdf to=docx",
+   "from": "softwarerecs.stackexchange.com/q/1361"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Create searchable PDF files using OCR from scanned PDFs in bulk",
+   "want": "ocr contract-v2.pdf,appendix.pdf",
+   "from": "softwarerecs.stackexchange.com/q/3656"
+  },
+  {
+   "ws": "deck",
+   "text": "PowerPoint to PDF converter",
+   "want": "convert pitch.pptx to=pdf",
+   "from": "softwarerecs.stackexchange.com/q/904"
+  },
+  {
+   "ws": "pdf",
+   "text": "PDF File Splitter",
+   "want": "ask || split thesis.pdf mode=each",
+   "from": "softwarerecs.stackexchange.com/q/4381"
+  },
+  {
+   "ws": "pdf",
+   "text": "How can I reduce the file size of a scanned PDF file?",
+   "want": "compress thesis.pdf level=auto|strong",
+   "from": "askubuntu.com/q/113544"
+  },
+  {
+   "ws": "pdf",
+   "text": "How can I extract a page range / a part of a PDF?",
+   "want": "ask",
+   "from": "askubuntu.com/q/221962"
+  },
+  {
+   "ws": "pdfs3",
+   "text": "How to merge several PDF files?",
+   "want": "merge alpha.pdf,beta.pdf,gamma.pdf",
+   "from": "askubuntu.com/q/2799"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to convert PDF to image?",
+   "want": "ask || convert thesis.pdf to=jpg|png",
+   "from": "askubuntu.com/q/50170"
+  },
+  {
+   "ws": "plain",
+   "text": "Convert a directory of JPEG files to a single PDF document",
+   "want": "convert IMG_1.jpg,IMG_2.jpg to=pdf",
+   "from": "askubuntu.com/q/246647"
+  },
+  {
+   "ws": "pdf",
+   "text": "Extracting embedded images from a PDF",
+   "want": "no || ask",
+   "from": "askubuntu.com/q/150100"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to remove the password from a PDF?",
+   "want": "ask",
+   "from": "askubuntu.com/q/828720"
+  },
+  {
+   "ws": "pdf",
+   "text": "fill PDF forms?",
+   "want": "no || ask",
+   "from": "askubuntu.com/q/29230"
+  },
+  {
+   "ws": "pdf",
+   "text": "crop PDF files",
+   "want": "no || ask",
+   "from": "askubuntu.com/q/124692"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to edit pdf metadata?",
+   "want": "no || ask",
+   "from": "askubuntu.com/q/27381"
+  },
+  {
+   "ws": "pics",
+   "text": "convert images to pdf",
+   "want": "convert sky.png,red-car.jpg,logo.png to=pdf",
+   "from": "askubuntu.com/q/493584"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to reduce the size of a PDF file by reducing the quality of the images?",
+   "want": "compress thesis.pdf level=auto|strong",
+   "from": "askubuntu.com/q/207447"
+  },
+  {
+   "ws": "pics",
+   "text": "How to easily resize images?",
+   "want": "ask",
+   "from": "askubuntu.com/q/1164"
+  },
+  {
+   "ws": "pics",
+   "text": "Resize images to specific height value?",
+   "want": "ask",
+   "from": "askubuntu.com/q/144085"
+  },
+  {
+   "ws": "pics",
+   "text": "How do I combine two or more images to get a single pdf file?",
+   "want": "convert sky.png,red-car.jpg,logo.png to=pdf",
+   "from": "apple.stackexchange.com/q/11163"
+  },
+  {
+   "ws": "qa",
+   "text": "Add images to existing PDF",
+   "want": "ask || insert qa-blue.jpg page=5 ; insert qa-red.jpg page=6",
+   "from": "apple.stackexchange.com/q/378888"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to decrease .pdf size without losing quality",
+   "want": "compress thesis.pdf level=lossless|light",
+   "from": "apple.stackexchange.com/q/297417"
+  },
+  {
+   "ws": "pdf",
+   "text": "Blacking out a part of a PDF, or redaction of text",
+   "want": "no || ask",
+   "from": "apple.stackexchange.com/q/22683"
+  },
+  {
+   "ws": "plain",
+   "text": "How can I convert JPG into PDF easily?",
+   "want": "convert IMG_1.jpg,IMG_2.jpg to=pdf",
+   "from": "apple.stackexchange.com/q/12709"
+  },
+  {
+   "ws": "plain",
+   "text": "How can I create a multipage PDF from JPG's?",
+   "want": "convert IMG_1.jpg,IMG_2.jpg to=pdf",
+   "from": "apple.stackexchange.com/q/28795"
+  },
+  {
+   "ws": "pdf",
+   "text": "Compress PDF with adjustable ratio",
+   "want": "ask || compress thesis.pdf level=auto",
+   "from": "apple.stackexchange.com/q/33702"
+  },
+  {
+   "ws": "pdf",
+   "text": "How can I print a booklet from a pdf file?",
+   "want": "no || ask",
+   "from": "apple.stackexchange.com/q/3832"
+  },
+  {
+   "ws": "pdf",
+   "text": "Make existing PDF searchable ( OCR )",
+   "want": "ocr thesis.pdf",
+   "from": "apple.stackexchange.com/q/76471"
+  },
+  {
+   "ws": "pdfs",
+   "text": "How to merge pdf files in a directory according to their file names",
+   "want": "merge appendix.pdf,contract-v2.pdf",
+   "from": "apple.stackexchange.com/q/99210"
+  },
+  {
+   "ws": "pdf",
+   "text": "Trying to convert pdf to text for free",
+   "want": "convert thesis.pdf to=txt",
+   "from": "apple.stackexchange.com/q/155250"
+  },
+  {
+   "ws": "mixed",
+   "text": "How can I batch convert image files and PDFs to TIFF?",
+   "want": "no",
+   "from": "apple.stackexchange.com/q/42203"
+  },
+  {
+   "ws": "pic",
+   "text": "Crop image background out?",
+   "want": "background holiday-photo.jpg || ask",
+   "from": "graphicdesign.stackexchange.com/q/63176"
+  },
+  {
+   "ws": "pdf",
+   "text": "Rotating a PDF",
+   "want": "ask || rotate thesis.pdf angle=90",
+   "from": "webapps.stackexchange.com/q/2786"
+  },
+  {
+   "ws": "word",
+   "text": "Convert uploaded file to PDF",
+   "want": "convert letter.docx to=pdf",
+   "from": "webapps.stackexchange.com/q/819"
+  },
+  {
+   "ws": "word",
+   "text": "Save document as PDF without page breaks",
+   "want": "no || ask",
+   "from": "webapps.stackexchange.com/q/91900"
+  },
+  {
+   "ws": "pic",
+   "text": "Make this pic smaller than 300kb but keep it sharp.",
+   "want": "compress holiday-photo.jpg kb=300",
+   "from": "brief"
+  },
+  {
+   "ws": "camera",
+   "text": "Add the second photo as the seventh page of the PDF.",
+   "want": "insert IMG_0413.jpg page=7",
+   "from": "brief"
+  },
+  {
+   "ws": "decks",
+   "text": "Merge these presentations and put the last slide of the second one at position three.",
+   "want": "merge intro.pptx,results.pptx ; move results.pptx from=12 to=3",
+   "from": "brief"
+  },
+  {
+   "ws": "pic",
+   "text": "Remove the background, resize to 800 pixels wide and save it as WebP.",
+   "want": "background holiday-photo.jpg ; resize holiday-photo.jpg width=800 ; convert holiday-photo.jpg to=webp",
+   "from": "brief"
+  },
+  {
+   "ws": "mixed",
+   "text": "Compress everything except the Word document.",
+   "want": "compress budget.xlsx,scan.pdf,team-photo.png level=auto",
+   "from": "brief"
+  },
+  {
+   "ws": "qa",
+   "text": "Move that image to the last page and delete page four.",
+   "want": "move-image qa-blue.jpg page=5 ; remove qa-A.pdf pages=4",
+   "before": [
+    "Insert qa-blue.jpg as page 2"
+   ],
+   "from": "brief"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Make the resulting document smaller than half a megabyte.",
+   "want": "compress * kb=512",
+   "before": [
+    "Merge these PDFs"
+   ],
+   "from": "brief"
+  }
+ ],
+ "plain": [
+  {
+   "ws": "qa",
+   "text": "Can you slot the blue picture in as the third page of the PDF?",
+   "want": "insert qa-blue.jpg page=3"
+  },
+  {
+   "ws": "qa",
+   "text": "Start the PDF with the red picture and then bring it down to under 500 KB.",
+   "want": "insert qa-red.jpg page=1 ; compress qa-A.pdf kb=500"
+  },
+  {
+   "ws": "camera",
+   "text": "I want the orange photo as page 2, and the green one should come after the last page.",
+   "want": "insert IMG_0413.jpg page=2 ; insert IMG_0412.jpg after=12 || insert IMG_0413.jpg page=2 ; insert IMG_0412.jpg page=13|14"
+  },
+  {
+   "ws": "qa",
+   "text": "Stamp the red image onto page 1, in the bottom left corner.",
+   "want": "place qa-red.jpg page=1 anchor=bottom-left"
+  },
+  {
+   "ws": "camera",
+   "text": "IMG_0412.jpg should go into the handbook straight after page 6.",
+   "want": "insert IMG_0412.jpg after=6"
+  },
+  {
+   "ws": "qa",
+   "text": "First picture on page 4, second picture on page 1 please, as new pages.",
+   "want": "insert qa-blue.jpg page=4 ; insert qa-red.jpg page=1"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Join these two with the appendix at the start, and the final file can't be more than 1 MB.",
+   "want": "merge appendix.pdf,contract-v2.pdf ; compress * kb=1024"
+  },
+  {
+   "ws": "pdfs3",
+   "text": "Put alpha and gamma together in one PDF. Don't include beta.",
+   "want": "merge alpha.pdf,gamma.pdf"
+  },
+  {
+   "ws": "pdfs3",
+   "text": "Join all three and then drop the last page.",
+   "want": "merge alpha.pdf,beta.pdf,gamma.pdf ; remove * pages=15"
+  },
+  {
+   "ws": "pdfs3",
+   "text": "Shrink the biggest PDF only.",
+   "want": "compress beta.pdf level=auto"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Take page 2 out of the appendix and then join it with the contract, contract first.",
+   "want": "remove appendix.pdf pages=2 ; merge contract-v2.pdf,appendix.pdf"
+  },
+  {
+   "ws": "pdfs",
+   "text": "From the contract I only need the first three pages.",
+   "want": "keep contract-v2.pdf pages=1-3"
+  },
+  {
+   "ws": "decks",
+   "text": "Put the two presentations together but results should come first.",
+   "want": "merge results.pptx,intro.pptx"
+  },
+  {
+   "ws": "decks",
+   "text": "Join both presentations, and the final slide of the second one should be slide 2.",
+   "want": "merge intro.pptx,results.pptx ; move results.pptx from=12 to=2"
+  },
+  {
+   "ws": "decks",
+   "text": "The presentation I added last should become a PDF.",
+   "want": "convert results.pptx to=pdf"
+  },
+  {
+   "ws": "deck",
+   "text": "Get rid of slides 3 and 7.",
+   "want": "remove pitch.pptx pages=3,7"
+  },
+  {
+   "ws": "deck",
+   "text": "I only want the first five slides.",
+   "want": "keep pitch.pptx pages=1-5"
+  },
+  {
+   "ws": "deck",
+   "text": "Slides 2 and 9 should trade places.",
+   "want": "swap pitch.pptx a=2 b=9"
+  },
+  {
+   "ws": "deck",
+   "text": "This has to go by email, so it can be 4 MB at most.",
+   "want": "compress pitch.pptx kb=4096"
+  },
+  {
+   "ws": "deck",
+   "text": "I need this presentation as a PDF.",
+   "want": "convert pitch.pptx to=pdf"
+  },
+  {
+   "ws": "deckimg",
+   "text": "Our logo should be on the first slide.",
+   "want": "place logo.png page=1"
+  },
+  {
+   "ws": "pdf",
+   "text": "Pages 5 to 8 are not needed, take them out.",
+   "want": "remove thesis.pdf pages=5-8"
+  },
+  {
+   "ws": "pdf",
+   "text": "Drop the last two pages and turn the first page a quarter turn to the right.",
+   "want": "remove thesis.pdf pages=19-20 ; rotate thesis.pdf angle=90 pages=1 || rotate thesis.pdf angle=90 pages=1 ; remove thesis.pdf pages=19-20"
+  },
+  {
+   "ws": "pdf",
+   "text": "Give me a new PDF with just pages 2, 4 and 6.",
+   "want": "keep thesis.pdf pages=2,4,6"
+  },
+  {
+   "ws": "pdf",
+   "text": "Cut this into files of five pages each.",
+   "want": "split thesis.pdf mode=every every=5"
+  },
+  {
+   "ws": "pdf",
+   "text": "Number the pages and stamp CONFIDENTIAL across them.",
+   "want": "numbers thesis.pdf ; watermark thesis.pdf text=confidential || watermark thesis.pdf text=confidential ; numbers thesis.pdf"
+  },
+  {
+   "ws": "pdf",
+   "text": "I want to edit this in Word.",
+   "want": "convert thesis.pdf to=docx"
+  },
+  {
+   "ws": "pdf",
+   "text": "Make the scanned text selectable and then give it to me as a Word file.",
+   "want": "ocr thesis.pdf ; convert thesis.pdf to=docx"
+  },
+  {
+   "ws": "pdf",
+   "text": "As small as you can get it, I don't care about the quality.",
+   "want": "compress thesis.pdf level=strong"
+  },
+  {
+   "ws": "pdf",
+   "text": "Page 12 should come first.",
+   "want": "move thesis.pdf from=12 to=1"
+  },
+  {
+   "ws": "pdf",
+   "text": "Less than 3 MB please, but it still has to look good.",
+   "want": "compress thesis.pdf kb=3072"
+  },
+  {
+   "ws": "pdf",
+   "text": "Put an empty page after the first page.",
+   "want": "blank thesis.pdf count=1 after=1"
+  },
+  {
+   "ws": "pdf",
+   "text": "Turn the page order around so the last page is first.",
+   "want": "reverse thesis.pdf"
+  },
+  {
+   "ws": "pic",
+   "text": "Make it 1080 pixels wide and save it as WebP.",
+   "want": "resize holiday-photo.jpg width=1080 ; convert holiday-photo.jpg to=webp"
+  },
+  {
+   "ws": "pic",
+   "text": "Cut out the background and give me a PNG.",
+   "want": "background holiday-photo.jpg ; convert holiday-photo.jpg to=png || background holiday-photo.jpg"
+  },
+  {
+   "ws": "pic",
+   "text": "Under 200 KB, but I don't want it blurry.",
+   "want": "compress holiday-photo.jpg kb=200"
+  },
+  {
+   "ws": "pic",
+   "text": "Turn it black and white.",
+   "want": "no"
+  },
+  {
+   "ws": "pic",
+   "text": "Turn this photo a quarter turn to the left.",
+   "want": "rotate holiday-photo.jpg angle=270"
+  },
+  {
+   "ws": "pic",
+   "text": "Take the GPS location out before I share this photo.",
+   "want": "metadata holiday-photo.jpg"
+  },
+  {
+   "ws": "pic",
+   "text": "Cut it to a square and save it as a PNG.",
+   "want": "crop holiday-photo.jpg width=3000 height=3000 ; convert holiday-photo.jpg to=png"
+  },
+  {
+   "ws": "pics",
+   "text": "Change the PNG files to JPG.",
+   "want": "convert sky.png,logo.png to=jpg"
+  },
+  {
+   "ws": "pics",
+   "text": "I need all the pictures together in one PDF.",
+   "want": "convert sky.png,red-car.jpg,logo.png to=pdf"
+  },
+  {
+   "ws": "pics",
+   "text": "Except for the logo, make every picture 1000 pixels wide.",
+   "want": "resize sky.png,red-car.jpg width=1000"
+  },
+  {
+   "ws": "pics",
+   "text": "Only the red car picture needs to be under 150 KB.",
+   "want": "compress red-car.jpg kb=150"
+  },
+  {
+   "ws": "mixed",
+   "text": "Change the Word file to PDF and leave the other files alone.",
+   "want": "convert report.docx to=pdf"
+  },
+  {
+   "ws": "mixed",
+   "text": "Just the spreadsheet and the photo in a ZIP, nothing else.",
+   "want": "zip budget.xlsx,team-photo.png"
+  },
+  {
+   "ws": "mixed",
+   "text": "I want to edit the scanned PDF in Word.",
+   "want": "convert scan.pdf to=docx"
+  },
+  {
+   "ws": "mixed",
+   "text": "Make one PDF out of the Word file and the scan.",
+   "want": "convert report.docx to=pdf ; merge report.docx,scan.pdf"
+  },
+  {
+   "ws": "mixed",
+   "text": "Pack every file into a single ZIP.",
+   "want": "zip report.docx,budget.xlsx,scan.pdf,team-photo.png"
+  },
+  {
+   "ws": "mixed",
+   "text": "Get the PDF below 1 MB and change the photo to JPG.",
+   "want": "compress scan.pdf kb=1024 ; convert team-photo.png to=jpg"
+  },
+  {
+   "ws": "words",
+   "text": "Join both Word files, chapter 2 first.",
+   "want": "merge chapter2.docx,chapter1.docx"
+  },
+  {
+   "ws": "word",
+   "text": "Change 2025 to 2026 everywhere in the letter.",
+   "want": "replace letter.docx find=2025 replace=2026"
+  },
+  {
+   "ws": "sheets",
+   "text": "Make one Excel file out of these two workbooks.",
+   "want": "merge sales-2023.xlsx,sales-2024.xlsx"
+  },
+  {
+   "ws": "sheet",
+   "text": "I need this as CSV.",
+   "want": "convert budget.xlsx to=csv"
+  },
+  {
+   "ws": "csv",
+   "text": "Make an Excel file out of this.",
+   "want": "convert people.csv to=xlsx"
+  },
+  {
+   "ws": "json",
+   "text": "Change this to CSV.",
+   "want": "convert data.json to=csv"
+  },
+  {
+   "ws": "video",
+   "text": "I want to send this video on WhatsApp, so keep it under 25 MB.",
+   "want": "compress clip.mp4 kb=25600"
+  },
+  {
+   "ws": "video",
+   "text": "Save the video as WebM.",
+   "want": "convert clip.mp4 to=webm"
+  },
+  {
+   "ws": "video",
+   "text": "Cut off the first ten seconds.",
+   "want": "no"
+  },
+  {
+   "ws": "audio",
+   "text": "I need an MP3 of this.",
+   "want": "convert song.wav to=mp3"
+  },
+  {
+   "ws": "zips",
+   "text": "Unpack both of them.",
+   "want": "unzip old.zip,new.zip"
+  },
+  {
+   "ws": "qa",
+   "text": "Shift the picture you just added to the last page.",
+   "want": "move-image qa-blue.jpg page=5",
+   "before": [
+    "Insert qa-blue.jpg as page 2"
+   ]
+  },
+  {
+   "ws": "qa",
+   "text": "Take back the last change.",
+   "want": "undo",
+   "before": [
+    "Insert qa-blue.jpg as page 2"
+   ]
+  },
+  {
+   "ws": "pdfs",
+   "text": "The joined file should be below 800 KB.",
+   "want": "compress * kb=800",
+   "before": [
+    "Merge these PDFs"
+   ]
+  },
+  {
+   "ws": "pic",
+   "text": "Now save the result as WebP.",
+   "want": "convert holiday-photo.jpg to=webp",
+   "before": [
+    "Resize this to 800 px wide"
+   ]
+  },
+  {
+   "ws": "pdf",
+   "text": "Delete page 4 as well.",
+   "want": "remove thesis.pdf pages=4",
+   "before": [
+    "Remove page 2"
+   ]
+  },
+  {
+   "ws": "qa",
+   "text": "One of the pictures should be page 2.",
+   "want": "ask"
+  },
+  {
+   "ws": "pdf",
+   "text": "Some pages have to go.",
+   "want": "ask"
+  },
+  {
+   "ws": "pdf",
+   "text": "Translate this into Hindi.",
+   "want": "no"
+  },
+  {
+   "ws": "pdf",
+   "text": "Send this to my boss by email.",
+   "want": "no"
+  },
+  {
+   "ws": "pdf",
+   "text": "Delete page 3 and also move page 3 to the front.",
+   "want": "ask"
+  },
+  {
+   "ws": "pics",
+   "text": "Make the picture smaller.",
+   "want": "ask || compress sky.png,red-car.jpg,logo.png level=auto"
+  }
+ ],
+ "typed": [
+  {
+   "ws": "qa",
+   "text": "can you slot the blue pictuure in as the third page of the pdf",
+   "want": "insert qa-blue.jpg page=3"
+  },
+  {
+   "ws": "qa",
+   "text": "sttart the pdf with the red pic n then bring it down to under 500 kb",
+   "want": "insert qa-red.jpg page=1 ; compress qa-A.pdf kb=500"
+  },
+  {
+   "ws": "camera",
+   "text": "i want the orange foto as pg 2, n the green one should come after the last page",
+   "want": "insert IMG_0413.jpg page=2 ; insert IMG_0412.jpg after=12 || insert IMG_0413.jpg page=2 ; insert IMG_0412.jpg page=13|14"
+  },
+  {
+   "ws": "qa",
+   "text": "Stamp the red img onto pg 1, in the bottom left corenr",
+   "want": "place qa-red.jpg page=1 anchor=bottom-left"
+  },
+  {
+   "ws": "camera",
+   "text": "IMG_0412.jpg should go into the handbook straight aftr page 6",
+   "want": "insert IMG_0412.jpg after=6"
+  },
+  {
+   "ws": "qa",
+   "text": "first pic on pg 4, secod pic on pg 1 pls as new pgs",
+   "want": "insert qa-blue.jpg page=4 ; insert qa-red.jpg page=1"
+  },
+  {
+   "ws": "pdfs",
+   "text": "join these two with the appendix at the start n the final file can't be more than 1 mb",
+   "want": "merge appendix.pdf,contract-v2.pdf ; compress * kb=1024"
+  },
+  {
+   "ws": "pdfs3",
+   "text": "put alpha and gamma together in one pdf don't include beta",
+   "want": "merge alpha.pdf,gamma.pdf"
+  },
+  {
+   "ws": "pdfs3",
+   "text": "join all 3 n then drop the last page",
+   "want": "merge alpha.pdf,beta.pdf,gamma.pdf ; remove * pages=15"
+  },
+  {
+   "ws": "pdfs3",
+   "text": "Shrink the bigest PDF only",
+   "want": "compress beta.pdf level=auto"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Take pg 2 out of the appendix and then join it with the contract contract first",
+   "want": "remove appendix.pdf pages=2 ; merge contract-v2.pdf,appendix.pdf"
+  },
+  {
+   "ws": "pdfs",
+   "text": "from the contract i only need the first three pgs",
+   "want": "keep contract-v2.pdf pages=1-3"
+  },
+  {
+   "ws": "decks",
+   "text": "put the two ppts togetehr but results should come first",
+   "want": "merge results.pptx,intro.pptx"
+  },
+  {
+   "ws": "decks",
+   "text": "join both ppts n the final sllide of the seond one should be slide 2",
+   "want": "merge intro.pptx,results.pptx ; move results.pptx from=12 to=2"
+  },
+  {
+   "ws": "decks",
+   "text": "the presentation i added last should become a pdf",
+   "want": "convert results.pptx to=pdf"
+  },
+  {
+   "ws": "deck",
+   "text": "get rid of slies 3 n 7",
+   "want": "remove pitch.pptx pages=3,7"
+  },
+  {
+   "ws": "deck",
+   "text": "I only want the first five slides",
+   "want": "keep pitch.pptx pages=1-5"
+  },
+  {
+   "ws": "deck",
+   "text": "slides 2 n 9 should trade places",
+   "want": "swap pitch.pptx a=2 b=9"
+  },
+  {
+   "ws": "deck",
+   "text": "this has to go by eail so it can be 4 mb at most",
+   "want": "compress pitch.pptx kb=4096"
+  },
+  {
+   "ws": "deck",
+   "text": "I need this presentation as a PDF",
+   "want": "convert pitch.pptx to=pdf"
+  },
+  {
+   "ws": "deckimg",
+   "text": "our logo should be on the firts slde",
+   "want": "place logo.png page=1"
+  },
+  {
+   "ws": "pdf",
+   "text": "pgs 5 to 8 are not neeeded take them out",
+   "want": "remove thesis.pdf pages=5-8"
+  },
+  {
+   "ws": "pdf",
+   "text": "drop the last 2 pgs n turn the first pg a quartter turn to the right",
+   "want": "remove thesis.pdf pages=19-20 ; rotate thesis.pdf angle=90 pages=1 || rotate thesis.pdf angle=90 pages=1 ; remove thesis.pdf pages=19-20"
+  },
+  {
+   "ws": "pdf",
+   "text": "Give me a new PDF with just pagse 2, 4 and 6",
+   "want": "keep thesis.pdf pages=2,4,6"
+  },
+  {
+   "ws": "pdf",
+   "text": "cut this into fiiles of five pgs each",
+   "want": "split thesis.pdf mode=every every=5"
+  },
+  {
+   "ws": "pdf",
+   "text": "number the paegs and stamp confidential across them",
+   "want": "numbers thesis.pdf ; watermark thesis.pdf text=confidential || watermark thesis.pdf text=confidential ; numbers thesis.pdf"
+  },
+  {
+   "ws": "pdf",
+   "text": "i want to edit this in word",
+   "want": "convert thesis.pdf to=docx"
+  },
+  {
+   "ws": "pdf",
+   "text": "make the scanned text selectable n then give it to me as a word file",
+   "want": "ocr thesis.pdf ; convert thesis.pdf to=docx"
+  },
+  {
+   "ws": "pdf",
+   "text": "As small as u can get it I don't care about the quality",
+   "want": "compress thesis.pdf level=strong"
+  },
+  {
+   "ws": "pdf",
+   "text": "pg 12 should come first",
+   "want": "move thesis.pdf from=12 to=1"
+  },
+  {
+   "ws": "pdf",
+   "text": "Less than 3 MB pls but it still has to look good",
+   "want": "compress thesis.pdf kb=3072"
+  },
+  {
+   "ws": "pdf",
+   "text": "Put an emmpty page after the first page",
+   "want": "blank thesis.pdf count=1 after=1"
+  },
+  {
+   "ws": "pdf",
+   "text": "Turn the page order around so the last pg is first",
+   "want": "reverse thesis.pdf"
+  },
+  {
+   "ws": "pic",
+   "text": "make it 1080 pixels wide and save it as webp",
+   "want": "resize holiday-photo.jpg width=1080 ; convert holiday-photo.jpg to=webp"
+  },
+  {
+   "ws": "pic",
+   "text": "cut out the background and give me a png",
+   "want": "background holiday-photo.jpg ; convert holiday-photo.jpg to=png || background holiday-photo.jpg"
+  },
+  {
+   "ws": "pic",
+   "text": "under 200 kb but i don't want it blurry",
+   "want": "compress holiday-photo.jpg kb=200"
+  },
+  {
+   "ws": "pic",
+   "text": "turn it black and whiite",
+   "want": "no"
+  },
+  {
+   "ws": "pic",
+   "text": "Turn this phhoto a quarter turn to the left",
+   "want": "rotate holiday-photo.jpg angle=270"
+  },
+  {
+   "ws": "pic",
+   "text": "take the gps location out before i share this photo",
+   "want": "metadata holiday-photo.jpg"
+  },
+  {
+   "ws": "pic",
+   "text": "cut it to a square n save it as a png",
+   "want": "crop holiday-photo.jpg width=3000 height=3000 ; convert holiday-photo.jpg to=png"
+  },
+  {
+   "ws": "pics",
+   "text": "change the png files to jpg",
+   "want": "convert sky.png,logo.png to=jpg"
+  },
+  {
+   "ws": "pics",
+   "text": "I need all the pictures together in one PDF",
+   "want": "convert sky.png,red-car.jpg,logo.png to=pdf"
+  },
+  {
+   "ws": "pics",
+   "text": "except for the logo make every pic 1000 pixels wide",
+   "want": "resize sky.png,red-car.jpg width=1000"
+  },
+  {
+   "ws": "pics",
+   "text": "only the red car pic needs to be under 150 kb",
+   "want": "compress red-car.jpg kb=150"
+  },
+  {
+   "ws": "mixed",
+   "text": "change the word file to pdf and leave the other fiels alone",
+   "want": "convert report.docx to=pdf"
+  },
+  {
+   "ws": "mixed",
+   "text": "just the spreadsheet and the foto in a zip noothing else",
+   "want": "zip budget.xlsx,team-photo.png"
+  },
+  {
+   "ws": "mixed",
+   "text": "i want to edit the scanned pdf in word",
+   "want": "convert scan.pdf to=docx"
+  },
+  {
+   "ws": "mixed",
+   "text": "Make one PDF out of the Word file and the scan",
+   "want": "convert report.docx to=pdf ; merge report.docx,scan.pdf"
+  },
+  {
+   "ws": "mixed",
+   "text": "pack every file into a sinle zip",
+   "want": "zip report.docx,budget.xlsx,scan.pdf,team-photo.png"
+  },
+  {
+   "ws": "mixed",
+   "text": "get the pdf below 1 mb n change the photo to jpg",
+   "want": "compress scan.pdf kb=1024 ; convert team-photo.png to=jpg"
+  },
+  {
+   "ws": "words",
+   "text": "join both word files chapter 2 first",
+   "want": "merge chapter2.docx,chapter1.docx"
+  },
+  {
+   "ws": "word",
+   "text": "Chagne 2025 to 2026 everywhere in the letter",
+   "want": "replace letter.docx find=2025 replace=2026"
+  },
+  {
+   "ws": "sheets",
+   "text": "make one excel file out of theese two workbokos",
+   "want": "merge sales-2023.xlsx,sales-2024.xlsx"
+  },
+  {
+   "ws": "sheet",
+   "text": "i need this as csv",
+   "want": "convert budget.xlsx to=csv"
+  },
+  {
+   "ws": "csv",
+   "text": "make an exceel file out of this",
+   "want": "convert people.csv to=xlsx"
+  },
+  {
+   "ws": "json",
+   "text": "change this to csv",
+   "want": "convert data.json to=csv"
+  },
+  {
+   "ws": "video",
+   "text": "i want to send this vdieo on whasapp so keep it under 25 mb",
+   "want": "compress clip.mp4 kb=25600"
+  },
+  {
+   "ws": "video",
+   "text": "Save the video as WebM",
+   "want": "convert clip.mp4 to=webm"
+  },
+  {
+   "ws": "video",
+   "text": "cut off the first ten secons",
+   "want": "no"
+  },
+  {
+   "ws": "audio",
+   "text": "i need an mp3 of this",
+   "want": "convert song.wav to=mp3"
+  },
+  {
+   "ws": "zips",
+   "text": "Unpack both of them",
+   "want": "unzip old.zip,new.zip"
+  },
+  {
+   "ws": "qa",
+   "text": "sihft the pic u just added to the last page",
+   "want": "move-image qa-blue.jpg page=5",
+   "before": [
+    "Insert qa-blue.jpg as page 2"
+   ]
+  },
+  {
+   "ws": "qa",
+   "text": "take back the last change",
+   "want": "undo",
+   "before": [
+    "Insert qa-blue.jpg as page 2"
+   ]
+  },
+  {
+   "ws": "pdfs",
+   "text": "the joined file should be below 800 kb",
+   "want": "compress * kb=800",
+   "before": [
+    "Merge these PDFs"
+   ]
+  },
+  {
+   "ws": "pic",
+   "text": "Now save the result as WebP",
+   "want": "convert holiday-photo.jpg to=webp",
+   "before": [
+    "Resize this to 800 px wide"
+   ]
+  },
+  {
+   "ws": "pdf",
+   "text": "Delete pg 4 as well",
+   "want": "remove thesis.pdf pages=4",
+   "before": [
+    "Remove page 2"
+   ]
+  },
+  {
+   "ws": "qa",
+   "text": "One of the pics should be page 2",
+   "want": "ask"
+  },
+  {
+   "ws": "pdf",
+   "text": "some pgs have to go",
+   "want": "ask"
+  },
+  {
+   "ws": "pdf",
+   "text": "translate this into hinndi",
+   "want": "no"
+  },
+  {
+   "ws": "pdf",
+   "text": "send this to my boss by email",
+   "want": "no"
+  },
+  {
+   "ws": "pdf",
+   "text": "delete page 3 n also move pg 3 to the front",
+   "want": "ask"
+  },
+  {
+   "ws": "pics",
+   "text": "make the pic smaller",
+   "want": "ask || compress sky.png,red-car.jpg,logo.png level=auto"
+  }
+ ]
+}

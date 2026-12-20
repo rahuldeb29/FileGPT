@@ -403,6 +403,21 @@ const blank = (c: Case, status: string, got: string): Score => ({
   exact: false,
 });
 
+/** A case from unseen.json, where `||` separates answers that are equally right. */
+export interface Unseen {
+  ws: Case[0];
+  text: string;
+  want: string;
+  before?: string[];
+  from?: string;
+}
+export function scoreAny(c: Unseen): Score {
+  const scores = c.want
+    .split("||")
+    .map((want) => score([c.ws, c.text, want.trim(), c.before]));
+  return scores.find((s) => s.exact) ?? scores[0]!;
+}
+
 export function summary(scores: readonly Score[]) {
   const runnable = scores.filter((s) => !["ask", "no"].includes(s.case[2]));
   const rate = (n: number, of: number) => Math.round((1000 * n) / of) / 10;
