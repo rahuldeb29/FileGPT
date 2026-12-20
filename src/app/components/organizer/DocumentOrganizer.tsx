@@ -2,7 +2,8 @@
 import { Pointer } from "../Pointer";
 import { useOrderMotion } from "./useOrderMotion";
 import { CommandBar } from "../CommandBar";
-import { organize } from "@/core/assistant";
+import { organize } from "@/core/organizer/arrange";
+import { rearranges, type Plan } from "@/core/plan";
 
 import {
   useCallback,
@@ -369,6 +370,15 @@ export function DocumentOrganizer({
   const first = state.sources[0];
   const outName =
     name ?? (first ? `${stem(first.name)}-${suffix}` : `document-${suffix}`);
+
+  /** Runs the steps that come after the page order on the exported file. */
+  async function finish(made: File[], rest: Plan) {
+    const { adopt, runPlan } = await import("@/lib/assistant");
+    const { items } = await runPlan(await adopt(made), rest);
+    const changed = items.filter((i) => i.changed);
+    // Nothing smaller was possible: the exported file itself is the result.
+    onUseResults((changed.length ? changed : items).map((i) => i.file));
+  }
 
   /* ------------------------------------------------------------ commands */
 
@@ -1078,6 +1088,15 @@ export function DocumentOrganizer({
         </div>
         <CommandBar
           key={command}
+          context={{
+            combined: true,
+            files: state.sources.map((f) => ({
+              id: f.id,
+              name: f.name,
+              kind,
+              pages: f.itemCount,
+            })),
+          }}
           initial={command}
           autoRun={autoCommand && state.sources.length === files.length}
           save={saveCommand}
@@ -1101,18 +1120,8 @@ export function DocumentOrganizer({
           run={async (plan, text) => {
             if (plan.length === 1 && plan[0].op === "undo") return doUndo();
             if (plan.length === 1 && plan[0].op === "redo") return doRedo();
-            const cut = plan.findIndex((p) =>
-              [
-                "compress",
-                "word",
-                "scanWord",
-                "extract",
-                "strongPdf",
-                "balancedPdf",
-                "metadata",
-                "zip",
-                "pdf",
-              ].includes(p.op),
+            const cut = plan.findIndex(
+              (p) => !rearranges(p) && p.op !== "merge",
             );
             const next = organize(
               state,
@@ -1140,16 +1149,13 @@ export function DocumentOrganizer({
                 })
               ) {
                 const raw = bytes.current.get(source.id)!;
-                const { execute } = await import("@/lib/assistant");
-                onUseResults(
-                  await execute(
-                    [
-                      new File([raw.bytes.slice().buffer], raw.name, {
-                        type: "application/pdf",
-                      }),
-                    ],
-                    plan.slice(cut),
-                  ),
+                await finish(
+                  [
+                    new File([raw.bytes.slice().buffer], raw.name, {
+                      type: "application/pdf",
+                    }),
+                  ],
+                  plan.slice(cut),
                 );
                 return;
               }
@@ -1169,8 +1175,7 @@ export function DocumentOrganizer({
                 { plan: layout.entries, name: outName },
                 () => {},
               ).promise;
-              const { execute } = await import("@/lib/assistant");
-              const files = await execute(
+              await finish(
                 result.outputs.map(
                   (o) =>
                     new File([o.bytes.slice().buffer], o.name, {
@@ -1179,7 +1184,6 @@ export function DocumentOrganizer({
                 ),
                 plan.slice(cut),
               );
-              onUseResults(files);
             } else {
               const last = plan.at(-1);
               const target =

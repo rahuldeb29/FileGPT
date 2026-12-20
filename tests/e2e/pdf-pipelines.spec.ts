@@ -213,12 +213,12 @@ test("mobile quality estimates update after changes", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await load(page, "/tools/compress-pdf", "photos");
   await page.getByTestId("doc-preset-quality").check();
-  await expect(page.getByTestId("estimate-kind")).toHaveText("trial encode");
+  await expect(page.getByTestId("estimate-kind")).toHaveText("result size");
   const estimate = page.getByTestId("estimated-size");
   const old = await estimate.innerText();
   await page.getByTestId("doc-quality").press("Home");
   await expect(estimate).not.toHaveText(old);
-  await expect(page.getByTestId("estimate-kind")).toHaveText("trial encode");
+  await expect(page.getByTestId("estimate-kind")).toHaveText("result size");
   await page.getByTestId("run").click();
   await expect(page.getByTestId("pdf-comparison")).toBeVisible();
   const bytes = await download(page);

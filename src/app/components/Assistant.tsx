@@ -1,55 +1,10 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { HomeWorkspace, inspect, type Entry } from "./HomeWorkspace";
+import { HomeWorkspace } from "./HomeWorkspace";
 import { CommandBar } from "./CommandBar";
 import { storeWorkflows, useSavedWorkflows } from "./WorkflowPicker";
-import { ProcessingStatus } from "./ProcessingStatus";
-import { ImageStage } from "./ImageStage";
 import { DocumentOrganizer } from "./organizer/DocumentOrganizer";
 import { setIngestHandler } from "@/lib/ingest";
-import { Attachments } from "./Attachments";
-import { formatBytes } from "@/core/limits";
-import { execute } from "@/lib/assistant";
-import { DocumentPreview } from "./DocumentPreview";
-function useAttachments(files: File[], enabled: boolean) {
-  const [items, load] = useState<Entry[]>([]);
-  useEffect(() => {
-    if (!enabled || !files.length) return;
-    let live = true;
-    void Promise.all(
-      files.map((file, i) => inspect({ file, id: String(i) })),
-    ).then((entries) => {
-      if (live) load(entries);
-    });
-    return () => {
-      live = false;
-    };
-  }, [files, enabled]);
-  return files.map((file, i) =>
-    items[i]?.file === file ? items[i] : { id: String(i), file },
-  );
-}
-function Download({ file }: { file: File }) {
-  const [url, set] = useState("");
-  useEffect(() => {
-    const u = URL.createObjectURL(file);
-    const frame = requestAnimationFrame(() => set(u));
-    return () => {
-      URL.revokeObjectURL(u);
-      cancelAnimationFrame(frame);
-    };
-  }, [file]);
-  return (
-    <a
-      className="inline-block rounded-lg bg-ember px-4 py-2 text-sm text-white"
-      href={url}
-      data-testid="assistant-download"
-      download={file.name}
-    >
-      Download {file.name} · {formatBytes(file.size)}
-    </a>
-  );
-}
 export function Assistant({
   initial = [],
   prompt = "",
@@ -66,38 +21,12 @@ export function Assistant({
   const saved = useSavedWorkflows();
   const files = history[at];
   const picker = useRef<HTMLInputElement>(null);
-  const [job, working] = useState<AbortController>();
-  const [activity, updateActivity] = useState("");
-  const [excluded, omit] = useState<File[]>([]);
-  useEffect(() => () => job?.abort(), [job]);
-  const replace = (next: File[]) => {
-    job?.abort();
-    setHistory([...history.slice(0, at), next]);
-  };
-  const composition =
-    files.length > 1 &&
-    files.some((f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name)) &&
-    files.some(
-      (f) => /^image\//.test(f.type) || /\.(?:jpe?g|png|webp)$/i.test(f.name),
-    );
-  const [summary, describe] = useState("");
+  const replace = (next: File[]) => setHistory([...history.slice(0, at), next]);
   const [sessions, archive] = useState<{ files: File[]; commands: string[] }[]>(
     [],
   );
   const [sessionId, switchSession] = useState(0);
-  useEffect(
-    () =>
-      composition
-        ? undefined
-        : setIngestHandler((added) => {
-            job?.abort();
-            setHistory((h) => [...h.slice(0, at), [...h[at], ...added]]);
-          }),
-    [at, composition, job],
-  );
   const reset = () => {
-    job?.abort();
-    omit([]);
     if (files.length)
       archive((previous) =>
         [{ files, commands: recent }, ...previous].slice(0, 4),
@@ -126,12 +55,20 @@ export function Assistant({
       : files.length && files.every((f) => /\.pdf$/i.test(f.name))
         ? "pdf"
         : null;
-  const images =
-    files.length > 0 &&
-    files.every((f) => /\.(jpg|jpeg|png|webp)$/i.test(f.name));
   const organizer = kind && at === 0;
-  const items = useAttachments(files, !organizer && !composition);
-  const selectedFiles = files.filter((file) => !excluded.includes(file));
+  const items = files.map((file, i) => ({ id: String(i), file }));
+  // Files dropped on the empty page or the organizer join this workspace. Afterwards the file
+  // workspace takes them in itself.
+  const gathering = !files.length || !!organizer;
+  useEffect(
+    () =>
+      gathering
+        ? setIngestHandler((added) =>
+            setHistory((h) => [...h.slice(0, at), [...h[at], ...added]]),
+          )
+        : undefined,
+    [at, gathering],
+  );
   const sidebar = (
     <aside className="min-w-0 space-y-3 rounded-2xl border border-line bg-surface p-4 text-sm">
       <div className="flex justify-between font-semibold">
@@ -194,15 +131,19 @@ export function Assistant({
       ))}
     </aside>
   );
-  if (composition)
+  const loose = !!files.length && !organizer;
+  if (loose)
     return (
       <>
         <HomeWorkspace
+          key={sessionId + ":" + at}
           initialFiles={files}
-          initialCommand={command}
+          instruction={[command, set]}
+          made={at > 0}
+          fallbackUndo={at > 0 ? () => go(at - 1) : undefined}
           saveCommand={saveCommand}
+          recordCommand={remember}
           reset={leave ?? reset}
-          key={sessionId}
         />
         <details className="mt-4">
           <summary>Workflows and recent sessions</summary>
@@ -225,7 +166,7 @@ export function Assistant({
             e.currentTarget.value = "";
           }}
         />
-        {kind && at === 0 ? (
+        {organizer ? (
           <DocumentOrganizer
             sidebar={sidebar}
             key={kind}
@@ -241,171 +182,15 @@ export function Assistant({
             onUseResults={push}
           />
         ) : (
-          <>
-            <CommandBar
-              emptyDropzone={!files.length}
-              add={() => picker.current?.click()}
-              stop={
-                job
-                  ? () => {
-                      job.abort();
-                      working(undefined);
-                    }
-                  : undefined
-              }
-              files={selectedFiles.map((f) => f.name)}
-              attachments={
-                files.length > 0 && (
-                  <Attachments
-                    selection={{
-                      items,
-                      ids: items
-                        .filter((entry) => !excluded.includes(entry.file))
-                        .map((entry) => entry.id),
-                    }}
-                    startOver={leave ?? reset}
-                    remove={(id) =>
-                      replace(files.filter((_, i) => String(i) !== id))
-                    }
-                    change={(selection) => {
-                      omit(
-                        selection.items
-                          .filter((item) => !selection.ids.includes(item.id))
-                          .map((item) => item.file),
-                      );
-                      if (selection.items !== items)
-                        replace(selection.items.map((item) => item.file));
-                    }}
-                  />
-                )
-              }
-              draft={[command, set]}
-              save={saveCommand}
-              suggestions={
-                !files.length
-                  ? []
-                  : images
-                    ? [
-                        "Convert all images to WebP",
-                        "Compress each image below 50 KB",
-                        "Remove the backgrounds from all images",
-                      ]
-                    : [
-                        ...(selectedFiles.length > 1 &&
-                        selectedFiles.every(
-                          (file) =>
-                            /\.(docx|xlsx)$/i.test(file.name) &&
-                            file.name.split(".").pop()?.toLowerCase() ===
-                              selectedFiles[0].name
-                                .split(".")
-                                .pop()
-                                ?.toLowerCase(),
-                        )
-                          ? ["Merge these files"]
-                          : []),
-                        "Create a ZIP",
-                      ]
-              }
-              run={async (plan, t) => {
-                if (!files.length) {
-                  set(t);
-                  throw Error("Attach files to run this plan.");
-                }
-                if (plan.length === 1 && plan[0].op === "undo")
-                  return go(Math.max(0, at - 1));
-                if (plan.length === 1 && plan[0].op === "redo")
-                  return go(Math.min(history.length - 1, at + 1));
-                if (!selectedFiles.length)
-                  throw Error("Select at least one attachment.");
-                const ref = plan.some(
-                  (p) => p.op === "place" || p.op === "scope",
-                )
-                  ? null
-                  : t.match(
-                      /@([^\s]+)|\b(first|second|last) (?:file|presentation|pdf)\b/i,
-                    );
-                const selected = ref
-                  ? ref[1]
-                    ? selectedFiles.filter(
-                        (f) => f.name.toLowerCase() === ref[1].toLowerCase(),
-                      )
-                    : selectedFiles
-                        .slice(
-                          ref[2].toLowerCase() === "last"
-                            ? -1
-                            : ref[2].toLowerCase() === "second"
-                              ? 1
-                              : 0,
-                        )
-                        .slice(0, 1)
-                  : selectedFiles;
-                if (ref && selected.length !== 1)
-                  throw Error("Specify one attached file.");
-                const controller = new AbortController();
-                updateActivity("Preparing your files…");
-                working(controller);
-                let output: File[];
-                try {
-                  output = await execute(
-                    selected,
-                    plan,
-                    controller.signal,
-                    (event) => {
-                      if (controller.signal.aborted) return;
-                      if (event.type === "progress")
-                        updateActivity(event.message);
-                      if (event.type === "step")
-                        updateActivity(
-                          "Processing step " + (event.index + 1) + "…",
-                        );
-                    },
-                  );
-                  if (controller.signal.aborted) return;
-                } finally {
-                  working((current) =>
-                    current === controller ? undefined : current,
-                  );
-                }
-                describe(
-                  plan.map((p) => p.op).join(" → ") +
-                    " · " +
-                    selected.length +
-                    " input(s) → " +
-                    output.length +
-                    " output(s) · " +
-                    formatBytes(output.reduce((sum, f) => sum + f.size, 0)),
-                );
-                push(output);
-                remember(t);
-              }}
-            />
-            {job && <ProcessingStatus label={activity} />}
-            {!!files.length && (
-              <div className="flex flex-wrap gap-3 text-sm">
-                {at > 0 && summary && <span role="status">{summary}</span>}
-                <button
-                  disabled={!at || !!job}
-                  className="disabled:opacity-40"
-                  onClick={() => go(at - 1)}
-                >
-                  Undo
-                </button>
-                <button
-                  disabled={at === history.length - 1 || !!job}
-                  className="disabled:opacity-40"
-                  onClick={() => go(at + 1)}
-                >
-                  Redo
-                </button>
-                {at > 0 &&
-                  files.map((file, i) => <Download key={i} file={file} />)}
-              </div>
-            )}
-            {!!files.length && images && <ImageStage items={items} />}
-            {!!files.length && !images && (
-              <DocumentPreview key={at} items={items} />
-            )}
-          </>
+          <CommandBar
+            emptyDropzone
+            add={() => picker.current?.click()}
+            draft={[command, set]}
+            save={saveCommand}
+            run={() => {
+              throw Error("Attach files to run this instruction.");
+            }}
+          />
         )}
       </section>
       {!organizer && (

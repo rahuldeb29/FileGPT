@@ -107,7 +107,7 @@ function FileThumbnail({ item }: { item: Entry }) {
     );
   return (
     <span
-      data-source={item.id}
+      data-source={item.artifact ?? item.id}
       className="grid shrink-0 place-items-center"
       ref={slot}
     >
@@ -234,7 +234,9 @@ export function Attachments({
                   {i.error ?? i.label ?? "Checking…"}
                   {i.pages
                     ? " · " + i.pages + (i.pages === 1 ? " page" : " pages")
-                    : ""}{" "}
+                    : i.count
+                      ? ` · ${i.count} ${i.kind === "pptx" ? "slide" : "sheet"}${i.count === 1 ? "" : "s"}`
+                      : ""}{" "}
                   · {formatBytes(i.file.size)}
                 </span>
               </span>

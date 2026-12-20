@@ -170,7 +170,7 @@ export function PdfCanvas({
       const top = el.getBoundingClientRect().top + window.scrollY;
       el.style.setProperty(
         "--preview-height",
-        Math.max(230, window.innerHeight - top - 16) + "px",
+        Math.max(360, window.innerHeight - top - 16) + "px",
       );
     };
     const observer = new ResizeObserver(updateHeight);

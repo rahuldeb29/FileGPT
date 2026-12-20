@@ -1,161 +1,341 @@
 import { detectDoc } from "./detectDoc";
 import { runDocJob, type DocJob } from "./docClient";
+import { countPages, pageSizes } from "./measure";
 import { WorkerClient, createProcessingWorker } from "./workerClient";
 import { isImageFormat } from "@/core/contracts/file";
-import { planSchema, type Plan } from "@/core/assistant";
+import type { UKind } from "@/core/docs/kinds";
+import { describeStep, sizeText } from "@/core/language/describe";
 import { LIMITS, formatBytes } from "@/core/limits";
+import { arrange } from "@/core/organizer/arrange";
+import { pdfPlan, pptxPlan } from "@/core/organizer/plan";
+import { planSchema, type Plan } from "@/core/plan";
+import {
+  planStage,
+  stagesOf,
+  type Artifact,
+  type Stage,
+  type Task,
+} from "@/core/workflow";
 import { WorkflowFailure } from "./workflowFailure";
-import { compileWorkflow, selectionFor, type Stage } from "@/core/workflow";
 
-export type WorkflowEvent =
-  | { type: "started"; stages: Stage[] }
-  | { type: "step"; index: number; op: Stage["op"] }
-  | { type: "progress"; index: number; fraction: number; message: string }
-  | { type: "committed"; index: number; files: File[] }
-  | { type: "failed" | "cancelled"; index: number; error: unknown }
-  | { type: "completed"; files: File[] };
-async function inspect(files: File[]) {
-  if (
-    !files.length ||
-    files.length > 50 ||
-    files.reduce((n, f) => n + f.size, 0) > LIMITS.maxDocTotalBytes
-  )
-    throw Error("Check file count and combined size.");
-  return Promise.all(
-    files.map(async (file) => {
-      const result = await detectDoc(file);
-      if (!result.ok) throw Error(file.name + " · " + result.message);
-      return { kind: result.kind, bytes: result.bytes, name: file.name };
-    }),
-  );
+/** A workspace file: what it is, and its current bytes. */
+export interface Item {
+  readonly artifact: Artifact;
+  readonly file: File;
 }
+export interface Outcome {
+  /** The workspace afterwards. Files the plan never touched are here unchanged. */
+  readonly items: readonly (Item & { readonly changed: boolean })[];
+  readonly notes: readonly string[];
+}
+export type WorkflowEvent =
+  | { type: "started"; labels: string[] }
+  | { type: "step"; index: number; first: number; count: number }
+  | { type: "progress"; index: number; message: string }
+  | { type: "validating"; index: number }
+  | { type: "committed"; index: number; through: number };
 
-export async function execute(
-  files: File[],
+type Made = { bytes: Uint8Array; name: string; mime: string };
+
+const stem = (name: string) => name.replace(/\.[^.]+$/, "");
+
+/**
+ * Runs a validated plan on real files, one stage at a time. Each stage is resolved against the
+ * files the stage before it actually produced, and its output is identified again before
+ * anything else may use it. Inputs are copied and never changed.
+ */
+export async function runPlan(
+  input: readonly Item[],
   plan: Plan,
   signal?: AbortSignal,
   notify?: (event: WorkflowEvent) => void,
-) {
+): Promise<Outcome> {
+  if (!input.length) throw Error("Add files before running an instruction.");
+  if (input.length > 1000) throw Error("Use at most 1,000 files at a time.");
+  if (input.reduce((n, i) => n + i.file.size, 0) > LIMITS.maxDocTotalBytes)
+    throw Error(
+      `Together these files are larger than ${formatBytes(LIMITS.maxDocTotalBytes)}.`,
+    );
   const client = new WorkerClient(createProcessingWorker);
-  let committed: File[] = [];
   let second: WorkerClient | undefined;
-  let current: DocJob | undefined,
-    index = -1;
+  let job: DocJob | undefined;
   const stop = () => {
     client.cancel();
     second?.cancel();
-    current?.cancel();
+    job?.cancel();
   };
   signal?.addEventListener("abort", stop, { once: true });
+  const notes: string[] = [];
+  const touched = new Set<string>();
+  let items = [...input];
+  let committed = false;
+  const outcome = (): Outcome => ({
+    items: items.map((i) => ({ ...i, changed: touched.has(i.artifact.id) })),
+    notes: [...new Set(notes)],
+  });
+  const read = async (item: Item) => ({
+    name: item.file.name,
+    kind: item.artifact.kind,
+    bytes: new Uint8Array(await item.file.arrayBuffer()),
+  });
+
+  async function document(
+    id: string,
+    group: readonly Item[],
+    params: unknown,
+    progress: (message: string) => void,
+  ): Promise<Made[]> {
+    const inputs = await Promise.all(group.map(read));
+    signal?.throwIfAborted();
+    job = runDocJob(id, inputs, params, (_, message) => progress(message));
+    try {
+      const result = await job.promise;
+      notes.push(...result.notes);
+      return result.outputs.map((o) => ({
+        bytes: o.bytes,
+        name: o.name,
+        mime: o.mime,
+      }));
+    } finally {
+      job = undefined;
+    }
+  }
+
+  /** Builds the page order from the real page counts, then exports it. */
+  async function rearrange(
+    task: Extract<Task, { engine: "arrange" }>,
+    group: readonly Item[],
+    progress: (message: string) => void,
+  ): Promise<Made[]> {
+    progress("Reading pages");
+    const pdf = task.id === "pdf-organize";
+    const decks = [];
+    const sizes = new Map<string, { width: number; height: number }[]>();
+    const blanks = task.steps.some((s) => s.op === "blank");
+    for (const [i, item] of group.entries()) {
+      const { bytes, name, kind } = await read(item);
+      if (pdf && blanks) sizes.set(String(i), await pageSizes(bytes));
+      const count =
+        sizes.get(String(i))?.length ?? (await countPages(kind, bytes));
+      if (!count) throw Error(name + " has no readable pages.");
+      decks.push({ name, count });
+    }
+    const state = arrange(
+      decks,
+      task.steps,
+      pdf ? "pdf" : "pptx",
+      (s, position) => {
+        // A blank page copies the size of the page before it.
+        const near =
+          s.items[s.order[position - 1] ?? ""] ?? s.items[s.order[0] ?? ""];
+        return (
+          near?.blank ??
+          sizes.get(near?.sourceId ?? "")?.[near?.index ?? 0] ?? {
+            width: 595.28,
+            height: 841.89,
+          }
+        );
+      },
+    );
+    const { sourceIds, entries } = pdf ? pdfPlan(state) : pptxPlan(state);
+    const base = stem(group[0]!.file.name).replace(/-(?:edited|merged)$/, "");
+    return document(
+      task.id,
+      sourceIds.map((id) => group[Number(id)]!),
+      {
+        plan: entries,
+        name: (base + (group.length > 1 ? "-merged" : "-edited")).slice(0, 120),
+      },
+      progress,
+    );
+  }
+
+  async function image(
+    task: Extract<Task, { engine: "image" }>,
+    item: Item,
+    runner: WorkerClient,
+  ): Promise<Made[]> {
+    const { name, kind, bytes } = await read(item);
+    if (!isImageFormat(kind)) throw Error("Choose JPEG, PNG or WebP images.");
+    const out = await runner.run(
+      {
+        operation: task.id,
+        params: task.params,
+        input: { name, format: kind, bytes: bytes.buffer },
+      },
+      { signal },
+    );
+    return [
+      { bytes: new Uint8Array(out.bytes), name: out.filename, mime: out.mime },
+    ];
+  }
+
+  /** Checks what an engine returned and gives it its place in the workspace. */
+  async function accept(
+    task: Task,
+    made: readonly Made[],
+    group: readonly Item[],
+    stage: Stage,
+  ): Promise<Item[]> {
+    const source = group[0]!;
+    const expected = task.output[0]!;
+    if (!made.length) throw Error("That step returned no files.");
+    const [only] = made;
+    if (
+      stage.op === "compress" &&
+      made.length === 1 &&
+      expected === source.artifact.kind &&
+      only!.bytes.length >= source.file.size
+    ) {
+      notes.push(
+        `${source.file.name} is already as small as this method can make it, so it was left unchanged.`,
+      );
+      return [source];
+    }
+    const spread = !!task.many || made.length > 1;
+    const out: Item[] = [];
+    for (const [n, part] of made.entries()) {
+      const file = new File([part.bytes.slice().buffer], part.name, {
+        type: part.mime,
+      });
+      const found = await detectDoc(file);
+      if (!found.ok) throw Error(`${part.name} · ${found.message}`);
+      if (expected !== "unknown" && !same(found.kind, expected) && !spread)
+        throw Error(
+          `${part.name} isn’t the expected ${expected.toUpperCase()} file. The workflow stopped there.`,
+        );
+      const id = spread ? `${task.ids[0]}#${n + 1}` : task.ids[0]!;
+      const aliases = [
+        ...new Set([
+          ...(source.artifact.aliases ?? []),
+          ...(group.length === 1 && !spread ? [source.file.name] : []),
+        ]),
+      ].filter((name) => name !== file.name);
+      out.push({
+        file,
+        artifact: {
+          id,
+          name: file.name,
+          kind: found.kind,
+          bytes: file.size,
+          made: true,
+          ...(aliases.length ? { aliases } : {}),
+          ...(spread ? { group: task.ids[0]! } : {}),
+          // Measured again by the workspace. Nothing here is carried over on trust.
+          ...(isImageFormat(found.kind) && source.artifact.color
+            ? { color: source.artifact.color }
+            : {}),
+        },
+      });
+    }
+    out.forEach((i) => touched.add(i.artifact.id));
+    return out;
+  }
+
   try {
     signal?.throwIfAborted();
-    const validated = planSchema.parse(plan);
-    let inputs = await inspect(files);
-    const selected = selectionFor(inputs, validated);
-    inputs = selected.map((i) => inputs[i]);
-    files = selected.map((i) => files[i]);
-    const stages = compileWorkflow(
-      inputs.map((i) => i.kind),
-      validated[0].op === "scope" ? validated.slice(1) : validated,
-    );
-    notify?.({ type: "started", stages });
-    for (const stage of stages) {
-      index++;
+    const stages = stagesOf(planSchema.parse(plan));
+    let described = input.map((i) => i.artifact);
+    const labels: string[] = [];
+    const firsts: number[] = [];
+    for (const steps of stages) {
+      firsts.push(labels.length);
+      labels.push(...steps.map((s) => describeStep(s, described)));
+      // A workflow that can't finish fails here, before any file is produced.
+      described = planStage(described, steps).files;
+    }
+    notify?.({ type: "started", labels });
+    for (const [index, steps] of stages.entries()) {
       signal?.throwIfAborted();
-      if (index > 0) inputs = await inspect(files);
-      if (
-        stage.input.length !== inputs.length ||
-        inputs.some((i, n) => i.kind !== stage.input[n])
-      )
-        throw Error(
-          "Unexpected output format. The workflow stopped before the next operation.",
-        );
-      notify?.({ type: "step", index, op: stage.op });
-      const next: File[] = [];
+      notify?.({
+        type: "step",
+        index,
+        first: firsts[index]!,
+        count: steps.length,
+      });
+      const { stage } = planStage(
+        items.map((i) => i.artifact),
+        steps,
+      );
+      const working = stage.tasks.filter((t) => t.engine !== "keep").length;
+      let turn = 0;
+      const results = new Map<Task, Item[]>();
+      const work = async (task: Task, runner: WorkerClient) => {
+        const group = task.indices.map((i) => items[i]!);
+        if (task.engine === "keep") return void results.set(task, group);
+        const n = ++turn;
+        const report = (message: string) => {
+          if (!signal?.aborted)
+            notify?.({
+              type: "progress",
+              index,
+              message:
+                (working > 1 ? `File ${n} of ${working} · ` : "") + message,
+            });
+        };
+        report(group[0]!.file.name);
+        const made =
+          task.engine === "image"
+            ? await image(task, group[0]!, runner)
+            : task.engine === "arrange"
+              ? await rearrange(task, group, report)
+              : await document(task.id, group, task.params, report);
+        signal?.throwIfAborted();
+        results.set(task, await accept(task, made, group, stage));
+      };
       const parallel =
-        stage.tasks.length > 1 &&
-        stage.tasks.every((t) => t.engine === "image") &&
+        working > 1 &&
+        stage.tasks.every((t) => t.engine === "image" || t.engine === "keep") &&
         typeof navigator !== "undefined" &&
         navigator.hardwareConcurrency >= 6 &&
         ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ??
           0) >= 4 &&
-        inputs.every((i) => i.bytes.length <= 4 * 1024 * 1024);
-      const imageTask = async (
-        task: (typeof stage.tasks)[number],
-        runner: WorkerClient,
-      ) => {
-        if (task.engine !== "image") throw Error("Expected image task");
-        const { kind, name, bytes } = inputs[task.indices[0]];
-        if (!isImageFormat(kind)) throw Error("Expected a supported image.");
-        const out = await runner.run(
-          {
-            operation: task.id,
-            params: task.params,
-            input: { name, format: kind, bytes: bytes.slice().buffer },
-          },
-          { signal },
-        );
-        return new File([out.bytes], out.filename, { type: out.mime });
+        items.every((i) => i.file.size <= 4 * 1024 * 1024);
+      const queue = [...stage.tasks];
+      const drain = async (runner: WorkerClient) => {
+        for (let task; (task = queue.shift());) {
+          signal?.throwIfAborted();
+          await work(task, runner);
+        }
       };
-      for (let n = 0; n < stage.tasks.length; n++) {
-        const task = stage.tasks[n];
-        signal?.throwIfAborted();
-        const group = task.indices.map((i) => inputs[i]);
-        if (task.engine === "keep") {
-          next.push(files[task.indices[0]]);
-          continue;
-        }
-        if (task.engine === "image") {
-          if (parallel && stage.tasks[n + 1]) {
-            second ??= new WorkerClient(createProcessingWorker);
-            next.push(
-              ...(await Promise.all([
-                imageTask(task, client),
-                imageTask(stage.tasks[++n], second),
-              ])),
-            );
-          } else next.push(await imageTask(task, client));
-        } else {
-          current = runDocJob(
-            task.id,
-            group,
-            task.params,
-            (fraction, message) => {
-              if (!signal?.aborted)
-                notify?.({ type: "progress", index, fraction, message });
-            },
-          );
-          const result = await current.promise;
-          current = undefined;
-          for (const out of result.outputs)
-            next.push(
-              new File([out.bytes.slice().buffer], out.name, {
-                type: out.mime,
-              }),
-            );
-        }
-      }
+      if (parallel) {
+        second ??= new WorkerClient(createProcessingWorker);
+        await Promise.all([drain(client), drain(second)]);
+      } else await drain(client);
       signal?.throwIfAborted();
-      files = next;
-      committed = files;
-      notify?.({ type: "committed", index, files });
+      notify?.({ type: "validating", index });
+      items = stage.tasks.flatMap((task) => results.get(task)!);
+      committed = true;
+      notify?.({
+        type: "committed",
+        index,
+        through: firsts[index]! + steps.length,
+      });
       if (stage.limit) {
         const target = Math.round(stage.limit * 1024);
-        const largest = Math.max(...files.map((file) => file.size));
-        if (largest > target)
-          throw Error(
-            `The largest result is ${formatBytes(largest)}, ${(largest - target).toLocaleString()} bytes above target. Try a limit of at least ${Math.ceil(largest / 1024)} KB.`,
+        const over = stage.tasks
+          .filter((t) => t.engine !== "keep")
+          .flatMap((t) => results.get(t)!)
+          .sort((a, b) => b.file.size - a.file.size)[0];
+        if (over && over.file.size > target) {
+          touched.add(over.artifact.id);
+          throw new WorkflowFailure(
+            `You asked for less than ${sizeText(stage.limit)}. The smallest version of ${over.file.name} that keeps its text and layout is ${formatBytes(over.file.size)}. Use it, raise the limit, or remove some pictures and try again.`,
+            items.filter((i) => touched.has(i.artifact.id)).map((i) => i.file),
+            outcome(),
+            { targetKB: stage.limit, bytes: over.file.size },
           );
+        }
       }
     }
-    notify?.({ type: "completed", files });
-    return files;
+    return outcome();
   } catch (error) {
-    notify?.({ type: signal?.aborted ? "cancelled" : "failed", index, error });
-    if (!signal?.aborted && committed.length)
+    if (error instanceof WorkflowFailure) throw error;
+    if (!signal?.aborted && committed && touched.size)
       throw new WorkflowFailure(
         error instanceof Error ? error.message : "The next step failed.",
-        committed,
+        items.filter((i) => touched.has(i.artifact.id)).map((i) => i.file),
+        outcome(),
       );
     throw error;
   } finally {
@@ -163,4 +343,35 @@ export async function execute(
     client.dispose();
     second?.dispose();
   }
+}
+/** Text formats share signatures, so their names decide between them. */
+const TEXT: readonly UKind[] = [
+  "txt",
+  "md",
+  "csv",
+  "tsv",
+  "json",
+  "yaml",
+  "xml",
+];
+const same = (a: UKind, b: UKind) =>
+  a === b || (TEXT.includes(a) && TEXT.includes(b));
+
+/** Identifies loose files and gives them workspace identities. */
+export async function adopt(files: readonly File[]): Promise<Item[]> {
+  return Promise.all(
+    files.map(async (file, i) => {
+      const found = await detectDoc(file);
+      if (!found.ok) throw Error(file.name + " · " + found.message);
+      return {
+        file,
+        artifact: {
+          id: "file-" + i,
+          name: file.name,
+          kind: found.kind,
+          bytes: file.size,
+        },
+      };
+    }),
+  );
 }

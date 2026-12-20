@@ -1,19 +1,38 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo, useDeferredValue } from "react";
 import { ToolIcon } from "./ToolIcon";
 import { UniversalDropzone } from "./UniversalDropzone";
 import { Sliders } from "./Navbar";
 import { ingestFiles } from "@/lib/ingest";
 import { defaults, type Mode } from "@/lib/playback";
 import { parseCommand, type Plan } from "@/core/assistant";
+import {
+  interpret,
+  MAX_INSTRUCTION,
+  type Context,
+  type Reading,
+} from "@/core/language/interpret";
+import { describePlan } from "@/core/language/describe";
+import type { Outcome } from "@/lib/assistant";
 import { WorkflowFailure } from "@/lib/workflowFailure";
 import { ProcessingStatus } from "./ProcessingStatus";
 import { formatBytes } from "@/core/limits";
 import { download } from "@/lib/download";
 import { WorkflowPicker } from "./WorkflowPicker";
 
+export type Ready = Extract<Reading, { status: "ready" }>;
+export type Run = (
+  plan: Plan,
+  text: string,
+  reading: Ready,
+) => void | Promise<void>;
+const NOTHING: Context = { files: [] };
+
 export function CommandBar({
   run,
+  context = NOTHING,
+  settle,
+  accept,
   placeholder,
   initial = "",
   autoRun = false,
@@ -31,7 +50,13 @@ export function CommandBar({
   draft,
   interpretPlacement = false,
 }: {
-  run: (plan: Plan, text: string) => void | Promise<void>;
+  run: Run;
+  /** The workspace the instruction is read against. */
+  context?: Context;
+  /** Waits for facts this instruction needs, such as picture colours. */
+  settle?: (text: string) => Promise<Context>;
+  /** Continues from the last completed step of a workflow that stopped early. */
+  accept?: (outcome: Outcome) => void;
   placeholder?: string;
   initial?: string;
   autoRun?: boolean;
@@ -65,7 +90,10 @@ export function CommandBar({
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
   const placementChoice = useRef<HTMLButtonElement>(null);
-  const [recovery, recover] = useState<File[]>([]);
+  const [stopped, recover] = useState<WorkflowFailure>();
+  const recovery = stopped?.outputs ?? [];
+  const [reply, ask] = useState<Exclude<Reading, Ready>>();
+  const answers = useRef<Record<string, string>>({});
   const form = useRef<HTMLFormElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -88,10 +116,58 @@ export function CommandBar({
     sent.current = true;
     form.current?.requestSubmit();
   }, [autoRun, disabled, initial, text]);
+  // What the composer understands so far. It is the same reading that a submit would run.
+  const typed = useDeferredValue(text);
+  const understood = useMemo(() => {
+    if (!typed.trim() || !context.files.length) return [];
+    const reading = interpret(typed, context);
+    return reading.status === "ready"
+      ? describePlan(reading.plan, context.files)
+      : [];
+  }, [typed, context]);
   let plan: Plan = [];
   try {
     plan = parseCommand(text);
   } catch {}
+  const clear = () => {
+    report("");
+    fail("");
+    recover(undefined);
+    ask(undefined);
+    answers.current = {};
+  };
+  async function submit() {
+    const id = ++submission.current;
+    fail("");
+    report("");
+    recover(undefined);
+    ask(undefined);
+    wait(true);
+    try {
+      const facts = settle ? await settle(text) : context;
+      const reading = interpret(text, {
+        ...facts,
+        answers: { ...facts.answers, ...answers.current },
+      });
+      if (submission.current !== id) return;
+      if (reading.status !== "ready") {
+        ask(reading);
+        return;
+      }
+      await run(reading.plan, text, reading);
+      if (submission.current !== id) return;
+      answers.current = {};
+      set((current) => (current === text ? "" : current));
+      if (!stop && !add) report("Applied · " + text);
+      else if (reading.notes.length) report(reading.notes.join(" "));
+    } catch (e) {
+      if (submission.current !== id) return;
+      if (e instanceof WorkflowFailure) recover(e);
+      fail(e instanceof Error ? e.message : "Cannot run command.");
+    } finally {
+      if (submission.current === id) wait(false);
+    }
+  }
   const ambiguous =
     interpretPlacement &&
     plan.some(
@@ -120,8 +196,7 @@ export function CommandBar({
           hasDraft={!!text}
           insert={(instruction) => {
             set(instruction);
-            fail("");
-            report("");
+            clear();
             area.current?.focus();
             area.current?.scrollIntoView({ block: "center" });
           }}
@@ -140,6 +215,7 @@ export function CommandBar({
           ref={form}
           onSubmit={async (e) => {
             e.preventDefault();
+            e.stopPropagation();
             if (disabled || busy || stop || !text.trim()) return;
             if (emptyDropzone && add) {
               add();
@@ -149,28 +225,12 @@ export function CommandBar({
               placementChoice.current?.focus();
               return;
             }
-            const id = ++submission.current;
-            fail("");
-            report("");
-            recover([]);
-            wait(true);
-            try {
-              await run(parseCommand(text), text);
-              if (submission.current !== id) return;
-              set((current) => (current === text ? "" : current));
-              if (!stop && !add) report("Applied · " + text);
-            } catch (e) {
-              if (submission.current !== id) return;
-              if (e instanceof WorkflowFailure) recover(e.outputs);
-              fail(e instanceof Error ? e.message : "Cannot run command.");
-            } finally {
-              if (submission.current === id) wait(false);
-            }
+            await submit();
           }}
         >
           <textarea
             ref={area}
-            rows={1}
+            rows={2}
             data-testid="command"
             aria-keyshortcuts="Enter Shift+Enter"
             enterKeyHint="send"
@@ -198,10 +258,9 @@ export function CommandBar({
             value={text}
             onChange={(e) => {
               set(e.target.value);
-              report("");
-              fail("");
+              clear();
             }}
-            maxLength={500}
+            maxLength={MAX_INSTRUCTION}
           />
           {mention !== undefined &&
             files
@@ -357,7 +416,44 @@ export function CommandBar({
           </button>
         </div>
       )}
-      {save && plan.length > 0 && !busy && (
+      {reply && (
+        <div className="reply" role="alert" data-testid="question">
+          <p>{reply.message}</p>
+          {reply.status === "clarify" && reply.options.length > 0 && (
+            <div className="reply-options">
+              {reply.options.map((option) => (
+                <button
+                  type="button"
+                  key={option.value}
+                  className="mac-btn min-h-10 px-3"
+                  onClick={() => {
+                    answers.current = {
+                      ...answers.current,
+                      [reply.slot!]: option.value,
+                    };
+                    void submit();
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {understood.length > 0 && !busy && !stop && !reply && !ambiguous && (
+        <ol
+          className="understood"
+          data-testid="understood"
+          aria-label="What FileGPT will do"
+        >
+          {understood.slice(0, 8).map((step, i) => (
+            <li key={i}>{step}</li>
+          ))}
+          {understood.length > 8 && <li>{understood.length - 8} more steps</li>}
+        </ol>
+      )}
+      {save && (plan.length > 0 || understood.length > 0) && !busy && (
         <button
           type="button"
           className="mt-1 min-h-9 text-sm text-ember-text"
@@ -384,7 +480,7 @@ export function CommandBar({
           {done}
         </p>
       )}
-      {error && (
+      {error && !stopped?.missed && (
         <p
           role="alert"
           className="mt-2 rounded-xl bg-bad-soft p-3 text-sm text-bad"
@@ -394,11 +490,17 @@ export function CommandBar({
       )}
       {recovery.length > 0 && (
         <div className="mt-2 space-y-2 rounded-xl bg-warn-soft p-3 text-sm text-warn">
-          <strong>Last available output</strong>
-          <p>
-            Your originals are unchanged. You can download the last completed
-            step.
-          </p>
+          <strong>
+            {stopped?.missed ? "Limit not reached" : "Last available output"}
+          </strong>
+          {stopped?.missed ? (
+            <p role="alert">{stopped.message}</p>
+          ) : (
+            <p>
+              Your originals are unchanged. Download the last completed step, or
+              carry on from it.
+            </p>
+          )}
           {recovery.map((file, i) => (
             <button
               type="button"
@@ -418,6 +520,20 @@ export function CommandBar({
               Download {file.name} · {formatBytes(file.size)}
             </button>
           ))}
+          {accept && stopped?.outcome && (
+            <button
+              type="button"
+              className="mac-btn px-3 py-2"
+              onClick={() => {
+                const { outcome } = stopped;
+                clear();
+                set("");
+                accept(outcome!);
+              }}
+            >
+              Use this result
+            </button>
+          )}
         </div>
       )}
       {(actions || suggestions.length > 0) && (
@@ -436,7 +552,7 @@ export function CommandBar({
               }
               onClick={() => {
                 set(s);
-                fail("");
+                clear();
                 area.current?.focus();
               }}
             >

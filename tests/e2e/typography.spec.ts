@@ -40,7 +40,7 @@ async function extracted(bytes:Uint8Array){
  }finally{await src.loadingTask.destroy();}
 }
 async function zoom(p:Page,percent:number){
- for(let i=100;i!==percent;i+=percent>100?25:-25)await button(p,percent>100?"+":"−").click();
+ for(let i=100;i!==percent;i+=percent>100?25:-25)await button(p,percent>100?"Zoom in":"Zoom out").click();
 }
 for(const percent of [75,100,150,200]){
 test("LaTeX heading "+percent+"%",async({page},info)=>{

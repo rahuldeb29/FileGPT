@@ -1,4 +1,4 @@
-import { planSchema, type Plan } from "./assistant";
+import { planSchema, type Plan, type Step } from "./plan";
 import type { ImageStep } from "./composition";
 
 export interface Source {
@@ -39,7 +39,12 @@ export interface Change {
   id: string;
   source: string;
   pageId: string;
+  /** Where the page is once this change is made. */
   index: number;
+  /** Every page after this change, in order. */
+  pages: Page[];
+  /** The picture keeps its page, and the page moves. */
+  carried?: boolean;
   manual?: Layer;
 }
 export function original(file: Source, count: number): Snapshot {
@@ -130,7 +135,7 @@ export function resolve(plan: Plan, images: Source[], start: Snapshot) {
       pageId,
     }));
   const changes: Change[] = [];
-  let target: number | undefined;
+  let compress: Extract<Step, { op: "compress" }> | undefined;
   const steps = planSchema.parse(plan);
   let plannedThrough = 0;
   for (let i = 0; i < steps.length; i++) {
@@ -157,9 +162,9 @@ export function resolve(plan: Plan, images: Source[], start: Snapshot) {
       }
     }
     const step = steps[i];
-    if (target) throw Error("Compression must be the last step.");
+    if (compress) throw Error("Compression must be the last step.");
     if (step.op === "compress") {
-      target = step.targetKB;
+      compress = step;
       continue;
     }
     if (step.op !== "place")
@@ -179,12 +184,18 @@ export function resolve(plan: Plan, images: Source[], start: Snapshot) {
         : existing.find((l) => l.id === selected);
     if (!adding && !old) throw Error("Select an inserted image first.");
     const id = adding ? crypto.randomUUID() : old!.id;
-    const index =
+    const home = pages.findIndex((p) => p.id === old?.pageId);
+    // A page made for this picture alone belongs to it.
+    const own =
+      !adding &&
+      pages[home]?.original === null &&
+      layers.filter((l) => l.pageId === old!.pageId).length === 1;
+    let index =
       step.page === "last"
         ? pages.length - 1
         : step.page !== undefined
           ? step.page - 1
-          : pages.findIndex((p) => p.id === old?.pageId);
+          : home;
     if (index < 0 || index >= pages.length + Number(step.mode === "new"))
       throw Error("Choose a page in this document.");
     if (step.mode === "new") {
@@ -195,13 +206,36 @@ export function resolve(plan: Plan, images: Source[], start: Snapshot) {
         template: neighbor.original ?? neighbor.template ?? 0,
       });
     }
+    const carried =
+      own &&
+      step.mode === "move" &&
+      step.page !== undefined &&
+      !step.anchor &&
+      step.width === undefined &&
+      step.height === undefined;
+    if (carried) pages.splice(index, 0, ...pages.splice(home, 1));
     const pageId = pages[index].id;
+    // The picture is leaving its own page, so an empty one isn't left behind.
+    if (own && !carried && (step.mode === "delete" || index !== home)) {
+      if (pages.length === 1)
+        throw Error("This is the only page, so it can’t be removed.");
+      pages.splice(home, 1);
+      if (home < index || index >= pages.length) index--;
+    }
     layers = layers.filter((l) => l.id !== id);
     if (step.mode !== "delete") layers.push({ id, source, pageId });
     selected = step.mode === "delete" ? undefined : id;
-    changes.push({ step, id, source, pageId, index });
+    changes.push({
+      step,
+      id,
+      source,
+      pageId,
+      index: Math.max(0, index),
+      pages: pages.slice(),
+      ...(carried ? { carried } : {}),
+    });
   }
-  return { changes, pages, target };
+  return { changes, pages, compress, target: compress?.targetKB };
 }
 
 export function clearArea(

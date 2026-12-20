@@ -10,16 +10,23 @@ import { opsForFiles, docOp } from "@/core/docs/ops";
 import { formatBytes, LIMITS } from "@/core/limits";
 import type { ParamValues } from "@/core/registry/defaults";
 import { registry } from "@/core/registry/registry";
-import type { WorkflowEvent } from "@/lib/assistant";
+import type { Outcome, WorkflowEvent } from "@/lib/assistant";
+import { COLORS } from "@/core/language/lexicon";
+import { lex } from "@/core/language/tokens";
+import type { Context, Placed } from "@/core/language/interpret";
+import { started, type Job } from "@/core/lifecycle";
+import type { Plan } from "@/core/plan";
+import type { Artifact } from "@/core/workflow";
+import { WorkflowFailure } from "@/lib/workflowFailure";
 import { detectDoc } from "@/lib/detectDoc";
 import { ingestFiles, setIngestHandler } from "@/lib/ingest";
 import { toolForDocOp, toolForOperation } from "../catalog";
 import type { DocItem } from "./DocWorkbench";
 import type { InlineWorkspace } from "./Workbench";
 import { FilePreview } from "./FilePreview";
-import { CommandBar } from "./CommandBar";
+import { CommandBar, type Ready } from "./CommandBar";
+import { JobCard } from "./JobCard";
 import { ToolIcon } from "./ToolIcon";
-import { ProcessingStatus } from "./ProcessingStatus";
 import { Attachments } from "./Attachments";
 
 const loading = () => (
@@ -52,12 +59,60 @@ export type Entry = DocItem & {
   pages?: number;
   pixel?: DetectedFile;
   locked?: boolean;
+  /** Slides or sheets. `pages` is for PDFs only. */
+  count?: number;
+  /** Stays the same while edits replace the file. `id` changes with every version. */
+  artifact?: string;
+  aliases?: readonly string[];
+  group?: string;
+  made?: boolean;
 };
-export type Selection = { items: readonly Entry[]; ids: string[] };
-type Version = { selection: Selection; label: string };
+export type Selection = {
+  items: readonly Entry[];
+  ids: string[];
+  /** The person chose these files, so the others are left out on purpose. */
+  manual?: boolean;
+};
+/** What follow-up instructions can refer back to. */
+type Memory = {
+  focus: readonly string[];
+  placed: readonly Placed[];
+  last?: Context["last"];
+};
+const blank: Memory = { focus: [], placed: [] };
+type Version = {
+  selection: Selection;
+  label: string;
+  memory: Memory;
+  stamp: number;
+};
 let sequence = 0;
+/** Orders edits across workspaces, so undo always takes back the latest one. */
+export const nextStamp = () => ++sequence;
 const entries = (files: File[]): Entry[] =>
-  files.map((file) => ({ file, id: "home-" + ++sequence }));
+  files.map((file) => {
+    const id = "home-" + ++sequence;
+    return { file, id, artifact: id };
+  });
+export const artifactId = (item: Entry) => item.artifact ?? item.id;
+export const describe = (item: Entry, color?: string): Artifact => ({
+  id: artifactId(item),
+  name: item.file.name,
+  kind: item.kind!,
+  bytes: item.file.size,
+  ...(item.aliases ? { aliases: item.aliases } : {}),
+  ...((item.pages ?? item.count) ? { pages: item.pages ?? item.count } : {}),
+  ...(item.pixel ? { width: item.pixel.width, height: item.pixel.height } : {}),
+  ...(color ? { color } : {}),
+  ...(item.group ? { group: item.group } : {}),
+  ...(item.made ? { made: true } : {}),
+});
+const usable = (item: Entry) => !!item.kind && !!item.bytes && !item.error;
+/** An edited version of a workspace file that a live workspace holds. */
+export interface Edited {
+  readonly artifact: string;
+  readonly file: File;
+}
 const empty: Selection = { items: [], ids: [] };
 const priority = [
   "pdf-merge",
@@ -117,6 +172,10 @@ export async function inspect(item: Entry): Promise<Entry> {
         locked: pdf.isEncrypted,
       };
     }
+    if (d.kind === "pptx" || d.kind === "xlsx") {
+      const { countPages } = await import("@/lib/measure");
+      return { ...base, count: await countPages(d.kind, d.bytes) };
+    }
     return base;
   } catch {
     return {
@@ -141,21 +200,46 @@ function Picture({ item }: { item: Entry }) {
     loading()
   );
 }
+/** The compression that overshot never gets a tick, even though it produced a file. */
+function missedStep(steps: Job["steps"]): Job["steps"] {
+  const open = steps.findIndex((s) => !s.done);
+  const at = (open < 0 ? steps.length : open) - 1;
+  return steps.map((s, i) =>
+    i === Math.max(at, 0) ? { ...s, done: false, missed: true } : s,
+  );
+}
+
 export function HomeWorkspace({
   initialFiles,
   initialCommand,
   saveCommand,
+  recordCommand,
   reset,
+  made = false,
+  fallbackUndo,
+  instruction,
 }: {
   initialFiles?: File[];
   initialCommand?: string;
   saveCommand?: (text: string) => void;
+  recordCommand?: (text: string) => void;
   reset?: () => void;
+  /** The initial files are results of an earlier step, so they can be downloaded at once. */
+  made?: boolean;
+  /** The instruction field, when something outside this workspace fills it in too. */
+  instruction?: [string, React.Dispatch<React.SetStateAction<string>>];
+  /** Where undo goes once this workspace has nothing left to undo. */
+  fallbackUndo?: () => void;
 } = {}) {
   const [selection, select] = useState<Selection>(() => {
-    const items = entries(initialFiles ?? []);
+    const items = entries(initialFiles ?? []).map((i) => ({ ...i, made }));
     return { items, ids: items.map((i) => i.id) };
   });
+  const [memory, know] = useState<Memory>(blank);
+  const [job, track] = useState<Job>();
+  const [colors, paint] = useState<ReadonlyMap<File, string | undefined>>(
+    () => new Map(),
+  );
   const [past, history] = useState<Version[]>([]);
   const [future, redo] = useState<Version[]>([]);
   const [tool, open] = useState("");
@@ -171,24 +255,31 @@ export function HomeWorkspace({
   const input = useRef<HTMLInputElement>(null);
   const generation = useRef(0);
   const request = useRef<AbortController | null>(null);
-  const [activity, setActivity] = useState("");
-  function observe(id: number) {
-    let count = 0;
-    setActivity("");
-    return (e: WorkflowEvent) => {
-      if (id !== generation.current) return;
-      if (e.type === "started") count = e.stages.length;
-      if (e.type === "step" || e.type === "progress") {
-        const label =
-          e.type === "progress"
-            ? e.message
-            : e.op.replace(/([A-Z])/g, " $1").toLowerCase();
-        setActivity("Step " + (e.index + 1) + " of " + count + " · " + label);
-      }
-    };
-  }
+  const observe = (id: number) => (e: WorkflowEvent) => {
+    if (id !== generation.current) return;
+    track((now) => {
+      if (!now) return now;
+      if (e.type === "started")
+        return {
+          ...now,
+          phase: "preparing",
+          steps: e.labels.map((label) => ({ label, done: false })),
+        };
+      if (e.type === "step")
+        return { ...now, phase: "processing", detail: undefined };
+      if (e.type === "progress")
+        return { ...now, phase: "processing", detail: e.message };
+      if (e.type === "validating")
+        return { ...now, phase: "validating", detail: undefined };
+      return {
+        ...now,
+        steps: now.steps.map((s, i) => ({ ...s, done: i < e.through })),
+      };
+    });
+  };
   const cancel = useCallback(() => {
-    setActivity("");
+    if (request.current)
+      track((now) => now && { ...now, phase: "cancelled", detail: undefined });
     generation.current++;
     request.current?.abort();
     request.current = null;
@@ -224,7 +315,7 @@ export function HomeWorkspace({
     remember(files);
     store((h) => [files, ...h].slice(0, 8));
   }, []);
-  const focus = () =>
+  const scroll = () =>
     requestAnimationFrame(() => {
       const workbench = document.getElementById("workbench");
       if (workbench?.closest(".home-studio"))
@@ -235,7 +326,7 @@ export function HomeWorkspace({
     open("");
     prompt("");
     report("");
-    focus();
+    scroll();
   }, []);
   const add = useCallback(
     (files: File[]) => {
@@ -245,7 +336,9 @@ export function HomeWorkspace({
       select((s) => ({
         items: [...s.items, ...next],
         ids: [...s.ids, ...next.map((i) => i.id)],
+        manual: s.manual,
       }));
+      track(undefined);
       redo([]);
       back();
     },
@@ -282,7 +375,8 @@ export function HomeWorkspace({
       live = false;
     };
   }, [items]);
-  const draft = useState(initialCommand ?? "");
+  const local = useState(initialCommand ?? "");
+  const draft = instruction ?? local;
   const startOver = () => {
     draft[1]("");
     cancel();
@@ -290,6 +384,8 @@ export function HomeWorkspace({
     select(empty);
     history([]);
     redo([]);
+    know(blank);
+    track(undefined);
     remember([]);
     retain([]);
     record([]);
@@ -305,11 +401,17 @@ export function HomeWorkspace({
   const travel = (undo: boolean) => {
     const stack = undo ? past : future;
     const last = stack.at(-1);
+    if (!last && undo && fallbackUndo) return fallbackUndo();
     if (!last)
       throw Error(undo ? "Nothing to undo yet." : "Nothing to redo yet.");
     (undo ? history : redo)(stack.slice(0, -1));
-    (undo ? redo : history)((h) => [...h, { selection, label: last.label }]);
+    (undo ? redo : history)((h) => [
+      ...h,
+      { selection, memory, label: last.label, stamp: last.stamp },
+    ]);
+    know(last.memory);
     change(last.selection);
+    track(undefined);
     remember([]);
   };
   function pick(id: string, group = ready) {
@@ -338,15 +440,40 @@ export function HomeWorkspace({
     remember([]);
     report("");
     open(id);
-    focus();
+    scroll();
   }
   const continueWith = (files: File[], next?: OperationId, replaced = ids) => {
     if (!files.length) return;
     history((h) =>
-      [...h, { selection, label: tool || "Assistant" }].slice(-12),
+      [
+        ...h,
+        {
+          selection,
+          memory,
+          label: tool || "Assistant",
+          stamp: nextStamp(),
+        },
+      ].slice(-12),
     );
     redo([]);
-    const made = entries(files);
+    const before = items.filter((i) => replaced.includes(i.id));
+    const made = entries(files).map((entry) => {
+      // One file in, one file out: it is a new version of the same file.
+      const same =
+        files.length === 1 && before.length === 1 ? before[0] : undefined;
+      return {
+        ...entry,
+        made: true,
+        ...(same
+          ? {
+              artifact: artifactId(same),
+              aliases: [...(same.aliases ?? []), same.file.name],
+            }
+          : {}),
+      };
+    });
+    know({ focus: made.map(artifactId), placed: [] });
+    track(undefined);
     change({
       items: [...items.filter((i) => !replaced.includes(i.id)), ...made],
       ids: made.map((i) => i.id),
@@ -354,6 +481,163 @@ export function HomeWorkspace({
     remember([]);
     if (next) pick(next, made);
   };
+  /* ---------------------------------------------------------- instructions */
+
+  const workspace = items.filter(usable);
+  const contextWith = (seen: ReadonlyMap<File, string | undefined>) => ({
+    files: workspace.map((i) => describe(i, seen.get(i.file))),
+    focus: memory.focus.length ? memory.focus : ready.map(artifactId),
+    placed: memory.placed,
+    last: memory.last,
+    unticked: selection.manual
+      ? workspace.filter((i) => !ids.includes(i.id)).map(artifactId)
+      : [],
+  });
+  const context: Context = contextWith(colors);
+  const painting = useRef(new Map<File, Promise<string | undefined>>());
+  const typed = draft[0];
+  const colourful =
+    !!typed &&
+    workspace.some((i) => i.pixel && !colors.has(i.file)) &&
+    lex(typed, context.files).words.some((w) => COLORS.includes(w));
+  /** Picture colours are measured the first time an instruction mentions one. */
+  const settle = async (text: string): Promise<Context> => {
+    if (!lex(text, context.files).words.some((w) => COLORS.includes(w)))
+      return context;
+    const seen = new Map(colors);
+    const { measureColor } = await import("@/lib/measure");
+    for (const { file, pixel } of workspace) {
+      if (!pixel || seen.has(file)) continue;
+      let work = painting.current.get(file);
+      if (!work) painting.current.set(file, (work = measureColor(file)));
+      seen.set(file, await work);
+    }
+    paint(seen);
+    return contextWith(seen);
+  };
+  const settling = useRef(settle);
+  useEffect(() => {
+    settling.current = settle;
+  });
+  useEffect(() => {
+    if (colourful) void settling.current(typed);
+  }, [colourful, typed]);
+
+  /** Puts finished files into the workspace. Everything the plan didn't touch stays as it was. */
+  function adopt(outcome: Outcome, label: string, reading?: Ready) {
+    const changed = outcome.items.filter((i) => i.changed);
+    const kept = new Map(workspace.map((i) => [artifactId(i), i]));
+    const next = outcome.items.flatMap((result): Entry[] => {
+      const old = kept.get(result.artifact.id);
+      if (!result.changed) return old ? [old] : [];
+      const { id, aliases, group } = result.artifact;
+      return [
+        {
+          id: "home-" + ++sequence,
+          file: result.file,
+          artifact: id,
+          made: true,
+          ...(aliases ? { aliases } : {}),
+          ...(group ? { group } : {}),
+        },
+      ];
+    });
+    const fresh = next.filter((i) => !items.includes(i));
+    if (!fresh.length) return;
+    history((h) =>
+      [...h, { selection, memory, label, stamp: nextStamp() }].slice(-12),
+    );
+    redo([]);
+    const kinds = new Map(
+      outcome.items.map((i) => [i.artifact.id, i.artifact.kind]),
+    );
+    const before = new Set(ready.map(artifactId));
+    const stay = next.filter(
+      (i) => before.has(artifactId(i)) || fresh.includes(i),
+    );
+    const kind = (i: Entry) => kinds.get(artifactId(i))!;
+    // A PDF with its pictures stays together as one editing workspace.
+    const together =
+      mixed &&
+      stay.length > 1 &&
+      stay.filter((i) => kind(i) === "pdf").length === 1 &&
+      stay.every((i) => kind(i) === "pdf" || isImageFormat(kind(i)));
+    const focus = changed.map((i) => i.artifact.id);
+    know({
+      focus,
+      placed: (reading?.next.placed ?? []).map((p) => ({ ...p, baked: true })),
+      last: reading?.next.last,
+    });
+    select({
+      items: [...next, ...items.filter((i) => !usable(i))],
+      ids: (together ? stay : fresh).map((i) => i.id),
+    });
+    remember([]);
+    store((h) => [fresh.map((i) => i.file), ...h].slice(0, 8));
+    back();
+  }
+
+  /** Runs a validated plan on the current files, with the same states for every request. */
+  async function perform(
+    plan: Plan,
+    text: string,
+    reading?: Ready,
+    edited?: Edited,
+  ) {
+    const id = ++generation.current;
+    const controller = new AbortController();
+    request.current = controller;
+    working(true);
+    track(started(text));
+    try {
+      const { runPlan } = await import("@/lib/assistant");
+      const outcome = await runPlan(
+        workspace.map((i) => ({
+          artifact: describe(i),
+          file: edited?.artifact === artifactId(i) ? edited.file : i.file,
+        })),
+        plan,
+        controller.signal,
+        observe(id),
+      );
+      if (generation.current !== id) return;
+      adopt(outcome, text, reading);
+      track(
+        (now) =>
+          now && {
+            ...now,
+            phase: "completed",
+            detail: undefined,
+            notes: outcome.notes,
+          },
+      );
+    } catch (e) {
+      if (controller.signal.aborted)
+        throw Error("Processing cancelled. Your files are unchanged.");
+      if (generation.current === id)
+        track(
+          (now) =>
+            now && {
+              ...now,
+              phase:
+                e instanceof WorkflowFailure && e.missed
+                  ? "attention"
+                  : "failed",
+              detail: undefined,
+              steps:
+                e instanceof WorkflowFailure && e.missed
+                  ? missedStep(now.steps)
+                  : now.steps,
+            },
+        );
+      throw e;
+    } finally {
+      if (generation.current === id) {
+        request.current = null;
+        working(false);
+      }
+    }
+  }
   const inline: InlineWorkspace = {
     settings,
     startOver,
@@ -424,6 +708,12 @@ export function HomeWorkspace({
     retain((prev) => prev.filter((d) => !d.items.some((i) => i.id === id)));
     change({ items: rest, ids: keep.length ? keep : [rest[0].id] });
   };
+  const downloads =
+    (past.length > 0 || made) && show
+      ? mixed
+        ? ready.filter((i) => i.made && !i.pages)
+        : ready
+      : [];
   const actions = !items.length ? (
     <>
       {[
@@ -464,30 +754,17 @@ export function HomeWorkspace({
           data-testid="combine-pdf"
           disabled={running}
           onClick={async () => {
-            const id = ++generation.current;
-            const controller = new AbortController();
-            request.current = controller;
-            working(true);
-            const notify = observe(id);
+            const on = ready.map(artifactId);
             try {
-              const { execute } = await import("@/lib/assistant");
-              const out = await execute(
-                ready.map((i) => i.file),
-                [{ op: "pdf" }, { op: "merge" }],
-                controller.signal,
-                notify,
+              await perform(
+                [
+                  { op: "pdf", on },
+                  { op: "merge", on },
+                ],
+                "Combine as PDF",
               );
-              if (generation.current === id) {
-                capture(out);
-                continueWith(out);
-              }
             } catch (e) {
-              if (id === generation.current)
-                report(
-                  e instanceof Error ? e.message : "Cannot combine files.",
-                );
-            } finally {
-              if (generation.current === id) working(false);
+              report(e instanceof Error ? e.message : "Cannot combine files.");
             }
           }}
         >
@@ -575,7 +852,7 @@ export function HomeWorkspace({
                 {formatBytes(selected.reduce((s, i) => s + i.file.size, 0))}
               </span>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {!!past.length && (
                 <button
                   type="button"
@@ -626,21 +903,6 @@ export function HomeWorkspace({
         )}
       {show && (
         <>
-          {past.length > 0 &&
-            !mixed &&
-            ready.map((i) => (
-              <button
-                key={i.id}
-                className="mx-auto flex min-h-11 max-w-full items-center gap-2 rounded-xl bg-ember px-5 py-2 text-sm font-semibold text-white hover:bg-ember-hover"
-                data-testid="assistant-download"
-                onClick={() => download(i.file)}
-              >
-                <span className="truncate">Download {i.file.name}</span>
-                <span className="shrink-0 font-normal">
-                  {formatBytes(i.file.size)}
-                </span>
-              </button>
-            ))}
           {pending.length > 0 && (
             <button
               type="button"
@@ -704,7 +966,8 @@ export function HomeWorkspace({
                 selection={selection}
                 change={(s) => {
                   remember([]);
-                  change(s);
+                  know({ ...memory, focus: [] });
+                  change({ ...s, manual: s.ids.length !== s.items.length });
                 }}
                 startOver={startOver}
                 remove={remove}
@@ -714,11 +977,20 @@ export function HomeWorkspace({
           initial={initialCommand}
           save={saveCommand}
           entries={ready}
+          pictures={workspace.filter((i) => i.pixel)}
+          lastStamp={past.at(-1)?.stamp ?? 0}
+          context={context}
+          settle={settle}
+          accept={(outcome) => adopt(outcome, "Last completed step")}
           onUseResult={(file: File) => {
-            capture([file]);
-            continueWith([file]);
+            store((h) => [[file], ...h].slice(0, 8));
+            continueWith(
+              [file],
+              undefined,
+              ready.filter((i) => i.pages).map((i) => i.id),
+            );
           }}
-          files={ready.map((i) => i.file.name)}
+          files={workspace.map((i) => i.file.name)}
           add={inline.add}
           stop={running ? cancel : undefined}
           key={mixed ? "mixed:" + key : "command:" + tool}
@@ -728,72 +1000,53 @@ export function HomeWorkspace({
               ? ["Convert all images to WebP", "Convert all images to JPG"]
               : []
           }
-          run={async (plan, text) => {
+          run={async (
+            plan: Plan,
+            text: string,
+            reading?: Ready,
+            edited?: Edited,
+          ) => {
             if (!available) throw Error("Add files before running a command.");
             if (plan.length === 1 && ["undo", "redo"].includes(plan[0].op))
               return travel(plan[0].op === "undo");
             record((h) => [text, ...h.filter((t) => t !== text)].slice(0, 8));
-            if (
-              plan.some((p) =>
-                [
-                  "move",
-                  "remove",
-                  "trim",
-                  "blank",
-                  "keep",
-                  "swap",
-                  "copy",
-                  "alternate",
-                  "reverse",
-                ].includes(p.op),
-              )
-            ) {
-              const id = first.kind === "pptx" ? "pptx-merge" : "pdf-organize";
-              if (!docs.some((o) => o.id === id))
-                throw Error("Select PDFs or presentations to rearrange.");
-              prompt(text);
-              pick(id);
-              return;
-            }
-            const id = ++generation.current;
-            const controller = new AbortController();
-            request.current = controller;
-            working(true);
-            const notify = observe(id);
-            try {
-              const { execute } = await import("@/lib/assistant");
-              const { selectionFor } = await import("@/core/workflow");
-              const scope = plan[0].op === "scope";
-              const chosen = scope
-                ? selectionFor(
-                    ready.map((i) => ({ name: i.file.name, kind: i.kind! })),
-                    plan,
-                  ).map((i) => ready[i].id)
-                : ids;
-              const output = await execute(
-                !scope && tool && pending.length
-                  ? pending
-                  : ready.map((i) => i.file),
-                plan,
-                controller.signal,
-                notify,
-              );
-              if (generation.current === id) {
-                capture(output);
-                continueWith(output, undefined, chosen);
-              }
-            } catch (e) {
-              if (controller.signal.aborted)
-                throw Error("Processing cancelled. Your files are unchanged.");
-              throw e;
-            } finally {
-              if (generation.current === id) working(false);
-            }
+            recordCommand?.(text);
+            await perform(plan, text, reading, edited);
           }}
         />
       )}
-      {running && (
-        <ProcessingStatus label={activity || "Preparing your files…"} />
+      {!tool && (job || downloads.length > 0) && (
+        <JobCard
+          job={job}
+          results={downloads.map((i) => ({
+            id: i.id,
+            file: i.file,
+            before: past
+              .at(-1)
+              ?.selection.items.find((o) => artifactId(o) === artifactId(i))
+              ?.file.size,
+          }))}
+          actions={
+            downloads.length > 1 && (
+              <button
+                type="button"
+                className="mac-btn min-h-10 px-3"
+                onClick={() => {
+                  perform(
+                    [{ op: "zip", on: downloads.map(artifactId) }],
+                    "Put these files in a ZIP",
+                  ).catch((e) =>
+                    report(
+                      e instanceof Error ? e.message : "Cannot create the ZIP.",
+                    ),
+                  );
+                }}
+              >
+                Put them in one ZIP
+              </button>
+            )
+          }
+        />
       )}
       {show && !mixed && (
         <div
@@ -856,7 +1109,7 @@ export function HomeWorkspace({
             Select supported files to see compatible actions.
           </p>
         )}
-      {recent.length > 0 && (
+      {recent.length > 0 && !job && (
         <p className="text-xs text-muted">Last request · {recent[0]}</p>
       )}
       {message && <p role="alert">{message}</p>}

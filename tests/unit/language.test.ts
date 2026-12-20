@@ -1,0 +1,141 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { interpret, type Context } from "@/core/language/interpret";
+import { artifacts, canon, score, show, summary } from "../language/canon";
+import { CASES } from "../language/cases";
+import { MORE } from "../language/cases2";
+import { THIRD } from "../language/cases3";
+import { HOLDOUT } from "../language/holdout";
+import { WORKSPACES, type Case, type Workspace } from "../language/workspaces";
+
+const FROZEN =
+  "4e03babf1565c5fd4e044c3bcca074b673fe741e41ddf8a6d41f5d3c6c08ba8f";
+
+const misses = (cases: readonly Case[]) =>
+  cases
+    .map(score)
+    .filter((s) => !s.exact)
+    .map((s) => `${s.case[1]} → ${s.status}: ${s.got}`);
+
+describe("instructions", () => {
+  it("covers at least 300 phrases", () => {
+    const all = [...CASES, ...MORE, ...THIRD, ...HOLDOUT];
+    expect(new Set(all.map((c) => c[0] + c[1])).size).toBeGreaterThan(300);
+  });
+  it("reads every development phrase exactly", () => {
+    expect(misses([...CASES, ...MORE, ...THIRD])).toEqual([]);
+  }, 30_000);
+  it("keeps the holdout as it was written", () => {
+    const text = readFileSync("tests/language/holdout.ts", "utf8");
+    expect(
+      createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex"),
+    ).toBe(FROZEN);
+  });
+  it("never runs a wrong plan on the holdout", () => {
+    // The first run scored 87.0% with no wrong plans. TOOL_STATUS.md has the details.
+    const result = summary(HOLDOUT.map(score));
+    expect(result["incorrect operation %"]).toBe(0);
+    expect(result["exact plan %"]).toBeGreaterThanOrEqual(95);
+  });
+});
+
+const at = (name: Workspace, extra: Partial<Context> = {}): Context => ({
+  files: artifacts(WORKSPACES[name]),
+  ...extra,
+});
+
+describe("everything that isn't named stays as it is", () => {
+  const all = (name: Workspace) =>
+    at(name, { focus: artifacts(WORKSPACES[name]).map((a) => a.id) });
+  it.each([
+    "Convert qa-red.jpg to WebP and leave the rest unchanged",
+    "Convert qa-red.jpg to WebP and keep everything else unchanged",
+    "Leave the others alone and convert qa-red.jpg to WebP",
+  ])("%s", (text) => {
+    const r = interpret(text, all("qa"));
+    expect(r.status).toBe("ready");
+    if (r.status !== "ready") return;
+    expect(r.plan).toEqual([{ op: "convert", format: "webp", on: ["f2"] }]);
+  });
+});
+
+describe("a document named by what it is made of", () => {
+  it.each([
+    ["pptx", "Save the slides as a PDF", [{ op: "pdf" }]],
+    ["pptx", "Turn all the slides into a PDF", [{ op: "pdf" }]],
+    [
+      "pptx",
+      "Save slides 2 to 4 as a PDF",
+      [{ op: "retain", ranges: [[2, 4]] }, { op: "pdf" }],
+    ],
+    ["pptx", "Save slides 2 to 4", [{ op: "retain", ranges: [[2, 4]] }]],
+    [
+      "pdf",
+      "Extract the text from the pages",
+      [{ op: "convert", format: "txt" }],
+    ],
+    [
+      "xlsx",
+      "Combine all the sheets into one",
+      [{ op: "tool", id: "xlsx-consolidate", params: {} }],
+    ],
+    ["csv", "Open this as an Excel file", [{ op: "convert", format: "xlsx" }]],
+  ] as const)("%s: %s", (kind, text, plan) => {
+    const pages = kind === "pdf" || kind === "pptx" ? { pages: 8 } : {};
+    const files = [{ id: "f0", name: "file." + kind, kind, ...pages }];
+    const r = interpret(text, { files, focus: ["f0"] });
+    expect(r.status === "ready" ? r.plan : r.message).toEqual(plan);
+  });
+});
+
+describe("questions", () => {
+  it("offers the files when a description can't be matched", () => {
+    const r = interpret("Insert the purple photo as page 3", at("camera"));
+    expect(r.status).toBe("clarify");
+    if (r.status !== "clarify") return;
+    expect(r.options.length).toBeGreaterThan(1);
+    // Answering continues the same instruction.
+    const again = interpret(
+      "Insert the purple photo as page 3",
+      at("camera", { answers: { [r.slot!]: r.options[1]!.value } }),
+    );
+    expect(again.status).toBe("ready");
+  });
+  it("asks which document when two would fit", () => {
+    const r = interpret("Remove page 2", at("pdfs"));
+    expect(r).toMatchObject({ status: "clarify", slot: "doc" });
+    const context = at("pdfs", { answers: { doc: "f1" } });
+    const again = interpret("Remove page 2", context);
+    expect(again.status === "ready" && show(canon(again.plan, context))).toBe(
+      "remove appendix.pdf pages=2",
+    );
+  });
+  it("uses the file on screen when one is in focus", () => {
+    const context = at("pdfs", { focus: ["f1"] });
+    const r = interpret("Compress this PDF under 100 KB", context);
+    expect(r.status === "ready" && show(canon(r.plan, context))).toBe(
+      "compress appendix.pdf kb=100",
+    );
+  });
+  it.each([
+    "Compress this PDF under 2 MB and then do the twist",
+    "Remove page 2 and translate it to French",
+    "Merge the PDFs and email them",
+  ])("never runs half of “%s”", (text) => {
+    expect(interpret(text, at("pdfs3")).status).not.toBe("ready");
+  });
+  it("treats a condition as a condition", () => {
+    expect(interpret("Keep everything else unchanged.", at("pdf")).status).toBe(
+      "note",
+    );
+  });
+  it.each([
+    ["too long", "compress ".repeat(200)],
+    ["nothing", "   "],
+    ["symbols", "!!! ??? ,,, ---"],
+    ["markup", "<script>alert(1)</script> compress"],
+  ])("survives %s", (_, text) => {
+    expect(interpret(text, at("pdf")).status).not.toBe("ready");
+  });
+});

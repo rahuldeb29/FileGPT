@@ -49,5 +49,5 @@ test("assistant commands map to preservation defaults", () => {
     parseCommand(
       "Compress this PDF as much as possible while preserving readability",
     ),
-  ).toEqual([{ op: "strongPdf" }]);
+  ).toEqual([{ op: "compress", level: "strong" }]);
 });

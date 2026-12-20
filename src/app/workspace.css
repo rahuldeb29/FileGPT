@@ -800,3 +800,197 @@ a.tool-card:hover {
     var(--surface)
   );
 }
+
+/* ------------------------------------------------ requests, questions, results */
+
+.understood {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 6px;
+  margin-top: 10px;
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+.understood li:not(:last-child)::after {
+  content: "›";
+  margin-left: 6px;
+  color: var(--line-strong);
+}
+.reply {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--ember) 28%, var(--line));
+  background: var(--ember-soft);
+  font-size: var(--text-control);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.reply-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.job-card {
+  width: min(100%, var(--composer-width));
+  margin-inline: auto;
+  min-width: 0;
+  padding: 14px 16px;
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  font-size: var(--text-control);
+  --state: var(--ember);
+}
+.job-card[data-phase="completed"] {
+  --state: var(--ok);
+}
+.job-card[data-phase="attention"] {
+  --state: var(--warn);
+}
+.job-card[data-phase="failed"] {
+  --state: var(--bad);
+}
+.job-card[data-phase="cancelled"] {
+  --state: var(--muted);
+}
+.job-card header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.job-card header i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--state);
+}
+.job-card header strong {
+  flex: none;
+  font-weight: 600;
+}
+.job-card header span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.job-card ol {
+  display: grid;
+  gap: 5px;
+  max-height: 13rem;
+  overflow-y: auto;
+}
+.job-card ol li {
+  position: relative;
+  padding-left: 17px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.job-card ol li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.55em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+.job-card ol li[data-done="true"] {
+  color: var(--ink-soft);
+}
+.job-card ol li[data-done="true"]::before {
+  content: "✓";
+  top: 0;
+  left: 0;
+  width: auto;
+  height: auto;
+  background: none;
+  color: var(--ok);
+  font-weight: 700;
+  font-size: 0.8em;
+  line-height: 1.9;
+}
+.job-card ol li[data-missed]::before {
+  background: var(--warn);
+}
+.job-card ol li[aria-current] {
+  color: var(--ink);
+  font-weight: 500;
+}
+.job-card ol li[aria-current]::before {
+  background: var(--ember);
+}
+.job-card ol small {
+  display: block;
+  font-weight: 400;
+  font-size: var(--text-caption);
+  color: var(--muted);
+}
+.job-notes {
+  display: grid;
+  gap: 3px;
+  font-size: var(--text-caption);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.job-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 8px;
+  max-height: 17rem;
+  overflow-y: auto;
+}
+.job-results button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 8px 14px;
+  border-radius: 11px;
+  background: var(--ember);
+  color: #fff;
+  font-weight: 600;
+  text-align: left;
+}
+.job-results button:hover {
+  background: var(--ember-hover);
+}
+.job-results button svg {
+  flex: none;
+}
+.job-results button span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.job-results button small {
+  flex: none;
+  font-size: var(--text-caption);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.job-results s {
+  opacity: 0.75;
+  margin-right: 3px;
+}
+.job-results:has(button:nth-child(5)) button {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  min-height: 42px;
+}
+.job-results:has(button:nth-child(5)) button:hover {
+  border-color: var(--line-strong);
+}

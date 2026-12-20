@@ -479,7 +479,12 @@ test("A failed later step leaves the merged PDF available", async ({
     .getByTestId("command")
     .fill("Merge these PDFs and compress the result below 1 KB.");
   await page.getByTestId("command-run").click();
-  await expect(page.getByText("Last available output")).toBeVisible();
+  await expect(page.getByText("Limit not reached")).toBeVisible();
+  // A missed limit is never ticked off as done.
+  await expect(page.locator('[data-testid="job"] li').last()).toHaveAttribute(
+    "data-done",
+    "false",
+  );
   const [d] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: /Download .*\.pdf/ }).click(),

@@ -24,6 +24,26 @@ export interface Options {
     operator: number,
   ) => Promise<Uint8Array | undefined>;
 }
+/** The original bytes of a page's only picture, when Word can show them as they are. */
+async function onlyJpeg(bytes: Uint8Array, page: number, shown: number) {
+  const objects = (await pdfSource(bytes))
+    .getPage(page)
+    .node.Resources()
+    ?.lookupMaybe(PDFName.of("XObject"), PDFDict);
+  const [first, ...more] = objects?.keys() ?? [];
+  if (!first || more.length || shown !== 1) return;
+  const image = objects!.lookup(first);
+  if (!(image instanceof PDFRawStream)) return;
+  const is = (key: string, ...values: string[]) =>
+    values.some((v) => image.dict.get(PDFName.of(key)) === PDFName.of(v));
+  if (
+    is("Subtype", "Image") &&
+    is("Filter", "DCTDecode") &&
+    is("ColorSpace", "DeviceRGB", "DeviceGray") &&
+    !image.dict.has(PDFName.of("SMask"))
+  )
+    return image.getContents();
+}
 export async function pdfWord(
   input: EngineInput,
   reader: PDFDocumentProxy,
@@ -215,7 +235,9 @@ export async function pdfWord(
       );
       pictures = [...scan.pictures];
     }
-    if (!words.length && (a.kind !== "unsupported" || a.bad))
+    // A photo or a wordless scan still belongs in the document, as the picture it is.
+    const bare = !words.length && !a.bad && a.images.length > 0;
+    if (!words.length && !bare && (a.kind !== "unsupported" || a.bad))
       throw Error(
         "No readable text on page " +
           (i + 1) +
@@ -223,12 +245,22 @@ export async function pdfWord(
       );
     if ((count += words.length) > 100000) throw Error("Too many text runs.");
     const decoded = new Set<number>();
+    const photo = bare
+      ? await onlyJpeg(input.bytes, i, a.images.length)
+      : undefined;
+    if (photo) {
+      const box = a.images[0]!;
+      pictures = [{ ...box, bytes: photo }];
+      decoded.add(box.z);
+    } else if (bare) pictures = [];
     if (options.decodeImage) {
       for (const box of a.images) {
+        if (decoded.has(box.z)) continue;
         if (
           box.width <= 0 ||
           box.height <= 0 ||
-          (a.scans.includes(box) &&
+          (!bare &&
+            a.scans.includes(box) &&
             (a.kind === "scan" ||
               words.some(
                 (r) =>
@@ -240,7 +272,8 @@ export async function pdfWord(
               )))
         )
           continue;
-        if (box.width * box.height > a.width * a.height * 0.75) continue;
+        if (!bare && box.width * box.height > a.width * a.height * 0.75)
+          continue;
         signal.throwIfAborted();
         const bytes = await options
           .decodeImage(i, box.z)
@@ -251,7 +284,19 @@ export async function pdfWord(
         }
       }
     }
-    if (!options.scan || a.kind === "native" || a.kind === "mixed") {
+    if (bare) {
+      if (!pictures.length)
+        throw Error(
+          "No readable text on page " +
+            (i + 1) +
+            ", and its picture could not be extracted.",
+        );
+      warn(
+        "Page " +
+          (i + 1) +
+          " has no readable text, so it was kept as a picture.",
+      );
+    } else if (!options.scan || a.kind === "native" || a.kind === "mixed") {
       const objects = (await pdfSource(input.bytes))
         .getPage(i)
         .node.Resources()

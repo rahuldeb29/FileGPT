@@ -12,13 +12,15 @@ import {
   type Layer,
   type Change,
 } from "@/core/layers";
-import type { Plan } from "@/core/assistant";
+import type { Plan } from "@/core/plan";
+import { documentCompression } from "@/core/workflow";
+import { formatBytes } from "@/core/limits";
 export type Event =
   | { type: "start"; labels: string[]; state: Snapshot }
   | { type: "focus"; change: Change }
   | { type: "region"; change: Change; layer: Layer }
   | { type: "commit"; change: Change; state: Snapshot }
-  | { type: "compress"; input: number; target: number }
+  | { type: "compress"; input: number; target?: number }
   | { type: "progress"; fraction: number; message: string }
   | { type: "candidate"; bytes: number }
   | { type: "completed"; state: Snapshot }
@@ -139,13 +141,18 @@ export async function compose(
   manual?: Layer,
   low = false,
 ) {
-  const { changes, pages, target } = resolve(plan, images, start);
-  if (!changes.length && !target)
+  const { changes, compress, target } = resolve(plan, images, start);
+  if (!changes.length && !compress)
     throw Error("Specify an edit or a compression target.");
-  const settings = target
+  const settings = compress
     ? docOp("pdf-compress")!.params.parse({
-        preset: "custom",
-        targetKB: Math.max(1, Math.ceil(target * 1024) - 1) / 1024,
+        ...documentCompression({
+          ...compress,
+          // "Under 700 KB" excludes exactly 700 KB.
+          ...(target
+            ? { targetKB: Math.max(1, Math.ceil(target * 1024) - 1) / 1024 }
+            : {}),
+        }),
         rasterize: false,
       })
     : null;
@@ -159,20 +166,23 @@ export async function compose(
     state: start,
     labels: [
       "Analyze files",
-      ...changes.map(
-        (c) =>
-          (c.step.mode === "new"
-            ? "Insert image as page"
-            : c.step.mode === "insert"
-              ? "Insert image on page"
-              : c.step.mode[0].toUpperCase() +
-                c.step.mode.slice(1) +
-                " · page") +
-          " " +
-          (c.index + 1),
-      ),
-      ...(target ? ["Compress PDF"] : []),
-      "Validate export",
+      ...changes.map((c) => {
+        const name = images.find((i) => i.id === c.source)?.name ?? "image";
+        const page = " page " + (c.index + 1);
+        return {
+          new: "Insert " + name + " as" + page,
+          insert: "Place " + name + " on" + page,
+          move: "Move " + name + " to" + page,
+          delete: "Remove " + name,
+          rotate: "Rotate " + name,
+          smaller: "Make " + name + " smaller",
+          larger: "Make " + name + " larger",
+          left: "Move " + name + " left",
+          right: "Move " + name + " right",
+        }[c.step.mode];
+      }),
+      ...(compress ? ["Compress PDF"] : []),
+      "Validate the finished PDF",
     ],
   });
   const bitmaps = new Map<string, ImageBitmap>();
@@ -194,17 +204,14 @@ export async function compose(
       const masks = new Map<number, ReturnType<typeof clearArea>>();
       for (const change of changes) {
         emit({ type: "focus", change });
-        const order = state.pages.slice();
-        if (change.step.mode === "new")
-          order.splice(
-            change.index,
-            0,
-            pages.find((p) => p.id === change.pageId)!,
-          );
+        const order = change.pages;
         const page = order[change.index];
         const old = state.layers.find((l) => l.id === change.id);
         const layers = state.layers.filter((l) => l.id !== change.id);
-        if (change.step.mode !== "delete") {
+        if (change.carried) {
+          await emit({ type: "region", change, layer: old! });
+          layers.push(old!);
+        } else if (change.step.mode !== "delete") {
           const proxy = await reader.doc.getPage(
             (page.original ?? page.template ?? 0) + 1,
           );
@@ -272,6 +279,7 @@ export async function compose(
           selected: change.step.mode === "delete" ? undefined : change.id,
           bytes: base.bytes,
         };
+        signal.throwIfAborted();
         state = {
           ...next,
           bytes: await exportLayers(base, next, bitmaps, signal, low),
@@ -284,7 +292,7 @@ export async function compose(
           bytes: await exportLayers(base, state, bitmaps, signal, true),
         };
     }
-    if (target) {
+    if (compress) {
       emit({ type: "compress", input: state.bytes.length, target });
       try {
         const job = runDocJob(
@@ -313,8 +321,8 @@ export async function compose(
           bytes,
           target,
           warning:
-            bytes.length >= target * 1024
-              ? `Above target. This copy is ${(bytes.length - Math.ceil(target * 1024) + 1).toLocaleString()} bytes over the strict limit. Text and vectors are preserved. Reduce image resolution or raise the limit.`
+            target && bytes.length >= target * 1024
+              ? `Above target. You asked for less than ${formatBytes(target * 1024)} and the smallest result is ${formatBytes(bytes.length)}. Text and vectors are untouched. Raise the limit, or reduce the image resolution further.`
               : undefined,
         };
       } catch (e) {

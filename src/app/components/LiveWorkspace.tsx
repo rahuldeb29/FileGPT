@@ -2,9 +2,17 @@
 import { Pointer } from "./Pointer";
 
 import { useEffect, useRef, useState, type ComponentProps } from "react";
-import type { Entry } from "./HomeWorkspace";
+import {
+  artifactId,
+  describe as artifactOf,
+  nextStamp,
+  type Edited,
+  type Entry,
+} from "./HomeWorkspace";
+import type { Context, Placed } from "@/core/language/interpret";
+import { PHASES, type Phase } from "@/core/lifecycle";
 import type { ImageStep } from "@/core/composition";
-import type { Plan } from "@/core/assistant";
+import type { Plan, Step } from "@/core/plan";
 import { docOp } from "@/core/docs/ops";
 import { original, type Layer, type Snapshot } from "@/core/layers";
 import { compose, type Event as Execution, type Review } from "@/lib/compose";
@@ -16,32 +24,59 @@ import {
   type Transport,
 } from "@/lib/playback";
 import { formatBytes } from "@/core/limits";
-import { CommandBar } from "./CommandBar";
+import { CommandBar, type Ready } from "./CommandBar";
 import { PdfPair } from "./PdfPair";
 import { PdfCanvas } from "./PdfCanvas";
 
-type Version = { state: Snapshot; events: Execution[]; label: string };
+type Version = {
+  state: Snapshot;
+  events: Execution[];
+  label: string;
+  stamp: number;
+  plan?: Plan;
+};
 const drafts = new WeakMap<
   File,
   { sources: string; history: Version[]; at: number }
 >();
 type Confirmation = Review & { approve: (layer: Layer) => void };
 const asSource = (item: Entry) => ({
-  id: item.id,
+  id: artifactId(item),
   bytes: item.bytes!,
   name: item.file.name,
 });
+/** Edits this workspace can make itself: pictures in the PDF, then compression. */
+function split(plan: Plan, pdf: string): [Plan, Plan] {
+  const here = (s: Step) => !s.on || (s.on.length === 1 && s.on[0] === pdf);
+  let n = 0;
+  while (n < plan.length && plan[n].op === "place" && here(plan[n])) n++;
+  const next = plan[n];
+  if (next?.op === "compress" && (next.on ? here(next) : n > 0)) n++;
+  return [plan.slice(0, n), plan.slice(n)];
+}
 export function LiveWorkspace({
   entries,
+  pictures,
+  lastStamp,
   onUseResult,
   ...props
-}: ComponentProps<typeof CommandBar> & {
+}: Omit<ComponentProps<typeof CommandBar>, "run"> & {
   entries: Entry[];
+  /** Every picture in the workspace, in the order instructions count them. */
+  pictures: Entry[];
+  /** When the latest change outside this workspace was made. */
+  lastStamp: number;
+  run: (
+    plan: Plan,
+    text: string,
+    reading?: Ready,
+    edited?: Edited,
+  ) => Promise<void>;
   onUseResult: (file: File) => void;
 }) {
   const pdf = entries.find((i) => i.pages)!;
   const base = asSource(pdf);
-  const images = entries.filter((i) => i.pixel).map(asSource);
+  const images = pictures.map(asSource);
   const sources = images
     .map((i) => i.id)
     .sort()
@@ -58,7 +93,12 @@ export function LiveWorkspace({
   const [history, store] = useState<Version[]>(
     () =>
       draft?.history ?? [
-        { state: original(base, pdf.pages!), events: [], label: "Original" },
+        {
+          state: original(base, pdf.pages!),
+          events: [],
+          label: "Original",
+          stamp: 0,
+        },
       ],
   );
   const [at, go] = useState(draft?.at ?? 0);
@@ -109,7 +149,7 @@ export function LiveWorkspace({
   const active = useRef<Execution[]>([]);
   const [compare, showOriginal] = useState(false);
   const [retry, remember] = useState<Plan>();
-  const [target, limit] = useState(String(state.target ?? 30));
+  const [target, limit] = useState(String(state.target ?? ""));
   useEffect(() => {
     const change = () => {
       const next = defaults();
@@ -170,7 +210,7 @@ export function LiveWorkspace({
     fail("");
     showOriginal(false);
     describe(history[index].label);
-    limit(String(history[index].state.target ?? 30));
+    limit(String(history[index].state.target ?? ""));
     report("");
     const start = history[index].events[0];
     list(start?.type === "start" ? start.labels : []);
@@ -194,18 +234,76 @@ export function LiveWorkspace({
       base.name.replace(/\.pdf$/i, "") + "-edited.pdf",
       { type: "application/pdf" },
     );
-  async function run(plan: Plan, text: string, manual?: Layer, low = false) {
+  /** What an instruction can refer to: the edited PDF and the pictures already in it. */
+  const known: Context = {
+    ...props.context!,
+    files: props.context!.files.map((f) =>
+      f.id === base.id
+        ? { ...f, pages: state.pages.length, bytes: state.bytes.length }
+        : f,
+    ),
+    page: page + 1,
+    ...(at > 0
+      ? {
+          focus: [base.id],
+          last: { plan: version.plan!, files: [artifactOf(pdf)] },
+        }
+      : {}),
+    placed: [
+      // Pictures an earlier step saved into the pages follow those pages.
+      ...(props.context!.placed ?? []).flatMap((p): Placed[] => {
+        const now = state.pages.findIndex((q) => q.original === p.page - 1);
+        return now < 0 ? [] : [{ ...p, page: now + 1 }];
+      }),
+      ...state.layers.map((l): Placed => {
+        const n = state.pages.findIndex((p) => p.id === l.pageId);
+        return {
+          image: l.source,
+          page: n + 1,
+          own: state.pages[n].original === null,
+        };
+      }),
+    ],
+  };
+  async function command(plan: Plan, text: string, reading: Ready) {
     if (busy) return;
-    if (plan.length === 1 && (plan[0].op === "undo" || plan[0].op === "redo"))
-      return travel(at + (plan[0].op === "undo" ? -1 : 1));
-    if (
-      plan[0].op === "scope" ||
-      !plan.some((p) => p.op === "place" || p.op === "compress")
-    )
-      return props.run(plan, text);
-    plan = plan.map((s) =>
-      s.op === "place" && s.mode === "new" ? { ...s, pageSize, margin } : s,
-    );
+    const [only] = plan;
+    if (plan.length === 1 && only.op === "undo")
+      return at && version.stamp > lastStamp
+        ? travel(at - 1)
+        : props.run(plan, text, reading);
+    if (plan.length === 1 && only.op === "redo")
+      return history[at + 1] ? travel(at + 1) : props.run(plan, text, reading);
+    const [edits, rest] = split(plan, base.id);
+    let bytes = state.bytes;
+    if (edits.length) {
+      const done = await run(edits, text);
+      // The message is already shown. Later steps must not run on an unfinished document.
+      if (!done) throw Error("");
+      if (rest.length && done.warning) throw Error(done.warning);
+      bytes = done.bytes;
+    }
+    if (rest.length) {
+      end();
+      await props.run(rest, text, reading, {
+        artifact: base.id,
+        file: bytes === base.bytes ? pdf.file : file({ ...state, bytes }),
+      });
+    }
+  }
+  async function run(
+    plan: Plan,
+    text: string,
+    manual?: Layer,
+    low = false,
+  ): Promise<Snapshot | undefined> {
+    if (busy) return;
+    plan = plan.map(({ on: _on, ...s }) => {
+      void _on;
+      return s.op === "place" && s.mode === "new"
+        ? { ...s, pageSize, margin }
+        : s;
+    }) as Plan;
     docOp("pdf-compose")!.params.parse({ plan });
     const controller = new AbortController();
     job.current = controller;
@@ -219,6 +317,9 @@ export function LiveWorkspace({
     describe(text);
     showOriginal(false);
     remember(plan);
+    // The label shows the limit that was asked for, from the first moment.
+    const asked = plan.find((s) => s.op === "compress")?.targetKB;
+    if (asked) limit(String(asked));
     showWorkflow(true);
     begin();
     let last = 0;
@@ -241,7 +342,6 @@ export function LiveWorkspace({
           }
           if (e.type === "compress") {
             report("Optimizing " + formatBytes(e.input));
-            limit(String(e.target));
           }
           if (e.type === "progress") report(e.message);
           if (e.type === "candidate") {
@@ -276,13 +376,14 @@ export function LiveWorkspace({
       if (controller.signal.aborted) return;
       const next = [
         ...history.slice(0, at + 1),
-        { state: result, events, label: text },
+        { state: result, events, label: text, stamp: nextStamp(), plan },
       ];
       if (next.length > 10) next.splice(1, 1);
       store(next);
       go(next.length - 1);
       choose(undefined);
       if (!player.current && plan.some((p) => p.op === "place")) navigate(last);
+      return result;
     } catch (e) {
       if (!controller.signal.aborted) {
         const message =
@@ -304,6 +405,7 @@ export function LiveWorkspace({
     const layer = manual ?? state.layers.find((l) => l.id === state.selected);
     if (!layer) return;
     const n = images.findIndex((i) => i.id === layer.source) + 1;
+    if (!n) return fail("That picture is no longer in the workspace.");
     const step: ImageStep = {
       op: "place",
       mode,
@@ -318,6 +420,20 @@ export function LiveWorkspace({
     review?.state ?? (compare ? history[0].state : (frame?.state ?? state));
   const index = review?.index ?? page;
   const isEditable = !busy && !playing && !compare;
+  const made = !!pdf.made;
+  const phase: Phase = error
+    ? error.startsWith("Cancelled")
+      ? "cancelled"
+      : "failed"
+    : review || (!busy && state.warning)
+      ? "attention"
+      : !busy
+        ? "completed"
+        : labels.length < 2
+          ? "preparing"
+          : confirmed >= labels.length - 1
+            ? "validating"
+            : "processing";
   const selectedLayer = state.layers.find((l) => l.id === state.selected);
   const download = () => {
     const output = file(state);
@@ -410,7 +526,19 @@ export function LiveWorkspace({
             </select>
           </>
         }
-        run={run}
+        context={known}
+        settle={async (text) => {
+          const facts = await props.settle!(text);
+          const colors = new Map(facts.files.map((f) => [f.id, f.color]));
+          return {
+            ...known,
+            files: known.files.map((f) => {
+              const color = colors.get(f.id);
+              return color ? { ...f, color } : f;
+            }),
+          };
+        }}
+        run={command}
         placeholder={at ? "What would you like to do next?" : undefined}
         stop={busy ? cancel : props.stop}
         suggestions={[
@@ -463,20 +591,8 @@ export function LiveWorkspace({
             </svg>
             Live workflow
             {labels.length > 0 && (
-              <small className="ml-auto text-xs">
-                {playing
-                  ? paused
-                    ? "Paused"
-                    : "Playing"
-                  : error
-                    ? "Stopped"
-                    : review
-                      ? "Review"
-                      : busy
-                        ? "Processing"
-                        : state.warning
-                          ? "Check result"
-                          : "Complete"}
+              <small className="ml-auto text-xs" role="status">
+                {playing && paused ? "Paused" : PHASES[phase]}
               </small>
             )}
           </header>
@@ -560,8 +676,10 @@ export function LiveWorkspace({
                           {progress && (!playing || i <= current)
                             ? progress + " · "
                             : ""}
-                          Target &lt;{" "}
-                          {state.target && !busy ? state.target : target} KB
+                          {target &&
+                            "Target < " +
+                              (state.target && !busy ? state.target : target) +
+                              " KB"}
                         </small>
                       )}
                     </div>
@@ -596,9 +714,9 @@ export function LiveWorkspace({
               )}
             </p>
           )}
-          {at > 0 && (
+          {(at > 0 || made) && (
             <div className="live-result">
-              <strong>{base.name.replace(/\.pdf$/i, "")}-edited.pdf</strong>
+              <strong>{at ? file(state).name : base.name}</strong>
               <div className="my-3 flex justify-between">
                 <span>
                   <small>Original · {pdf.pages} pages</small>
@@ -655,7 +773,7 @@ export function LiveWorkspace({
               </button>
               <div className="flex justify-between gap-2 pt-2 text-xs">
                 <button
-                  disabled={!isEditable && !compare}
+                  disabled={(!isEditable && !compare) || !at}
                   onClick={() => showOriginal(!compare)}
                 >
                   {compare
@@ -709,7 +827,14 @@ export function LiveWorkspace({
                   max={labels.length || 1}
                 />
               )}
-              <button disabled={!at || busy} onClick={() => travel(at - 1)}>
+              <button
+                disabled={!at || busy}
+                onClick={() =>
+                  version.stamp > lastStamp
+                    ? travel(at - 1)
+                    : void props.run([{ op: "undo" }], "Undo")
+                }
+              >
                 Undo
               </button>
               <button

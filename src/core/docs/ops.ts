@@ -319,7 +319,7 @@ export const DOC_OPS: readonly DocOp[] = [
           ]),
         )
         .min(1)
-        .max(8),
+        .max(64),
     }),
     fields: [],
     ordered: true,
