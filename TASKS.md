@@ -7,7 +7,8 @@
 - [x] 3. Verified laptop Fit Page before and after an eight-line draft, from 863 px to 739 px at 768 px height. Added source covers and grouped organizer surfaces. Moved live export and history to the toolbar. Full export checks pending.
 - [x] 4. Added PDF fit and thumbnail navigation to compression, grouped presets and image quality shortcuts, moved effort under Advanced settings. Inspected 1366x768 PDF and image screens, a 2 KB miss and 749 KB to 110 KB result. Download tests pending.
 - [x] 5. Scored saved CPU answers. Parser 82/99 exact and one incorrect ready plan. Rewrites 62/99 and 28 incorrect, structured 38/99 with zero actions, hybrid 74/99 and 22 incorrect. Keep deterministic execution.
-- [ ] Next, verify media scheduling, output decoding, cancellation and worker disposal on an idle browser.
+- [x] 6. Same-file MP3 cold 3470 ms, repeat 342 ms, mono FLAC 336 ms. Web Locks held and pending, queued and active cancellation, retry, native decoding and idle disposal checked. Busy host and Opus diagnostic detailed in release notes.
+- [ ] Next, review production visual QA across five sizes and two themes, then run complete regression checks.
 - [ ] Finish the document workspace and compression experience, then score saved model answers, verify media reuse, run visual and functional QA and review deployment.
 
 ## 2026-12-20 · Conversational reliability
@@ -53,7 +54,8 @@
 - [x] 3. Verified laptop Fit Page before and after an eight-line draft, from 863 px to 739 px at 768 px height. Added source covers and grouped organizer surfaces. Moved live export and history to the toolbar. Full export checks pending.
 - [x] 4. Added PDF fit and thumbnail navigation to compression, grouped presets and image quality shortcuts, moved effort under Advanced settings. Inspected 1366x768 PDF and image screens, a 2 KB miss and 749 KB to 110 KB result. Download tests pending.
 - [x] 5. Scored saved CPU answers. Parser 82/99 exact and one incorrect ready plan. Rewrites 62/99 and 28 incorrect, structured 38/99 with zero actions, hybrid 74/99 and 22 incorrect. Keep deterministic execution.
-- [ ] Next, verify media scheduling, output decoding, cancellation and worker disposal on an idle browser.
+- [x] 6. Same-file MP3 cold 3470 ms, repeat 342 ms, mono FLAC 336 ms. Web Locks held and pending, queued and active cancellation, retry, native decoding and idle disposal checked. Busy host and Opus diagnostic detailed in release notes.
+- [ ] Next, review production visual QA across five sizes and two themes, then run complete regression checks.
 
 ## 2026-12-13 · Unified workspace
 

@@ -24,45 +24,57 @@ export async function transcode(
     dest = "result." + p.format;
 
   let hasAudio = false;
+  function clean(core: FFCore, ...paths: string[]) {
+    for (const path of paths) {
+      try {
+        core.FS.unlink(path);
+      } catch {
+        // A failed probe or encode may never have created the file.
+      }
+    }
+  }
   async function probe(file: string, input: Uint8Array) {
     const core = await create();
-    core.FS.writeFile(file, input);
+    try {
+      core.FS.writeFile(file, input);
 
-    if (
-      core.ffprobe(
-        "-v",
-        "error",
-        "-protocol_whitelist",
-        "file",
-        "-show_entries",
-        "format=duration:stream=width,height,codec_type",
-        "-of",
-        "json",
-        "-o",
-        "info",
-        file,
-      ) > 0
-    )
-      throw Error("Cannot inspect this media.");
-    const meta = JSON.parse(
-      new TextDecoder().decode(core.FS.readFile("info")),
-    ) as {
-      format: { duration: string };
-      streams: { width?: number; height?: number; codec_type: string }[];
-    };
-    core.FS.unlink("info");
-    const duration = Number(meta.format.duration);
-    if (!(duration > 0 && duration <= 3600))
-      throw Error("Use media up to one hour with a known duration.");
-    const stream = meta.streams.find(
-      (s) => s.codec_type === ("channels" in p ? "audio" : "video"),
-    );
-    if (file === source)
-      hasAudio = meta.streams.some((s) => s.codec_type === "audio");
-    if (!stream) throw Error("The selected stream is absent.");
-    if ((stream.width ?? 0) * (stream.height ?? 0) > 9000000)
-      throw Error("Video exceeds 9 megapixels per frame.");
-    return duration;
+      if (
+        core.ffprobe(
+          "-v",
+          "error",
+          "-protocol_whitelist",
+          "file",
+          "-show_entries",
+          "format=duration:stream=width,height,codec_type",
+          "-of",
+          "json",
+          "-o",
+          "info",
+          file,
+        ) > 0
+      )
+        throw Error("Cannot inspect this media.");
+      const meta = JSON.parse(
+        new TextDecoder().decode(core.FS.readFile("info")),
+      ) as {
+        format: { duration: string };
+        streams: { width?: number; height?: number; codec_type: string }[];
+      };
+      const duration = Number(meta.format.duration);
+      if (!(duration > 0 && duration <= 3600))
+        throw Error("Use media up to one hour with a known duration.");
+      const stream = meta.streams.find(
+        (s) => s.codec_type === ("channels" in p ? "audio" : "video"),
+      );
+      if (file === source)
+        hasAudio = meta.streams.some((s) => s.codec_type === "audio");
+      if (!stream) throw Error("The selected stream is absent.");
+      if ((stream.width ?? 0) * (stream.height ?? 0) > 9000000)
+        throw Error("Video exceeds 9 megapixels per frame.");
+      return duration;
+    } finally {
+      clean(core, file, "info");
+    }
   }
   const duration = await probe(source, bytes);
   const base = [
@@ -158,25 +170,34 @@ export async function transcode(
   for (let attempt = 0; attempt < 3; attempt++) {
     if (budget && rate < 32) break;
     const core = await create();
-    core.FS.writeFile(source, bytes);
-    core.reset();
-    core.setTimeout(300000);
-    core.setProgress(({ progress: f }) => {
-      if (Number.isFinite(f))
-        progress(Math.min(0.99, (attempt + Math.max(0, f)) / (budget ? 3 : 1)));
-    });
-    if (
-      core.exec(
-        ...base,
-        ...args,
-        ...(rate ? [audio ? "-b:a" : "-b:v", rate + "k"] : []),
-        "-fs",
-        "125829120",
-        dest,
-      ) !== 0
-    )
-      throw Error("Unable to encode this codec or media. Try another format.");
-    const data = core.FS.readFile(dest);
+    let data: Uint8Array;
+    try {
+      core.FS.writeFile(source, bytes);
+      core.reset();
+      core.setTimeout(300000);
+      core.setProgress(({ progress: f }) => {
+        if (Number.isFinite(f))
+          progress(
+            Math.min(0.99, (attempt + Math.max(0, f)) / (budget ? 3 : 1)),
+          );
+      });
+      if (
+        core.exec(
+          ...base,
+          ...args,
+          ...(rate ? [audio ? "-b:a" : "-b:v", rate + "k"] : []),
+          "-fs",
+          "125829120",
+          dest,
+        ) !== 0
+      )
+        throw Error(
+          "Unable to encode this codec or media. Try another format.",
+        );
+      data = core.FS.readFile(dest);
+    } finally {
+      clean(core, source, dest);
+    }
     if (!data.length || data.length >= 125000000)
       throw Error("Output is too large.");
     if (!budget || data.length <= budget) {
@@ -186,7 +207,6 @@ export async function transcode(
       return data;
     }
     smallest = Math.min(smallest, data.length);
-    core.FS.unlink(dest);
     rate = Math.floor(((rate * budget) / data.length) * 0.85);
   }
   throw Error(
