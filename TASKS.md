@@ -6,7 +6,8 @@
 - [x] 2. Restored navigation, command palette, tool directory, composer and file suggestions. TypeScript and focused lint pass. Checked Chromium at 1366 and 390 px, keyboard filename selection and dark attachments.
 - [x] 3. Verified laptop Fit Page before and after an eight-line draft, from 863 px to 739 px at 768 px height. Added source covers and grouped organizer surfaces. Moved live export and history to the toolbar. Full export checks pending.
 - [x] 4. Added PDF fit and thumbnail navigation to compression, grouped presets and image quality shortcuts, moved effort under Advanced settings. Inspected 1366x768 PDF and image screens, a 2 KB miss and 749 KB to 110 KB result. Download tests pending.
-- [ ] Next, record offline model comparison against the frozen baseline and verify the media worker.
+- [x] 5. Scored saved CPU answers. Parser 82/99 exact and one incorrect ready plan. Rewrites 62/99 and 28 incorrect, structured 38/99 with zero actions, hybrid 74/99 and 22 incorrect. Keep deterministic execution.
+- [ ] Next, verify media scheduling, output decoding, cancellation and worker disposal on an idle browser.
 - [ ] Finish the document workspace and compression experience, then score saved model answers, verify media reuse, run visual and functional QA and review deployment.
 
 ## 2026-12-20 · Conversational reliability
@@ -51,7 +52,8 @@
 - [x] 2. Restored navigation, command palette, tool directory, composer and file suggestions. TypeScript and focused lint pass. Checked Chromium at 1366 and 390 px, keyboard filename selection and dark attachments.
 - [x] 3. Verified laptop Fit Page before and after an eight-line draft, from 863 px to 739 px at 768 px height. Added source covers and grouped organizer surfaces. Moved live export and history to the toolbar. Full export checks pending.
 - [x] 4. Added PDF fit and thumbnail navigation to compression, grouped presets and image quality shortcuts, moved effort under Advanced settings. Inspected 1366x768 PDF and image screens, a 2 KB miss and 749 KB to 110 KB result. Download tests pending.
-- [ ] Next, record offline model comparison against the frozen baseline and verify the media worker.
+- [x] 5. Scored saved CPU answers. Parser 82/99 exact and one incorrect ready plan. Rewrites 62/99 and 28 incorrect, structured 38/99 with zero actions, hybrid 74/99 and 22 incorrect. Keep deterministic execution.
+- [ ] Next, verify media scheduling, output decoding, cancellation and worker disposal on an idle browser.
 
 ## 2026-12-13 · Unified workspace
 
