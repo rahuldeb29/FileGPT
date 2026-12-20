@@ -106,6 +106,7 @@ for (const [i, text] of REPORTED.entries())
         "Insert qa-red.jpg as page 5",
         "Compress qa-A.pdf below 700 KB",
       ]);
+      const started = Date.now();
       await field.press("Enter");
       await expect
         .poll(
@@ -122,7 +123,19 @@ for (const [i, text] of REPORTED.entries())
       // The limit on screen is the one that was asked for, from the first moment.
       labels.delete("");
       expect([...labels]).toEqual(["700 KB"]);
+      const elapsed = Date.now() - started;
+      await expect(page.locator(".workflow header [role=status]")).toHaveText(
+        "Completed",
+      );
       const out = await save(page);
+      console.log(
+        "QA",
+        ["A", "B", "D"][i],
+        out.bytes.length,
+        "bytes",
+        elapsed,
+        "ms to download availability",
+      );
       expect(out.bytes.length).toBeLessThan(700 * 1024);
       expect(await layout(out.bytes)).toEqual([
         "1",
@@ -142,6 +155,7 @@ for (const [i, text] of REPORTED.entries())
 
 test("a quality wish is not a list of files to leave out", async ({ page }) => {
   await open(page, [blue]);
+  const started = Date.now();
   await say(
     page,
     "Make this picture smaller than 300 KB but keep it looking good.",
@@ -151,8 +165,16 @@ test("a quality wish is not a list of files to leave out", async ({ page }) => {
     "completed",
   );
   const out = await save(page, "assistant-download");
+  console.log(
+    "QA C",
+    out.bytes.length,
+    "bytes",
+    Date.now() - started,
+    "ms including download",
+  );
   expect(out.bytes.length).toBeLessThan(300 * 1024);
   const meta = await sharp(out.bytes).metadata();
+  await sharp(out.bytes, { failOn: "warning" }).raw().toBuffer();
   expect(meta.format).toBe("jpeg");
   expect(meta.width! / meta.height!).toBeCloseTo(1800 / 1350, 2);
 });
@@ -287,6 +309,9 @@ test("a limit that can't be met reports the real size and offers the result", as
     { timeout: 120_000 },
   );
   await expect(page.getByText("You asked for less than 2.0 KB")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".sheet")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("recovered-download")).toBeInViewport();
   const out = await save(page, "recovered-download");
   expect(out.bytes.length).toBeGreaterThan(2048);
   expect(out.bytes.length).toBeLessThan(pdf.buffer.length);

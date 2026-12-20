@@ -1184,6 +1184,22 @@ a.tool-card:hover {
   .recovery > p {
     flex-basis: 100%;
   }
+  /* Keep the recovery actions and the original page together. The detailed
+     step history follows the page instead of repeating the missed limit. */
+  #workbench:has(.recovery):has(> .home-files .pdf-view) {
+    display: flex;
+    flex-direction: column;
+  }
+  #workbench:has(.recovery):has(> .home-files .pdf-view) > .job-card {
+    order: 1;
+    margin-block: 12px;
+  }
+  .composer-stack:has(.recovery) .understood {
+    display: none;
+  }
+  .recovery {
+    padding: 10px;
+  }
 }
 @media (min-width: 1024px) {
   [data-testid="organizer"] .forge-composer form {

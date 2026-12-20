@@ -63,7 +63,8 @@ ${rows.length} registered operations, ${Object.keys(EXAMPLES).length} of them re
 \`tests/unit/capabilities.test.ts\` compiles every example and fails if it doesn't reach its
 operation, or if a new operation is missing from this list. Reaching an operation says nothing
 about the quality of its output. TOOL_STATUS.md lists what was exported and inspected, and the
-limits of each format.
+limits of each format. The [saved model comparison](LOCAL_MODEL_EVALUATION.md) explains
+why the assistant uses the deterministic parser. No model download is needed for instructions.
 
 ${table}
 `,
