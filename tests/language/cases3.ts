@@ -115,7 +115,7 @@ export const THIRD: readonly Case[] = [
     "make the photo and the scan smaller",
     "compress team-photo.png,scan.pdf level=auto",
   ],
-  ["pdf", "I want to edit this in Word", "ask"],
+  ["pdf", "I want to edit this in Word", "convert thesis.pdf to=docx"],
   [
     "pdf",
     "convert the first 2 pages to jpg",
@@ -199,7 +199,11 @@ export const THIRD: readonly Case[] = [
   ],
   ["pdf", "Rotate everything left", "rotate thesis.pdf angle=270"],
   ["deck", "hide slide 4", "no"],
-  ["deck", "Slide 2 and slide 9 should trade places", "ask"],
+  [
+    "deck",
+    "Slide 2 and slide 9 should trade places",
+    "swap pitch.pptx a=2 b=9",
+  ],
   ["deck", "swap slide 2 and slide 9", "swap pitch.pptx a=2 b=9"],
   ["pdf", "Split out page 3", "ask"],
   [

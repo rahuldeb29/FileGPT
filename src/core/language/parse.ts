@@ -13,6 +13,7 @@ import {
   type Pages,
   type Range,
 } from "./reader";
+import { reword } from "./reword";
 import type { Lexed } from "./tokens";
 
 export interface Spot {
@@ -86,7 +87,15 @@ type Body =
       separate?: boolean;
       ocr?: boolean;
     }
-  | { do: "merge"; things: Noun[]; first?: Noun; last?: Noun; format?: Format }
+  | {
+      do: "merge";
+      things: Noun[];
+      first?: Noun;
+      last?: Noun;
+      format?: Format;
+      /** "in alphabetical order" */
+      named?: boolean;
+    }
   | {
       do: "split";
       things: Noun[];
@@ -304,10 +313,11 @@ for (const verb of VERB_LIKE) {
 const verbOf = (w: string) => (VERB_LIKE.has(w) ? w : (GERUND.get(w) ?? null));
 
 export function parse(lexed: Lexed, vocabulary: ReadonlySet<string>): Frame[] {
+  const strings = [...lexed.strings];
   const r = new Reader(
-    clean(lexed.words),
+    reword(clean(lexed.words), strings),
     vocabulary,
-    lexed.strings,
+    strings,
     lexed.gone,
   );
   const frames: Frame[] = [];
@@ -338,6 +348,15 @@ export function parse(lexed: Lexed, vocabulary: ReadonlySet<string>): Frame[] {
         )
       ) {
         seq = any = true;
+        continue;
+      }
+      // "…, so make it smaller" goes on. "so I can email it" is a reason.
+      if (
+        r.word === "so" &&
+        !/^(?:that|i|we|my|people|they|the|everyone)$/.test(r.peek())
+      ) {
+        r.i++;
+        any = true;
         continue;
       }
       if (
@@ -497,6 +516,22 @@ function clean(words_: readonly string[]): string[] {
       }
       const need = /^(?:need|have|want|must|got)$/.test(list[says] ?? "");
       const at = list[says + 1] === "to" ? says + 2 : says + 1;
+      // "I want to send this on WhatsApp, so keep it under 25 MB": only the second half is a request.
+      if (
+        need &&
+        !out.length &&
+        list[at - 1] === "to" &&
+        ERRAND.test(list[at] ?? "")
+      ) {
+        const stop = list.findIndex(
+          (w, n) => n > at && /^(?:[,;.]|so)$/.test(w),
+        );
+        if (stop > 0 && list.slice(stop).some((w) => /[a-z]{3}/.test(w))) {
+          i = stop + 1;
+          while (/^(?:[,;.]|so|and)$/.test(list[i] ?? "")) i++;
+          continue;
+        }
+      }
       if (need && out.length && ERRAND.test(list[at] ?? "")) {
         out.push("so", "that", "i", "can");
         i = at;
@@ -719,6 +754,25 @@ function statement(r: Reader, frames: Frame[]): Body[] | null {
     return kb && ends(r) ? { kb } : null;
   });
   if (limit) return [{ do: "limit", kb: limit.kb }];
+  if (r.eat("any-quality")) return [{ do: "quality", level: "strong" }];
+  // "first picture on page 4, second on page 1, as new pages"
+  const added = frames.filter((f) => f.do === "insert");
+  if (
+    added.length &&
+    r.eat(
+      "as new pages",
+      "as a new page",
+      "as new page",
+      "as separate pages",
+      "as their own pages",
+      "as its own page",
+      "as a separate page",
+    )
+  ) {
+    for (const f of added)
+      for (const s of f.spots) if (!s.anchor && s.as === "on") s.as = "new";
+    return [{ do: "note", text: "" }];
+  }
   const pin = pinned(r);
   if (pin) return [pin];
   const rule = constraint(r);
@@ -1772,6 +1826,7 @@ function verbless(r: Reader, frames: Frame[]): Body | Body[] | null {
     );
     r.eat("ensure", "can", "could", "should", "must");
     const list = r.nouns();
+    r.eat("can", "could", "may");
     r.eat("that", "which");
     r.eat(
       "should be",
@@ -1835,6 +1890,33 @@ function verbless(r: Reader, frames: Frame[]): Body | Body[] | null {
       return { do: "note", text: "" };
     }
   }
+  // "the last presentation should become a PDF"
+  const turned = r.try<Body>(() => {
+    const list = r.nouns();
+    if (
+      !list.length ||
+      !r.eat(
+        "should become",
+        "should be",
+        "must be",
+        "must become",
+        "needs to be",
+        "need to be",
+        "has to be",
+        "have to be",
+        "to become",
+        "becomes",
+        "become",
+      )
+    )
+      return null;
+    r.eat("in", "saved as", "converted to", "turned into", "exported as");
+    const f = r.format();
+    return f && ends(r)
+      ? { do: "convert", things: list, format: f.format, single: f.single }
+      : null;
+  });
+  if (turned) return turned;
   // "page 4 should be the second page", "the green one goes before page 4"
   const stated = r.try<Body>(() => {
     const pages = r.pages({ to: false });
@@ -2230,6 +2312,19 @@ function byVerb(
     }
     case "watermark":
     case "stamp": {
+      // "stamp the logo onto page 1, bottom left"
+      const placed =
+        verb === "stamp" &&
+        r.try(() => {
+          const hit = insert(r, "place");
+          return hit &&
+            !Array.isArray(hit) &&
+            hit.do === "insert" &&
+            hit.spots.some((s) => s.page !== undefined)
+            ? hit
+            : null;
+        });
+      if (placed) return placed;
       const list = things(r);
       r.eat("with", "as", "using", "saying", "that says");
       r.eat("the");
@@ -2343,6 +2438,12 @@ function remove(r: Reader): Body | Body[] | null {
     "properties",
     "location data",
     "gps data",
+    "gps location",
+    "gps coordinates",
+    "gps info",
+    "gps",
+    "geotag",
+    "geotags",
     "location",
     "personal information",
     "personal info",
@@ -3203,6 +3304,7 @@ function merge(r: Reader, verb: string): Body | Body[] | null {
   );
   const list = r.nouns();
   const out: Extract<Body, { do: "merge" }> = { do: "merge", things: list };
+  if (r.eat("by-name")) out.named = true;
   // "with the appendix first" sets the order. "with the appendix" adds a file.
   const lead = r.try(() => {
     r.eat(",");
@@ -3276,6 +3378,7 @@ function merge(r: Reader, verb: string): Body | Body[] | null {
     "in the order shown",
     "in the given order",
   );
+  if (r.eat("by-name")) out.named = true;
   r.try(() => {
     r.eat(",");
     r.eat(

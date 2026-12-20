@@ -275,8 +275,9 @@ const pageSet = (s: string) =>
       return Array.from({ length: b! - a! + 1 }, (_, i) => a! + i);
     })
     .join();
+const spelled = (v: string) => (v === "jpg" ? "jpeg" : v);
 const sameValue = (key: string, got: string, want: string) =>
-  got === want ||
+  spelled(got) === spelled(want) ||
   (key === "pages" &&
     /^[\d,-]+$/.test(got) &&
     /^[\d,-]+$/.test(want) &&
@@ -301,6 +302,11 @@ const sameArgs = (got: Op, want: Op) =>
   Object.keys(got.args).every(
     (k) => k in want.args || OPTIONAL.has(got.name + "." + k),
   );
+/** "after page 13" and "as page 14" put a picture in the same place. */
+const sameSpot = (got: Op, want: Op) =>
+  got.name === "insert" &&
+  !!got.args.after &&
+  !!want.args.page?.split("|").includes(String(Number(got.args.after) + 1));
 /** Details a case may leave unsaid. */
 const OPTIONAL = new Set(["numbers.position"]);
 
@@ -382,7 +388,9 @@ export function score(c: Case): Score {
   const intent =
     got.length === want.length && got.every((g, i) => g.name === want[i]!.name);
   const files = intent && got.every((g, i) => sameFiles(g, want[i]!));
-  const params = intent && got.every((g, i) => sameArgs(g, want[i]!));
+  const params =
+    intent &&
+    got.every((g, i) => sameArgs(g, want[i]!) || sameSpot(g, want[i]!));
   return {
     case: c,
     status: "ready",

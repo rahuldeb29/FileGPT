@@ -200,7 +200,7 @@ export const MORE: readonly Case[] = [
   ],
 
   // Pages.
-  ["pdf", "I don't need page 6, remove it", "ask"],
+  ["pdf", "I don't need page 6, remove it", "remove thesis.pdf pages=6"],
   ["pdf", "Take out page 6", "remove thesis.pdf pages=6"],
   ["pdf", "remove page 1 and the last page", "remove thesis.pdf pages=1,20"],
   ["pdf", "Remove pages 3-5 and 12", "remove thesis.pdf pages=3-5,12"],

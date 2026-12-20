@@ -128,6 +128,33 @@ const list = (names: string[]) =>
     ? (names[0] ?? "")
     : names.slice(0, -1).join(", ") + " and " + names.at(-1);
 
+/** "Delete page 3 and move page 3 to the front" asks for two things that can't both happen. */
+function contradiction(frames: readonly Frame[]) {
+  const gone = new Set<string>();
+  const keys = (pages: Pages) =>
+    pages.source
+      ? []
+      : pages.ranges.flatMap(([a, b]) =>
+          typeof a === "number" && typeof b === "number" && a > 0 && b >= a
+            ? Array.from({ length: Math.min(b - a + 1, 5000) }, (_, n) =>
+                String(a + n),
+              )
+            : [String(a)],
+        );
+  for (const f of frames) {
+    if (f.seq) gone.clear();
+    if (f.do === "remove" && f.pages) keys(f.pages).forEach((k) => gone.add(k));
+  }
+  for (const f of frames)
+    if ((f.do === "move" || f.do === "copy") && f.pages && !f.seq) {
+      const both = keys(f.pages).find((k) => gone.has(k));
+      if (both)
+        throw new Trouble(
+          `Page ${both} can’t be deleted and ${f.do === "move" ? "moved" : "copied"} at the same time. Which one do you want?`,
+        );
+    }
+}
+
 class World {
   private files: Artifact[];
   private readonly knows: boolean;
@@ -142,7 +169,7 @@ class World {
   private placed: Placed[];
   /** Conversions said side by side: "the JPG to PNG and the PNGs to WebP". */
   private parallel = false;
-  private quality: "light" | "lossless" | null = null;
+  private quality: "light" | "lossless" | "strong" | null = null;
   /** The stage being built, so steps that run together are simulated together. */
   private stage: {
     files: Artifact[];
@@ -180,6 +207,7 @@ class World {
               this.pinned++;
             });
     }
+    contradiction(frames);
     for (const [i, f] of frames.entries()) this.frame(f, frames, i);
     if (!this.plan.length) {
       if (this.notes.length || this.pinned || this.quality)
@@ -2070,6 +2098,10 @@ class World {
       if (first) files.unshift(a);
       else files.push(a);
     };
+    if (f.named)
+      files = [...files].sort((a, b) =>
+        a.name.localeCompare(b.name, "en", { numeric: true }),
+      );
     put(f.first, true);
     put(f.last, false);
     if (files.length < 2)

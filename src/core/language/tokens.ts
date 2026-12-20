@@ -6,7 +6,7 @@
  *   Insert qa-blue.jpg as page two, then get it under half a meg
  *   insert file:1 as page 2 then get it below size:512
  */
-import { distance, known, numberWord, spell } from "./lexicon";
+import { distance, known, numberWord, spell, VARIANTS } from "./lexicon";
 
 export interface Named {
   readonly name: string;
@@ -195,6 +195,14 @@ export function lex(text: string, files: readonly Named[]): Lexed {
     strings: string[] = [],
     gone: string[] = [];
   const list = names(files);
+  // Parts of real file names are never "corrected".
+  const parts = new Set(
+    files.flatMap((f) =>
+      [f.name, ...(f.aliases ?? [])].flatMap((n) =>
+        n.toLowerCase().split(/[^\p{L}]+/u),
+      ),
+    ),
+  );
   const find = (s: string) => {
     const hit = list.find(({ re }) => re.exec(s)?.[0].length === s.length);
     return hit ? hit.index : -1;
@@ -283,7 +291,9 @@ export function lex(text: string, files: readonly Named[]): Lexed {
     const word = /^[\p{L}][\p{L}'’]*/u.exec(rest)?.[0];
     if (word) {
       const plain = word.toLowerCase().replace(/’/g, "'").replace(/'+$/, "");
-      words.push(spell(plain));
+      words.push(
+        parts.has(plain) ? (VARIANTS.get(plain) ?? plain) : spell(plain),
+      );
       at += word.length;
       // "image1" and "page2" are a word and a number.
       continue;
@@ -292,6 +302,15 @@ export function lex(text: string, files: readonly Named[]): Lexed {
     if (arrow) {
       words.push("as");
       at += arrow[0].length;
+      continue;
+    }
+    // "a .pdf" names a format, it doesn't end a sentence.
+    if (
+      c === "." &&
+      /^\.[\p{L}]/u.test(rest) &&
+      !/\S$/.test(source.slice(0, at))
+    ) {
+      at++;
       continue;
     }
     if (c === "," || c === ";" || c === "(" || c === ")") words.push(",");

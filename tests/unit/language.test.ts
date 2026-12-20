@@ -6,6 +6,7 @@ import { artifacts, canon, score, show, summary } from "../language/canon";
 import { CASES } from "../language/cases";
 import { MORE } from "../language/cases2";
 import { THIRD } from "../language/cases3";
+import { FOURTH } from "../language/cases4";
 import { HOLDOUT } from "../language/holdout";
 import { WORKSPACES, type Case, type Workspace } from "../language/workspaces";
 
@@ -23,8 +24,23 @@ describe("instructions", () => {
     const all = [...CASES, ...MORE, ...THIRD, ...HOLDOUT];
     expect(new Set(all.map((c) => c[0] + c[1])).size).toBeGreaterThan(300);
   });
+  it.each([
+    [
+      "unseen",
+      "a11449bf46e11ba717d09eebb99b90af5f3abdc50499c3a747bf186528135845",
+    ],
+    [
+      "unseen2",
+      "29932021aa953feb01a8bf68ac74b6192b1d86db1fc01f75e2f9da0c0ad60e57",
+    ],
+  ])("keeps the %s evaluation set as it was frozen", (name, hash) => {
+    const text = readFileSync(`tests/language/${name}.json`, "utf8");
+    expect(
+      createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex"),
+    ).toBe(hash);
+  });
   it("reads every development phrase exactly", () => {
-    expect(misses([...CASES, ...MORE, ...THIRD])).toEqual([]);
+    expect(misses([...CASES, ...MORE, ...THIRD, ...FOURTH])).toEqual([]);
   }, 30_000);
   it("keeps the holdout as it was written", () => {
     const text = readFileSync("tests/language/holdout.ts", "utf8");

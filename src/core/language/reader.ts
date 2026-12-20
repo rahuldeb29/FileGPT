@@ -629,6 +629,13 @@ export class Reader {
         if (this.eat("it", "itself")) return (n.pronoun = "one");
         if (this.eat("them both", "both of them", "them", "they"))
           return (n.pronoun = "many");
+        // "join all three"
+        if (n.all && /^\d+$/.test(this.word) && !PAGE.test(this.peek())) {
+          if (!(singular(this.peek()) in NOUNS)) {
+            n.count = this.number()!;
+            return (n.pronoun = "many");
+          }
+        }
         // "out of these two"
         if (n.near && /^\d+$/.test(this.word) && !PAGE.test(this.peek())) {
           n.count = this.number()!;
@@ -772,7 +779,8 @@ export class Reader {
     // "the one I uploaded last"
     this.try(() => {
       this.eat("that", "which");
-      if (!this.eat("i", "we")) return null;
+      const you = this.eat("you");
+      if (!you && !this.eat("i", "we")) return null;
       this.eat("have", "had");
       let when = this.eat("just", "last", "first", "recently", "most recently");
       if (
@@ -784,9 +792,16 @@ export class Reader {
           "gave",
           "sent",
           "selected",
+          "inserted",
+          "placed",
+          "made",
+          "created",
+          "put in",
         )
       )
         return null;
+      // "the picture you just added": the one the last step worked on.
+      if (you) return (n.near = true);
       this.eat("you");
       when =
         this.eat(

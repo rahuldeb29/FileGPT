@@ -7,14 +7,14 @@ import type { UKind } from "../docs/kinds";
 const split = (s: string) => s.split(/\s+/).filter(Boolean);
 
 /** Chat spellings and pure variants. Meaning-level synonyms live with the grammar. */
-const VARIANTS = new Map(
+export const VARIANTS = new Map(
   split(`
   nd:and n:and &:and plus:and tht:that dat:that da:the teh:the ths:this wrd:word pls:please
   plz:please plse:please u:you ur:your pg:page pgs:pages pge:page ppt:presentation
   ppts:presentations pptx:presentation powerpoints:presentations powerpoint:presentation
   deck:presentation decks:presentations slideshow:presentation pic:image pics:images
   picture:image pictures:images photo:image photos:images photograph:image photographs:images
-  img:image imgs:images screenshot:image screenshots:images snapshot:image jpeg:jpg jpegs:jpgs
+  foto:image fotos:images img:image imgs:images screenshot:image screenshots:images snapshot:image jpeg:jpg jpegs:jpgs
   doc:document docs:documents workbook:spreadsheet workbooks:spreadsheets xlsx:spreadsheet
   xls:spreadsheet movie:video movies:videos clip:video clips:videos song:audio songs:audios
   track:audio recording:audio recordings:audios archive:zip archives:zips bg:background
@@ -24,7 +24,7 @@ const VARIANTS = new Map(
   dup:duplicate yml:yaml markdown:md exif:metadata worksheet:sheet worksheets:sheets
   thx:thanks wanna:want gimme:give lemme:let aswell:also smol:small dont:don't doesnt:don't
   cant:can't lighten:compress stack:merge squash:compress crush:compress crunch:compress slim:compress downsize:compress
-  minimize:compress minimise:compress minify:compress condense:compress optimized:compressed
+  decrease:reduce lessen:reduce diminish:reduce minimize:compress minimise:compress minify:compress condense:compress optimized:compressed
   glue:merge fuse:merge unite:merge staple:merge unify:merge amalgamate:merge
   slot:insert slip:insert slap:insert tack:insert shove:insert embed:insert
   eliminate:remove scrap:remove omit:remove axe:remove chuck:remove ditch:remove wipe:remove
@@ -47,7 +47,7 @@ const VOCABULARY = new Set(
   quality smaller larger under below original everything except without preserve searchable
   editable replace transparent corner bottom right center result previous version consolidate
   organize unzip pixels percent kilobytes megabytes converted compressed selected current
-  finished resulting horizontally vertically degrees unchanged landscape portrait another`),
+  email nothing everyone needed together single quarter empty excel whatsapp opposite finished resulting horizontally vertically degrees unchanged landscape portrait another`),
 );
 
 /** Everyday words that are one slip away from the vocabulary. Never corrected. */
@@ -89,7 +89,8 @@ const COMMON = new Set(
   third thirds bird gird tenth tent tents month sixth fifth fist first's list lists
   corner's coroner center's enter enters inter renter quantity qualify equality
   results resulted insult consult adult presenting present presents prevent
-  finalize finalise readable readability clarity legibility sharpness rasterize flatten`),
+  converter merger splitter compressor joiner combiner quarters turns straight
+  places trade trades finalize finalise readable readability clarity legibility sharpness rasterize flatten`),
 );
 
 /** One insertion, deletion, substitution or transposition. */
@@ -136,10 +137,24 @@ export const known = (word: string) =>
   VARIANTS.has(word) ||
   numberWord(word) !== null;
 
+const once = (w: string) => w.replace(/(.)\1+/g, "$1");
+const letters = (w: string) => [...w].sort().join("");
+/** Same letters with two neighbours swapped, or a letter doubled or halved: never another word. */
+const slip = (a: string, b: string) =>
+  once(a) === once(b) ||
+  (a.length === b.length && letters(a) === letters(b) && near(a, b));
+
 export function spell(word: string): string {
   const fixed = VARIANTS.get(word);
   if (fixed) return fixed;
   if (word.length < 4 || known(word)) return word;
+  const slips = [...VOCABULARY, ...COMMON, ...VARIANTS.keys()].filter(
+    (k) => k.length > 3 && slip(word, k),
+  );
+  if (slips.length) {
+    const all = new Set(slips.map((k) => VARIANTS.get(k) ?? k));
+    if (all.size === 1) return [...all][0]!;
+  }
   let close = [...VOCABULARY].filter((k) => near(word, k));
   if (!close.length && word.length >= 8)
     close = [...VOCABULARY].filter(

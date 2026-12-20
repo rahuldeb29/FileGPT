@@ -1,0 +1,940 @@
+{
+ "note": [
+  "Second unseen batch: 2026-12-20. Titles of public Stack Exchange questions (CC BY-SA, linked in `from`),",
+  "found with different searches from unseen.json and collected after the parser was changed for that set.",
+  "Only names of other software and systems were cut. Labels were written before the first run, by the same",
+  "assistant that wrote the parser, so they are not independent. Never edit this file after the first run."
+ ],
+ "human2": [
+  {
+   "ws": "pdf",
+   "text": "reduce pdf file size",
+   "want": "compress thesis.pdf level=auto|strong",
+   "from": "superuser.com/q/22064"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to Reduce PDF File Size While Maintaining Image Quality",
+   "want": "compress thesis.pdf level=lossless|light",
+   "from": "superuser.com/q/1843408"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to reduce pdf file size?",
+   "want": "compress thesis.pdf level=auto|strong",
+   "from": "superuser.com/q/1363525"
+  },
+  {
+   "ws": "pics",
+   "text": "Combine images and gif to a single video?",
+   "want": "no",
+   "from": "superuser.com/q/1329965"
+  },
+  {
+   "ws": "pics",
+   "text": "combine images?",
+   "want": "ask || convert sky.png,red-car.jpg,logo.png to=pdf",
+   "from": "superuser.com/q/1143859"
+  },
+  {
+   "ws": "webps",
+   "text": "How can I losslessly convert .webp images to .png?",
+   "want": "convert hero.webp,thumb.webp to=png",
+   "from": "superuser.com/q/1504756"
+  },
+  {
+   "ws": "webps",
+   "text": "Batch convert WebP files to GIF files offline?",
+   "want": "no",
+   "from": "superuser.com/q/1506337"
+  },
+  {
+   "ws": "webps",
+   "text": "How to convert webp animation to gif animation?",
+   "want": "no || ask",
+   "from": "superuser.com/q/1795242"
+  },
+  {
+   "ws": "heic",
+   "text": "How to convert heic format to jpeg format",
+   "want": "no",
+   "from": "superuser.com/q/1839145"
+  },
+  {
+   "ws": "heic",
+   "text": "Easiest way to convert HEIC to JPEG or PNG",
+   "want": "no",
+   "from": "superuser.com/q/1811863"
+  },
+  {
+   "ws": "mov",
+   "text": "convert .mov video to .mp4",
+   "want": "convert trip.mov to=mp4",
+   "from": "superuser.com/q/1155186"
+  },
+  {
+   "ws": "mov",
+   "text": "How can I convert .mov to mp4?",
+   "want": "convert trip.mov to=mp4",
+   "from": "superuser.com/q/47138"
+  },
+  {
+   "ws": "mov",
+   "text": "How to convert .mov videos to iPhone playable mp4 videos",
+   "want": "convert trip.mov to=mp4",
+   "from": "superuser.com/q/359772"
+  },
+  {
+   "ws": "mov",
+   "text": "how to convert mov file to gif , and gif is resized",
+   "want": "no || ask",
+   "from": "superuser.com/q/1502018"
+  },
+  {
+   "ws": "pics",
+   "text": "How to batch compress images",
+   "want": "compress sky.png,red-car.jpg,logo.png level=auto|strong",
+   "from": "superuser.com/q/790902"
+  },
+  {
+   "ws": "pics",
+   "text": "Compress Images Recursively",
+   "want": "compress sky.png,red-car.jpg,logo.png level=auto|strong",
+   "from": "superuser.com/q/1770080"
+  },
+  {
+   "ws": "pics",
+   "text": "Bulk crop images",
+   "want": "ask",
+   "from": "superuser.com/q/1261842"
+  },
+  {
+   "ws": "pics",
+   "text": "resize / crop images before uploading to web site",
+   "want": "ask",
+   "from": "superuser.com/q/165810"
+  },
+  {
+   "ws": "pics",
+   "text": "batch crop images?",
+   "want": "ask",
+   "from": "superuser.com/q/412037"
+  },
+  {
+   "ws": "mixed",
+   "text": "Insert PDF image in MS Word",
+   "want": "no || ask",
+   "from": "superuser.com/q/137999"
+  },
+  {
+   "ws": "mixed",
+   "text": "Insert PDF into Word document",
+   "want": "no || ask",
+   "from": "superuser.com/q/1386318"
+  },
+  {
+   "ws": "mixed",
+   "text": "How can I batch-remove metadata from multiple document types?",
+   "want": "ask || no || metadata scan.pdf || metadata scan.pdf,team-photo.png",
+   "from": "superuser.com/q/14449"
+  },
+  {
+   "ws": "mp3",
+   "text": "How to remove metadata of mp3 file?",
+   "want": "no || ask",
+   "from": "superuser.com/q/213030"
+  },
+  {
+   "ws": "pdf",
+   "text": "Remove metadata from file",
+   "want": "metadata thesis.pdf",
+   "from": "superuser.com/q/1519134"
+  },
+  {
+   "ws": "sheet",
+   "text": "Remove metadata from XLS",
+   "want": "no || ask",
+   "from": "superuser.com/q/1676836"
+  },
+  {
+   "ws": "svg",
+   "text": "Batch convert SVG images to desired size PNG or ICO",
+   "want": "no || ask",
+   "from": "superuser.com/q/260047"
+  },
+  {
+   "ws": "svg",
+   "text": "How can I convert SVG images to Windows ICO or Mac ICN icons?",
+   "want": "no",
+   "from": "superuser.com/q/162458"
+  },
+  {
+   "ws": "svg",
+   "text": "How to convert svg to png?",
+   "want": "no",
+   "from": "superuser.com/q/1621950"
+  },
+  {
+   "ws": "svg",
+   "text": "Convert SVG image to PNG with magnification",
+   "want": "no",
+   "from": "superuser.com/q/1215418"
+  },
+  {
+   "ws": "video",
+   "text": "How can I compress video by taking advantage of its static content?",
+   "want": "ask || compress clip.mp4 level=auto|strong",
+   "from": "superuser.com/q/1093723"
+  },
+  {
+   "ws": "mkv",
+   "text": "How to simply convert video files (i.e.: MKV to MP4)?",
+   "want": "convert film.mkv to=mp4",
+   "from": "askubuntu.com/q/396883"
+  },
+  {
+   "ws": "video",
+   "text": "convert video file to .ogg",
+   "want": "no || ask",
+   "from": "askubuntu.com/q/223585"
+  },
+  {
+   "ws": "video",
+   "text": "How to convert Video to Mp3?",
+   "want": "no",
+   "from": "askubuntu.com/q/194368"
+  },
+  {
+   "ws": "video",
+   "text": "convert video files from mp4 to avi?",
+   "want": "no",
+   "from": "askubuntu.com/q/270468"
+  },
+  {
+   "ws": "video",
+   "text": "how to convert video files",
+   "want": "ask",
+   "from": "askubuntu.com/q/384021"
+  },
+  {
+   "ws": "video",
+   "text": "How to convert video?",
+   "want": "ask",
+   "from": "askubuntu.com/q/524153"
+  },
+  {
+   "ws": "video",
+   "text": "How to convert video to avi without compression?",
+   "want": "no || ask",
+   "from": "askubuntu.com/q/1381199"
+  },
+  {
+   "ws": "pics",
+   "text": "How can I compress images?",
+   "want": "compress sky.png,red-car.jpg,logo.png level=auto|strong",
+   "from": "askubuntu.com/q/781497"
+  },
+  {
+   "ws": "mp3",
+   "text": "How can I compress an mp3 file?",
+   "want": "compress song.mp3 level=auto|strong",
+   "from": "askubuntu.com/q/184747"
+  },
+  {
+   "ws": "pics",
+   "text": "How can I compress image PNG And JPG images?",
+   "want": "compress sky.png,red-car.jpg,logo.png level=auto|strong",
+   "from": "askubuntu.com/q/957168"
+  },
+  {
+   "ws": "gif",
+   "text": "Any way to automatically compress a .gif file?",
+   "want": "no || ask",
+   "from": "askubuntu.com/q/48828"
+  },
+  {
+   "ws": "video",
+   "text": "How can I maximum compress video files?",
+   "want": "compress clip.mp4 level=auto|strong",
+   "from": "askubuntu.com/q/25514"
+  },
+  {
+   "ws": "mixed",
+   "text": "How do I compress multiple files into a .xz archive?",
+   "want": "no || ask",
+   "from": "askubuntu.com/q/610002"
+  },
+  {
+   "ws": "mixed",
+   "text": "do not compress just zip files",
+   "want": "ask || zip report.docx,budget.xlsx,scan.pdf,team-photo.png",
+   "from": "askubuntu.com/q/978233"
+  },
+  {
+   "ws": "pdf",
+   "text": "How can I compress my .PDF (two pages) to less than 100 kB?",
+   "want": "compress thesis.pdf kb=100",
+   "from": "askubuntu.com/q/1330471"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Merge all pdf files from one folder",
+   "want": "merge contract-v2.pdf,appendix.pdf",
+   "from": "askubuntu.com/q/886934"
+  },
+  {
+   "ws": "video",
+   "text": "How to merge subtitle to video?",
+   "want": "no || ask",
+   "from": "askubuntu.com/q/785508"
+  },
+  {
+   "ws": "plain",
+   "text": "How to combine two images into one?",
+   "want": "no || ask || convert IMG_1.jpg,IMG_2.jpg to=pdf",
+   "from": "apple.stackexchange.com/q/52879"
+  },
+  {
+   "ws": "pics",
+   "text": "batch resize 100,000 JPEG images?",
+   "want": "ask",
+   "from": "apple.stackexchange.com/q/41520"
+  },
+  {
+   "ws": "video",
+   "text": "Best way to merge mp4 files",
+   "want": "no || ask",
+   "from": "apple.stackexchange.com/q/1568"
+  },
+  {
+   "ws": "plain",
+   "text": "How to merge two JPEG files back into a single JPEG (Both sides of a receipt in single image)",
+   "want": "no || ask",
+   "from": "apple.stackexchange.com/q/205083"
+  },
+  {
+   "ws": "video",
+   "text": "How to compress screen recording's file size?",
+   "want": "compress clip.mp4 level=auto|strong",
+   "from": "apple.stackexchange.com/q/276024"
+  },
+  {
+   "ws": "plain",
+   "text": "Compress jpeg images",
+   "want": "compress IMG_1.jpg,IMG_2.jpg level=auto|strong",
+   "from": "apple.stackexchange.com/q/283444"
+  },
+  {
+   "ws": "deck",
+   "text": "convert PowerPoint presentations into HTML",
+   "want": "no",
+   "from": "softwarerecs.stackexchange.com/q/1394"
+  },
+  {
+   "ws": "pics",
+   "text": "convert existing image files to vector graphics?",
+   "want": "no || ask",
+   "from": "softwarerecs.stackexchange.com/q/764"
+  },
+  {
+   "ws": "video",
+   "text": "Convert video to APNG",
+   "want": "no",
+   "from": "softwarerecs.stackexchange.com/q/9953"
+  },
+  {
+   "ws": "words",
+   "text": "convert Microsoft Office docs to PDF",
+   "want": "convert chapter1.docx,chapter2.docx to=pdf",
+   "from": "softwarerecs.stackexchange.com/q/10497"
+  },
+  {
+   "ws": "pdf",
+   "text": "How do I convert a PDF file to PDF/A?",
+   "want": "no || ask",
+   "from": "softwarerecs.stackexchange.com/q/3144"
+  },
+  {
+   "ws": "sheet",
+   "text": "convert Excel 2013 spreadsheets to LaTeX tables",
+   "want": "no",
+   "from": "softwarerecs.stackexchange.com/q/2428"
+  },
+  {
+   "ws": "pic",
+   "text": "Smear/blur text/image in a screen shot",
+   "want": "no || ask",
+   "from": "softwarerecs.stackexchange.com/q/6951"
+  },
+  {
+   "ws": "plain",
+   "text": "How to convert JPEG to RAW?",
+   "want": "no",
+   "from": "photo.stackexchange.com/q/73475"
+  },
+  {
+   "ws": "pics",
+   "text": "resize & crop a folder of images to a certain resolution?",
+   "want": "ask",
+   "from": "photo.stackexchange.com/q/27137"
+  },
+  {
+   "ws": "pic",
+   "text": "Is it possible to resize a large picture by file size and not resolution?",
+   "want": "ask || compress holiday-photo.jpg level=auto",
+   "from": "photo.stackexchange.com/q/124562"
+  },
+  {
+   "ws": "pic",
+   "text": "How to resize a photo?",
+   "want": "ask",
+   "from": "photo.stackexchange.com/q/71436"
+  },
+  {
+   "ws": "pics",
+   "text": "Convert PNG pixel arts to SVG without tracing",
+   "want": "no",
+   "from": "graphicdesign.stackexchange.com/q/57986"
+  },
+  {
+   "ws": "pics",
+   "text": "convert PNG to SVG?",
+   "want": "no",
+   "from": "graphicdesign.stackexchange.com/q/143404"
+  },
+  {
+   "ws": "pics",
+   "text": "How to convert .png stripes to one .gif file?",
+   "want": "no || ask",
+   "from": "graphicdesign.stackexchange.com/q/58614"
+  },
+  {
+   "ws": "pics",
+   "text": "Correct and simple way to convert PNG to SVG?",
+   "want": "no",
+   "from": "graphicdesign.stackexchange.com/q/101272"
+  },
+  {
+   "ws": "pdf",
+   "text": "Is there a way to unlock PDF documents?",
+   "want": "ask",
+   "from": "superuser.com/q/74281"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to extract pages 3, 4, 5 from a PDF?",
+   "want": "keep thesis.pdf pages=3-5",
+   "from": "superuser.com/q/1684121"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to remove pages from a PDF document to print?",
+   "want": "ask",
+   "from": "superuser.com/q/484958"
+  },
+  {
+   "ws": "pdf",
+   "text": "automatically remove pages 2+4 and then glue back together?",
+   "want": "remove thesis.pdf pages=2,4",
+   "from": "superuser.com/q/262302"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to export pages from a PDF?",
+   "want": "ask",
+   "from": "superuser.com/q/718500"
+  },
+  {
+   "ws": "pdf",
+   "text": "Extract multiple sections of pages from a pdf",
+   "want": "ask",
+   "from": "superuser.com/q/985419"
+  },
+  {
+   "ws": "plain",
+   "text": "JPG to PDF conversion",
+   "want": "convert IMG_1.jpg,IMG_2.jpg to=pdf",
+   "from": "superuser.com/q/1787325"
+  },
+  {
+   "ws": "word",
+   "text": "Is it possible to convert Word to PDF without screenshot quality loss?",
+   "want": "convert letter.docx to=pdf",
+   "from": "superuser.com/q/1827611"
+  },
+  {
+   "ws": "word",
+   "text": "How to export from Word to PDF without losing URLs?",
+   "want": "convert letter.docx to=pdf",
+   "from": "superuser.com/q/396143"
+  },
+  {
+   "ws": "word",
+   "text": "Word to PDF in high quality with hyperlinks preserved",
+   "want": "convert letter.docx to=pdf",
+   "from": "superuser.com/q/1148101"
+  },
+  {
+   "ws": "pdf",
+   "text": "Convert PDF to JPG images",
+   "want": "convert thesis.pdf to=jpg",
+   "from": "superuser.com/q/633698"
+  },
+  {
+   "ws": "pdf",
+   "text": "Convert PDF to JPG",
+   "want": "convert thesis.pdf to=jpg",
+   "from": "superuser.com/q/605016"
+  },
+  {
+   "ws": "pdf",
+   "text": "Convert PDF to Word document?",
+   "want": "convert thesis.pdf to=docx",
+   "from": "superuser.com/q/37726"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to convert or batch convert PDF to word (with OCR)?",
+   "want": "convert thesis.pdf to=docx || ocr thesis.pdf ; convert thesis.pdf to=docx",
+   "from": "superuser.com/q/875057"
+  },
+  {
+   "ws": "pdf",
+   "text": "Convert PDF to word?",
+   "want": "convert thesis.pdf to=docx",
+   "from": "superuser.com/q/1133874"
+  },
+  {
+   "ws": "pdf",
+   "text": "Convert PDF to Word",
+   "want": "convert thesis.pdf to=docx",
+   "from": "superuser.com/q/1165194"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Merge PDFs in the correct order",
+   "want": "ask || merge contract-v2.pdf,appendix.pdf",
+   "from": "superuser.com/q/918156"
+  },
+  {
+   "ws": "pdfs",
+   "text": "How to combine PDF documents to make a new document?",
+   "want": "merge contract-v2.pdf,appendix.pdf",
+   "from": "superuser.com/q/239696"
+  },
+  {
+   "ws": "pdfs",
+   "text": "How to combine PDF documents?",
+   "want": "merge contract-v2.pdf,appendix.pdf",
+   "from": "superuser.com/q/768142"
+  },
+  {
+   "ws": "pdfs",
+   "text": "combine pdf files in alphabetical order",
+   "want": "merge appendix.pdf,contract-v2.pdf",
+   "from": "superuser.com/q/829888"
+  },
+  {
+   "ws": "mixed",
+   "text": "How to batch combine PDF/JPEG files based on file name/sequential number",
+   "want": "no || ask || convert team-photo.png to=pdf ; merge scan.pdf,team-photo.png",
+   "from": "superuser.com/q/1860128"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to split a PDF page into 2 pages?",
+   "want": "no || ask",
+   "from": "superuser.com/q/1345953"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to split a PDF into multiple ones, each consists an odd and odd+1 pages from the origin?",
+   "want": "ask || no || split thesis.pdf mode=every every=2",
+   "from": "superuser.com/q/1842220"
+  },
+  {
+   "ws": "pdf",
+   "text": "How can I split a PDF based on bookmark boundaries?",
+   "want": "no || ask",
+   "from": "superuser.com/q/1858735"
+  },
+  {
+   "ws": "pdf",
+   "text": "Is there a free way to compress a PDF?",
+   "want": "compress thesis.pdf level=auto|strong",
+   "from": "superuser.com/q/85083"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to really compress a PDF file?",
+   "want": "compress thesis.pdf level=auto|strong",
+   "from": "superuser.com/q/1450035"
+  },
+  {
+   "ws": "pdf",
+   "text": "How can I compress a PDF file to a selected size?",
+   "want": "ask",
+   "from": "superuser.com/q/1581871"
+  },
+  {
+   "ws": "pic",
+   "text": "how do I resize an image and convert it to a centred A4 sized pdf while retaining image quality?",
+   "want": "ask",
+   "from": "superuser.com/q/948427"
+  },
+  {
+   "ws": "pic",
+   "text": "resize an image to specific heigh x width?",
+   "want": "ask",
+   "from": "superuser.com/q/231368"
+  },
+  {
+   "ws": "pic",
+   "text": "Resize an image to multiple resolutions simultaneously",
+   "want": "ask",
+   "from": "superuser.com/q/326495"
+  },
+  {
+   "ws": "pic",
+   "text": "Resize image to a maximum size",
+   "want": "ask",
+   "from": "superuser.com/q/676887"
+  },
+  {
+   "ws": "pic",
+   "text": "resize image without image quality reduction",
+   "want": "ask",
+   "from": "superuser.com/q/508945"
+  },
+  {
+   "ws": "pic",
+   "text": "Resize image to many different sizes",
+   "want": "ask",
+   "from": "superuser.com/q/832522"
+  },
+  {
+   "ws": "pics",
+   "text": "Batch converting PNG to JPG",
+   "want": "convert sky.png,logo.png to=jpg",
+   "from": "superuser.com/q/71028"
+  },
+  {
+   "ws": "plain",
+   "text": "How to convert multiple images at once from JPEG to PNG?",
+   "want": "convert IMG_1.jpg,IMG_2.jpg to=png",
+   "from": "superuser.com/q/1445955"
+  },
+  {
+   "ws": "sheet",
+   "text": "Remove password from an Excel Document",
+   "want": "no || ask",
+   "from": "superuser.com/q/58263"
+  },
+  {
+   "ws": "sheet",
+   "text": "Remove password from Excel files in batch",
+   "want": "no || ask",
+   "from": "superuser.com/q/572171"
+  },
+  {
+   "ws": "sheet",
+   "text": "Is it possible to export an excel file to CSV?",
+   "want": "convert budget.xlsx to=csv",
+   "from": "superuser.com/q/1107315"
+  },
+  {
+   "ws": "sheet",
+   "text": "Export to CSV From Excel",
+   "want": "convert budget.xlsx to=csv",
+   "from": "superuser.com/q/381861"
+  },
+  {
+   "ws": "txt",
+   "text": "How can I convert a .txt file to .csv format without using Excel?",
+   "want": "no || ask",
+   "from": "superuser.com/q/581702"
+  },
+  {
+   "ws": "xml",
+   "text": "Convert XML to CSV",
+   "want": "no",
+   "from": "superuser.com/q/1038868"
+  },
+  {
+   "ws": "json",
+   "text": "Convert JSON to YAML",
+   "want": "convert data.json to=yaml",
+   "from": "superuser.com/q/1117348"
+  },
+  {
+   "ws": "json",
+   "text": "How to convert JSON to CSV",
+   "want": "convert data.json to=csv",
+   "from": "superuser.com/q/1780506"
+  },
+  {
+   "ws": "video",
+   "text": "How do I convert a video to GIF, with reasonable quality?",
+   "want": "no",
+   "from": "superuser.com/q/556029"
+  },
+  {
+   "ws": "video",
+   "text": "How do I convert a video to GIF with text overlay",
+   "want": "no",
+   "from": "superuser.com/q/1257183"
+  },
+  {
+   "ws": "m4a",
+   "text": "Convert m4a to mp3 without significant loss",
+   "want": "convert memo.m4a to=mp3",
+   "from": "superuser.com/q/704493"
+  },
+  {
+   "ws": "audio",
+   "text": "Batch convert .wav to mp3 and ogg?",
+   "want": "ask || convert song.wav to=mp3 ; convert song.wav to=ogg",
+   "from": "superuser.com/q/373889"
+  },
+  {
+   "ws": "flac",
+   "text": "convert flac to mp3?",
+   "want": "convert song.flac to=mp3",
+   "from": "superuser.com/q/109890"
+  },
+  {
+   "ws": "ogg",
+   "text": "How to convert .ogg to .mp3?",
+   "want": "convert voice.ogg to=mp3",
+   "from": "superuser.com/q/15327"
+  },
+  {
+   "ws": "pdf",
+   "text": "Split Word/PDF files into multiple documents?",
+   "want": "ask",
+   "from": "superuser.com/q/19659"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Overlay 2 pdf files into one",
+   "want": "no || ask",
+   "from": "superuser.com/q/1171969"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Compress a folder of PDF files into separate zip archives",
+   "want": "no || ask",
+   "from": "superuser.com/q/411086"
+  },
+  {
+   "ws": "pdf",
+   "text": "How can I extract pages containing a given string from a PDF file?",
+   "want": "no || ask",
+   "from": "askubuntu.com/q/454934"
+  },
+  {
+   "ws": "pdf",
+   "text": "Remove pages with PDF document",
+   "want": "no || ask",
+   "from": "askubuntu.com/q/885923"
+  },
+  {
+   "ws": "plain",
+   "text": "Converting hundreds of jpg to PDF",
+   "want": "convert IMG_1.jpg,IMG_2.jpg to=pdf",
+   "from": "askubuntu.com/q/471178"
+  },
+  {
+   "ws": "plain",
+   "text": "convert jpg to pdf",
+   "want": "convert IMG_1.jpg,IMG_2.jpg to=pdf",
+   "from": "askubuntu.com/q/1200965"
+  },
+  {
+   "ws": "plain",
+   "text": "multiple jpg to pdf",
+   "want": "convert IMG_1.jpg,IMG_2.jpg to=pdf",
+   "from": "askubuntu.com/q/932889"
+  },
+  {
+   "ws": "pdf",
+   "text": "convert PDF to JPG?",
+   "want": "convert thesis.pdf to=jpg",
+   "from": "askubuntu.com/q/1025894"
+  },
+  {
+   "ws": "pdf",
+   "text": "PDF to word conversion software?",
+   "want": "convert thesis.pdf to=docx",
+   "from": "askubuntu.com/q/37548"
+  },
+  {
+   "ws": "pdf",
+   "text": "Convert PDF to Word",
+   "want": "convert thesis.pdf to=docx",
+   "from": "askubuntu.com/q/1259632"
+  },
+  {
+   "ws": "pic",
+   "text": "How to resize an image",
+   "want": "ask",
+   "from": "askubuntu.com/q/1447314"
+  },
+  {
+   "ws": "pic",
+   "text": "Resize image to specific size",
+   "want": "ask",
+   "from": "askubuntu.com/q/1346039"
+  },
+  {
+   "ws": "pic",
+   "text": "Resize image to 1024x576",
+   "want": "resize holiday-photo.jpg width=1024 height=576",
+   "from": "askubuntu.com/q/1152360"
+  },
+  {
+   "ws": "pics",
+   "text": "Batch convert multiple screenshots in PNG to JPG",
+   "want": "convert sky.png,logo.png to=jpg",
+   "from": "askubuntu.com/q/881794"
+  },
+  {
+   "ws": "pdf",
+   "text": "How do I remove password from a PDF, when password is known?",
+   "want": "ask",
+   "from": "askubuntu.com/q/1443188"
+  },
+  {
+   "ws": "json",
+   "text": "How to transform valid JSON to CSV?",
+   "want": "convert data.json to=csv",
+   "from": "askubuntu.com/q/542377"
+  },
+  {
+   "ws": "xml",
+   "text": "From XML to CSV",
+   "want": "no",
+   "from": "askubuntu.com/q/1113558"
+  },
+  {
+   "ws": "pdf",
+   "text": "Convert PDF or FDF to CSV?",
+   "want": "no",
+   "from": "askubuntu.com/q/577881"
+  },
+  {
+   "ws": "txt",
+   "text": "Convert text file to CSV",
+   "want": "no || ask",
+   "from": "askubuntu.com/q/1443029"
+  },
+  {
+   "ws": "video",
+   "text": "How can I convert audio from MP4 or FLV video files to mp3?",
+   "want": "no",
+   "from": "askubuntu.com/q/80954"
+  },
+  {
+   "ws": "video",
+   "text": "Converting mp4 to mp3",
+   "want": "no",
+   "from": "askubuntu.com/q/84584"
+  },
+  {
+   "ws": "m4a",
+   "text": "How to convert a m4a sound file to mp3?",
+   "want": "convert memo.m4a to=mp3",
+   "from": "askubuntu.com/q/65331"
+  },
+  {
+   "ws": "ogg",
+   "text": "How can I convert audio from ogg to mp3?",
+   "want": "convert voice.ogg to=mp3",
+   "from": "askubuntu.com/q/442997"
+  },
+  {
+   "ws": "m4a",
+   "text": "How to convert .m4a audio files to .mp3?",
+   "want": "convert memo.m4a to=mp3",
+   "from": "askubuntu.com/q/1200430"
+  },
+  {
+   "ws": "pdfs",
+   "text": "How to merge multiple PDF files into a single file?",
+   "want": "merge contract-v2.pdf,appendix.pdf",
+   "from": "askubuntu.com/q/1124202"
+  },
+  {
+   "ws": "audio",
+   "text": "Converting WAV to MP3",
+   "want": "convert song.wav to=mp3",
+   "from": "apple.stackexchange.com/q/22803"
+  },
+  {
+   "ws": "ogg",
+   "text": "Is there any way to convert a bunch of .ogg files in a folder to .mp3?",
+   "want": "convert voice.ogg to=mp3",
+   "from": "apple.stackexchange.com/q/347032"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Automated Batch Merge of PDF files",
+   "want": "merge contract-v2.pdf,appendix.pdf",
+   "from": "softwarerecs.stackexchange.com/q/2665"
+  },
+  {
+   "ws": "sheets",
+   "text": "merge 1500 xls spreadsheet files into one",
+   "want": "merge sales-2023.xlsx,sales-2024.xlsx",
+   "from": "softwarerecs.stackexchange.com/q/13974"
+  },
+  {
+   "ws": "pdfs",
+   "text": "compress and merge PDFs",
+   "want": "merge contract-v2.pdf,appendix.pdf ; compress * level=auto || compress contract-v2.pdf,appendix.pdf level=auto ; merge contract-v2.pdf,appendix.pdf",
+   "from": "softwarerecs.stackexchange.com/q/20017"
+  },
+  {
+   "ws": "words",
+   "text": "Combine/merge separate Word docs into larger Doc?",
+   "want": "merge chapter1.docx,chapter2.docx",
+   "from": "softwarerecs.stackexchange.com/q/13441"
+  },
+  {
+   "ws": "pics",
+   "text": "resize and compress at least 2 images at once",
+   "want": "ask",
+   "from": "softwarerecs.stackexchange.com/q/28633"
+  },
+  {
+   "ws": "pics",
+   "text": "compress images to a given file size",
+   "want": "ask",
+   "from": "softwarerecs.stackexchange.com/q/84101"
+  },
+  {
+   "ws": "pdfs",
+   "text": "compress PDF files",
+   "want": "compress contract-v2.pdf,appendix.pdf level=auto|strong",
+   "from": "softwarerecs.stackexchange.com/q/42818"
+  },
+  {
+   "ws": "pics",
+   "text": "batch compress images/photos?",
+   "want": "compress sky.png,red-car.jpg,logo.png level=auto|strong",
+   "from": "softwarerecs.stackexchange.com/q/17896"
+  },
+  {
+   "ws": "video",
+   "text": "compress videos",
+   "want": "compress clip.mp4 level=auto|strong",
+   "from": "softwarerecs.stackexchange.com/q/33703"
+  },
+  {
+   "ws": "deck",
+   "text": "How to convert PPT/PPTX files to PDF?",
+   "want": "convert pitch.pptx to=pdf",
+   "from": "webapps.stackexchange.com/q/7099"
+  }
+ ]
+}

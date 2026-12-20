@@ -84,6 +84,21 @@ export const WORKSPACES = {
   zips: [f("old.zip", "zip", 400), f("new.zip", "zip", 700)],
   csv: [f("people.csv", "csv", 12)],
   json: [f("data.json", "json", 8)],
+  xml: [f("feed.xml", "xml", 20)],
+  txt: [f("notes.txt", "txt", 4)],
+  mov: [f("trip.mov", "mov", 60000)],
+  mkv: [f("film.mkv", "mkv", 90000)],
+  heic: [f("IMG_2001.heic", "heic", 1800)],
+  svg: [f("icon.svg", "svg", 6)],
+  gif: [f("wave.gif", "gif", 900, { size: [480, 270] })],
+  webps: [
+    f("hero.webp", "webp", 300, { size: [1600, 900] }),
+    f("thumb.webp", "webp", 40, { size: [400, 400] }),
+  ],
+  mp3: [f("song.mp3", "mp3", 6000)],
+  flac: [f("song.flac", "flac", 24000)],
+  ogg: [f("voice.ogg", "ogg", 2000)],
+  m4a: [f("memo.m4a", "m4a", 3000)],
 } satisfies Record<string, CaseFile[]>;
 export type Workspace = keyof typeof WORKSPACES;
 
