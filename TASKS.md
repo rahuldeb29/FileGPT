@@ -1,5 +1,20 @@
 # FileForge — tasks
 
+## 2026-12-20 · Conversational reliability
+
+- [x] Reproduced the four reported requests on the live site before changing code. A, B and C asked for clarification. D inserted the pictures, showed a 30 KB target first and ended at 1,705,527 bytes against 700 KB.
+- [x] Replaced the instruction parser with `src/core/language`, typed plans and one executor. Removed the unused `src/core/instructions.ts`.
+- [x] Follow-ups, undo and redo keep stable file identities. Undo takes back the latest change wherever it was made.
+- [x] Rebuilt PDF target compression around embedded pictures. Removed the hardcoded 30 KB label.
+- [x] One set of states for every operation (`src/core/lifecycle.ts`), shown by `JobCard`.
+- [x] Generated capability matrix with one tested phrase for each typed operation.
+- [x] Fixed silent mistakes found by that matrix: "Save the slides as a PDF" kept the slides and ignored the PDF.
+- [ ] Benchmark a small on-device model. This needs a download of several hundred megabytes.
+- [ ] Deploy, then repeat `tests/e2e/reliability.spec.ts` journeys on the live site.
+
+- [x] Final build: lint, types and 771 unit tests pass. The last full browser run passed 198 of 202 tests in 33.7 minutes with two workers. Of the four others, one looked for a renamed heading and was updated. The live animation and the audio and video tests passed when rerun without other heavy work. After the last compression change, the 74 browser tests for compression, conversations, live editing and Assistant passed, as did 8 Office, audio and video tests. The full suite was not repeated after that change.
+- [x] Audio and video conversions took 12 to 16 seconds one at a time and over 75 seconds side by side on a busy machine. The cause was not found. Downloading the engine was ruled out.
+
 ## 2026-12-17 · Compression performance
 
 - Profiled 9 Chromium workloads before and after on desktop and with CPU throttling. See [measurements](COMPRESSION_BENCHMARKS.md). Warm desktop JPEG processing fell from 13,998 to 11,689 ms and 56,470 to 36,987 ms with identical hashes. Warm 50-page PDF processing fell from 5,175 to 577 ms. The transparent PNG still needed two lossless encodes and rose from 6,159 to 6,830 ms.

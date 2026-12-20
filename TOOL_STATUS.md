@@ -1,5 +1,54 @@
 # Tool status
 
+## 2026-12-20 · Conversational reliability
+
+- **Instructions.** `src/core/language` reads a request into typed steps (`src/core/plan.ts`). Files are found by name, kind, order, size, colour, or a word such as "it" or "the result". When two readings would give different files, it asks one question and offers the files as buttons. If any part isn't understood, nothing runs.
+- **Colours** are measured from the picture's pixels, and only when a request mentions one. FileGPT can't recognise what a picture shows.
+- **Running.** Every step works on the real output of the step before and is validated. A later failure keeps the finished steps. A missed size limit is shown as "Limit not reached" with the actual size, never as completed.
+- **PDF size limits.** Pictures inside the PDF are re-encoded directly. Text and vector content stay as they are. Ten picture encodings meet a limit of 35% of the original size in `tests/unit/pdfTarget.test.ts`. The previous engine missed 8 of those 10.
+- **PDF to Word** keeps a page without readable text as a picture and says so. Before, one photo page made the whole conversion fail.
+- **Tool inventory.** [docs/CAPABILITIES.md](docs/CAPABILITIES.md) is generated from the registries. Of 71 operations, 65 can be started by typing. A unit test compiles one phrase for each. The other six need a drawing, a password or direct editing.
+
+### Language accuracy
+
+Measured on the typed plan, not on exported files.
+
+| Phrases | When | Exact plan | Unnecessary question | Wrong operation |
+| --- | --- | --- | --- | --- |
+| Batch 1 (242) | first run | 93.8% | not recorded here | 0% |
+| Batch 2 (115) | first run, unseen | 66.1% | 31.3% | 6.1% |
+| Batch 3 (88) | first run, unseen | 63.6% | 38.9% | 4.5% |
+| Holdout (108) | first run, frozen | 87.0% (94) | 14.9% | 0% |
+
+The development batches now pass completely because they were used for fixing. The holdout was used for fixes after its first run as well, so later scores don't measure new phrases. The first scorer gave the holdout 84.3% exact and 2.8% wrong. Three scoring errors were corrected with the engine unchanged. One author wrote both the engine and the holdout, so expect lower accuracy from real users. Batches 2 and 3 are the more cautious estimate.
+
+### On-device model
+
+None ships. Candidates need downloads of roughly 335 to 786 MB according to third-party or repository figures, and one [ONNX Runtime report](https://github.com/microsoft/onnxruntime/issues/26732) describes unusable WebGPU output from a 270M model. No model was downloaded or benchmarked, so tool-call reliability and memory are unknown.
+
+### Limits
+
+- Colour matching needs one colour to cover at least half of the visible pixels.
+- Requests are understood in English only.
+- Audio and video conversion slows down sharply when several run at once.
+- Physical phones and desktop Office rendering were not tested in this round.
+
+### Measurements
+
+Production build in desktop Chromium on an 8-core Windows laptop, median of three runs, with other apps using under 25% of the processor before and after. Repeat with `npx tsx scripts/bench-workspace.ts http://localhost:3200`.
+
+| What | Result |
+| --- | --- |
+| Reading an instruction (Node) | 100 ms the first time, then 4.2 ms |
+| Home page ready to use | 695 ms |
+| Scripts on first load | 387 KB, no engine or model files |
+| Identifying a PDF and two photos | 1.3 s |
+| Two inserted pages plus a 700 KB limit | 10.8 s, 4 image settings tried (15.1 s and 6 before skipping invisible quality steps) |
+| The same request again after undo | 1.4 s |
+| Longest main-thread task while working | 114 ms |
+
+The reported requests A, B and D each ended at 670,165 bytes against 700 KB with both pictures on the requested pages. C ended at 282 KB against 300 KB.
+
 ## 2026-12-17 · Compression performance
 
 - Profiled 9 Chromium workloads before and after on desktop and with CPU throttling. See [measurements](COMPRESSION_BENCHMARKS.md). Warm desktop JPEG processing fell from 13,998 to 11,689 ms and 56,470 to 36,987 ms with identical hashes. Warm 50-page PDF processing fell from 5,175 to 577 ms. The transparent PNG still needed two lossless encodes and rose from 6,159 to 6,830 ms.
@@ -27,7 +76,7 @@ The preserving compressor can miss tight size limits. The dense 12-page fixture 
 - **PDF composition.** Import one PDF and JPEG, PNG or WebP images on the homepage or in Assistant. Specify images by name or order, a page and optional placement. Inserting *on* a page overlays a picture. Inserting *as* a page creates a page. Ambiguous requests need clarification. Placement estimates free space from rendered pages. Check proposed positions on dense pages, faint content and decorative backgrounds. Manual controls support moving, resizing, rotating and deleting inserted images.
 - **Export and recovery.** The browser rebuilds from the source, validates the output and measures actual bytes. The live path preserves text and vectors. If compression misses its target, download the best measured file, revise the limit or reduce picture resolution. Extreme compression is a separate manual choice in Compress PDF. Compare is available when the original and edited page counts match. History is local to the current session.
 - **Live execution.** PDF composition records placement and processing events with Live, Fast and Instant playback. Pausing, skipping or replaying these events does not repeat edits. PDF and PPTX organizers animate committed thumbnail changes when targets are visible. Other engines retain their existing previews and progress. Full cursor playback for text replacement, crop, segmentation, compression, DOCX reconstruction, media and spreadsheet editing remains open. Comparison controls vary by tool.
-- **Assistant.** A deterministic local parser resolves supported compound commands, common typos, ordinals, spatial instructions, named files, one image exclusion and contextual image edits. It checks operation schemas and file compatibility before starting a chain. Unsupported requests may need rephrasing. Arbitrary cross-format chains, video soundtrack replacement and unrestricted conversational references are unsupported. [WebLLM](https://webllm.mlc.ai/docs/user/basic_usage.html) was considered for optional inference. No model download, device-specific model selection or inference fallback ships in this version.
+- **Assistant** (replaced on 2026-12-20, see above)**.** A deterministic local parser resolves supported compound commands, common typos, ordinals, spatial instructions, named files, one image exclusion and contextual image edits. It checks operation schemas and file compatibility before starting a chain. Unsupported requests may need rephrasing. Arbitrary cross-format chains, video soundtrack replacement and unrestricted conversational references are unsupported. [WebLLM](https://webllm.mlc.ai/docs/user/basic_usage.html) was considered for optional inference. No model download, device-specific model selection or inference fallback ships in this version.
 - **Registry and MCP.** `pdf-compose` requires the browser. `pptx-image` works in the browser and native MCP and inserts a single editable JPEG or PNG at the bottom right of one slide, optionally after merging decks. Check for overlap. Neither adapter sends files to an external service.
 - **Export checks.** Chromium verified native text operators across 12 pages and the expected image colors on pages 2 and 7 in a 24,784-byte PDF. Replay preserved every byte. Moving the second image to page 8, resizing the first and undoing restored the 24,785-byte moved document byte for byte. Other downloads covered Office conversion into a combined PDF, editable Word output for extracted pages 2–3, WebP conversion with an excluded logo, and a merged PowerPoint containing the original JPEG on slide 3 only. The background removal, resize, WebP and ZIP chain produced a 300 × 250 WebP with verified transparent and opaque pixels inside the archive.
 
