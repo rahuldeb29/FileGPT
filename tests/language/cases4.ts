@@ -132,4 +132,57 @@ export const FOURTH: readonly Case[] = [
   ["pdf", "delette the lasst page", "remove thesis.pdf pages=20"],
   ["pdf", "comppress thsi pdf", "compress thesis.pdf level=auto"],
   ["pdfs", "mergge these togehter", "merge contract-v2.pdf,appendix.pdf"],
+  // Formats as names of files
+  ["flac", "turn flac into wav", "convert song.flac to=wav"],
+  [
+    "m4a",
+    "Convert this m4a audio file to mp3 please",
+    "convert memo.m4a to=mp3",
+  ],
+  ["ogg", "change my recording from ogg to wav", "convert voice.ogg to=wav"],
+  ["mkv", "mkv to mp4", "convert film.mkv to=mp4"],
+  [
+    "mkv",
+    "convert mkv videos to iphone compatible mp4",
+    "convert film.mkv to=mp4",
+  ],
+  ["video", "make the video an avi", "no"],
+  ["pics", "images in png to webp", "convert sky.png,logo.png to=webp"],
+  ["plain", "jpeg to png", "convert IMG_1.jpg,IMG_2.jpg to=png"],
+  [
+    "mixed",
+    "convert the ms office files to pdf",
+    "convert report.docx,budget.xlsx to=pdf",
+  ],
+  ["sheet", "export as csv from excel", "convert budget.xlsx to=csv"],
+  ["json", "transform this json into yaml", "convert data.json to=yaml"],
+  // Nouns for the work
+  ["pdfs", "merging of pdf files", "merge contract-v2.pdf,appendix.pdf"],
+  ["pdf", "Compressing a pdf", "compress thesis.pdf level=auto"],
+  [
+    "pics",
+    "batch converting images to webp",
+    "convert sky.png,red-car.jpg,logo.png to=webp",
+  ],
+  ["pdf", "maximally compress the pdf", "compress thesis.pdf level=strong"],
+  [
+    "webps",
+    "losslessly turn the webp images into png",
+    "convert hero.webp,thumb.webp to=png",
+  ],
+  [
+    "pdfs",
+    "join the pdfs in the right order",
+    "merge contract-v2.pdf,appendix.pdf",
+  ],
+  [
+    "pdf",
+    "delete pages 4 and 5 and stitch the rest back together",
+    "remove thesis.pdf pages=4,5",
+  ],
+  [
+    "word",
+    "convert to pdf without losing the hyperlinks",
+    "convert letter.docx to=pdf",
+  ],
 ];

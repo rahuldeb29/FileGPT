@@ -33,6 +33,10 @@ describe("instructions", () => {
       "unseen2",
       "29932021aa953feb01a8bf68ac74b6192b1d86db1fc01f75e2f9da0c0ad60e57",
     ],
+    [
+      "unseen3",
+      "3277367bba1ceb1a0acd04db05eb478af6a1a22a44c3b24ee549cd000f05eb3a",
+    ],
   ])("keeps the %s evaluation set as it was frozen", (name, hash) => {
     const text = readFileSync(`tests/language/${name}.json`, "utf8");
     expect(

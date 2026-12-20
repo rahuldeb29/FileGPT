@@ -1,0 +1,604 @@
+{
+ "note": [
+  "Third unseen batch: 2026-12-20. Public Stack Exchange question titles (CC BY-SA, linked in `from`) from sites",
+  "and searches not used before, collected after the parser was changed for unseen.json and unseen2.json.",
+  "Also the test set for comparing the parser with on-device models. Labels were written before the first run by the",
+  "same assistant that wrote the parser, so they are not independent. Never edit this file after the first run."
+ ],
+ "human3": [
+  {
+   "ws": "pdf",
+   "text": "Rotate PDF pages: 90 degrees for even pages and -90 degrees for odd pages",
+   "want": "ask || no || rotate thesis.pdf angle=90 pages=even ; rotate thesis.pdf angle=270 pages=odd",
+   "from": "unix.stackexchange.com/q/18603"
+  },
+  {
+   "ws": "pdf",
+   "text": "Delete specific PDF pages depending on content",
+   "want": "no || ask",
+   "from": "unix.stackexchange.com/q/318816"
+  },
+  {
+   "ws": "pdf",
+   "text": "Rearrange pdf pages (swap odd pages and even pages)",
+   "want": "ask || no",
+   "from": "unix.stackexchange.com/q/496716"
+  },
+  {
+   "ws": "pdf",
+   "text": "insert blank pdf pages into my pdf?",
+   "want": "ask",
+   "from": "unix.stackexchange.com/q/410719"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Merge pdf files and automatically create a table of contents with each file as an entry",
+   "want": "no || ask || merge contract-v2.pdf,appendix.pdf",
+   "from": "unix.stackexchange.com/q/368415"
+  },
+  {
+   "ws": "pdfs",
+   "text": "How can I merge pdf files so that each file begins on an odd page number?",
+   "want": "no || ask",
+   "from": "unix.stackexchange.com/q/66418"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to set password for pdf files?",
+   "want": "ask",
+   "from": "unix.stackexchange.com/q/187404"
+  },
+  {
+   "ws": "pdfs",
+   "text": "How to merge 2 PDF files with interleaving pages order?",
+   "want": "alternate contract-v2.pdf,appendix.pdf",
+   "from": "unix.stackexchange.com/q/53295"
+  },
+  {
+   "ws": "pdfs3",
+   "text": "Combine multiple PDF files into one (arranged in a matrix)",
+   "want": "no || ask",
+   "from": "unix.stackexchange.com/q/161715"
+  },
+  {
+   "ws": "pics",
+   "text": "How do I compress files in-place?",
+   "want": "ask || compress sky.png,red-car.jpg,logo.png level=auto|strong",
+   "from": "unix.stackexchange.com/q/199328"
+  },
+  {
+   "ws": "zips",
+   "text": "Compress zip files with higher compression",
+   "want": "no || ask || compress old.zip,new.zip level=strong|auto",
+   "from": "unix.stackexchange.com/q/115947"
+  },
+  {
+   "ws": "pics",
+   "text": "How to batch resize all images in a folder?",
+   "want": "ask",
+   "from": "unix.stackexchange.com/q/196399"
+  },
+  {
+   "ws": "pdf",
+   "text": "Convert pdf to a different page size (US Letter -> A4)",
+   "want": "no || ask",
+   "from": "unix.stackexchange.com/q/185145"
+  },
+  {
+   "ws": "pdf",
+   "text": "pdf to jpg without quality loss",
+   "want": "convert thesis.pdf to=jpg",
+   "from": "unix.stackexchange.com/q/11835"
+  },
+  {
+   "ws": "pdf",
+   "text": "Is there some sort of PDF-to-text converter?",
+   "want": "convert thesis.pdf to=txt",
+   "from": "unix.stackexchange.com/q/4759"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to convert a color pdf to black-white?",
+   "want": "no || ask",
+   "from": "unix.stackexchange.com/q/93959"
+  },
+  {
+   "ws": "pdf",
+   "text": "Converting PDF to PDF/A?",
+   "want": "no || ask",
+   "from": "unix.stackexchange.com/q/79516"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to convert pdf to eBook format",
+   "want": "no || ask",
+   "from": "unix.stackexchange.com/q/73813"
+  },
+  {
+   "ws": "pdf",
+   "text": "Convert PDF to images in 1920x1080",
+   "want": "ask || no || convert thesis.pdf to=jpg|png ; resize * width=1920 height=1080",
+   "from": "unix.stackexchange.com/q/476997"
+  },
+  {
+   "ws": "pdf",
+   "text": "Proper way to convert PDF to word",
+   "want": "convert thesis.pdf to=docx",
+   "from": "unix.stackexchange.com/q/291223"
+  },
+  {
+   "ws": "pdf",
+   "text": "Lightweight PDF to mobi and epub converter",
+   "want": "no || ask",
+   "from": "unix.stackexchange.com/q/414712"
+  },
+  {
+   "ws": "video",
+   "text": "Batch Convert .mp4 to .avi",
+   "want": "no || ask",
+   "from": "unix.stackexchange.com/q/99425"
+  },
+  {
+   "ws": "plain",
+   "text": "How to convert JPG files to one JPG file",
+   "want": "no || ask || convert IMG_1.jpg,IMG_2.jpg to=pdf",
+   "from": "unix.stackexchange.com/q/61320"
+  },
+  {
+   "ws": "pics",
+   "text": "convert jpg images",
+   "want": "ask",
+   "from": "unix.stackexchange.com/q/233892"
+  },
+  {
+   "ws": "plain",
+   "text": "convert .jpg to .txt file",
+   "want": "no || ask",
+   "from": "unix.stackexchange.com/q/546508"
+  },
+  {
+   "ws": "plain",
+   "text": "Convert JPG to A4 PDF without white space on top",
+   "want": "ask || convert IMG_1.jpg,IMG_2.jpg to=pdf || no",
+   "from": "unix.stackexchange.com/q/712712"
+  },
+  {
+   "ws": "audio",
+   "text": "convert wav to flac with tags",
+   "want": "convert song.wav to=flac",
+   "from": "unix.stackexchange.com/q/234165"
+  },
+  {
+   "ws": "audio",
+   "text": "Convert WAV to FLAC while preserving tags",
+   "want": "convert song.wav to=flac",
+   "from": "unix.stackexchange.com/q/549256"
+  },
+  {
+   "ws": "video",
+   "text": "convert video to WebM format?",
+   "want": "convert clip.mp4 to=webm",
+   "from": "unix.stackexchange.com/q/32331"
+  },
+  {
+   "ws": "flac",
+   "text": "How to reduce size of a FLAC file without damaging its quality?",
+   "want": "compress song.flac level=auto|lossless|light || ask",
+   "from": "unix.stackexchange.com/q/214489"
+  },
+  {
+   "ws": "video",
+   "text": "How to reduce size of video with many still images",
+   "want": "compress clip.mp4 level=auto|strong",
+   "from": "unix.stackexchange.com/q/562928"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Create a movie file from a set of pdf files",
+   "want": "no || ask",
+   "from": "avp.stackexchange.com/q/12118"
+  },
+  {
+   "ws": "video",
+   "text": "How to compress videos for a website?",
+   "want": "compress clip.mp4 level=auto|strong",
+   "from": "avp.stackexchange.com/q/16361"
+  },
+  {
+   "ws": "video",
+   "text": "Compress video while keeping details",
+   "want": "compress clip.mp4 level=auto|light|lossless",
+   "from": "avp.stackexchange.com/q/4512"
+  },
+  {
+   "ws": "video",
+   "text": "How do I compress a video and preserve quality in moving areas?",
+   "want": "compress clip.mp4 level=auto|light|lossless || ask",
+   "from": "avp.stackexchange.com/q/28975"
+  },
+  {
+   "ws": "mov",
+   "text": "Compress or convert .mov to lighter format",
+   "want": "ask || compress trip.mov level=auto|strong || convert trip.mov to=mp4|webm",
+   "from": "avp.stackexchange.com/q/2615"
+  },
+  {
+   "ws": "video",
+   "text": "Batch compress a folder of videos",
+   "want": "compress clip.mp4 level=auto|strong",
+   "from": "avp.stackexchange.com/q/15981"
+  },
+  {
+   "ws": "video",
+   "text": "Batch resize videos with \"pan and scan\" cropping",
+   "want": "no || ask",
+   "from": "avp.stackexchange.com/q/5325"
+  },
+  {
+   "ws": "video",
+   "text": "Resize, crop, and trim videos",
+   "want": "no || ask",
+   "from": "avp.stackexchange.com/q/23931"
+  },
+  {
+   "ws": "video",
+   "text": "Convert mp4 to webm without quality loss",
+   "want": "convert clip.mp4 to=webm",
+   "from": "avp.stackexchange.com/q/19590"
+  },
+  {
+   "ws": "video",
+   "text": "how to convert mp4 to divx?",
+   "want": "no || ask",
+   "from": "avp.stackexchange.com/q/16711"
+  },
+  {
+   "ws": "video",
+   "text": "Convert mp4 to webm in a reasonable time",
+   "want": "convert clip.mp4 to=webm",
+   "from": "avp.stackexchange.com/q/35342"
+  },
+  {
+   "ws": "plain",
+   "text": "Convert jpg to video",
+   "want": "no || ask",
+   "from": "avp.stackexchange.com/q/29263"
+  },
+  {
+   "ws": "video",
+   "text": "How to drastically reduce size of very simple video?",
+   "want": "compress clip.mp4 level=strong|auto",
+   "from": "avp.stackexchange.com/q/16638"
+  },
+  {
+   "ws": "pic",
+   "text": "Resize photo before sending it by email?",
+   "want": "ask",
+   "from": "android.stackexchange.com/q/40357"
+  },
+  {
+   "ws": "video",
+   "text": "reduce size of videos",
+   "want": "compress clip.mp4 level=auto|strong",
+   "from": "android.stackexchange.com/q/102504"
+  },
+  {
+   "ws": "pdf",
+   "text": "How can I combine two PDF pages show up on the same page?",
+   "want": "no || ask",
+   "from": "stackoverflow.com/q/535794"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to join multiple PDF pages to a single Page",
+   "want": "no || ask",
+   "from": "stackoverflow.com/q/16119560"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Merge PDF files",
+   "want": "merge contract-v2.pdf,appendix.pdf",
+   "from": "stackoverflow.com/q/3444645"
+  },
+  {
+   "ws": "pdfs3",
+   "text": "Merge / convert multiple PDF files into one PDF",
+   "want": "merge alpha.pdf,beta.pdf,gamma.pdf",
+   "from": "stackoverflow.com/q/2507766"
+  },
+  {
+   "ws": "pdfs3",
+   "text": "Merge pdf files with numerical sort",
+   "want": "merge alpha.pdf,beta.pdf,gamma.pdf || ask",
+   "from": "stackoverflow.com/q/23643274"
+  },
+  {
+   "ws": "plain",
+   "text": "compress JPEGs files to the minimal size without losing too much quality?",
+   "want": "compress IMG_1.jpg,IMG_2.jpg level=auto|strong|light",
+   "from": "stackoverflow.com/q/7261855"
+  },
+  {
+   "ws": "pic",
+   "text": "How to auto-resize an image while maintaining aspect ratio",
+   "want": "ask",
+   "from": "stackoverflow.com/q/3029422"
+  },
+  {
+   "ws": "pdf",
+   "text": "Convert PDF to image with high resolution",
+   "want": "convert thesis.pdf to=jpg|png",
+   "from": "stackoverflow.com/q/6605006"
+  },
+  {
+   "ws": "pdf",
+   "text": "Convert PDF to PNG",
+   "want": "convert thesis.pdf to=png",
+   "from": "stackoverflow.com/q/2869908"
+  },
+  {
+   "ws": "pdf",
+   "text": "Convert PDF to clean SVG?",
+   "want": "no || ask",
+   "from": "stackoverflow.com/q/10288065"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to convert only the first page of the multipage PDF to JPEG?",
+   "want": "convert thesis.pdf to=jpg pages=1",
+   "from": "stackoverflow.com/q/12614801"
+  },
+  {
+   "ws": "video",
+   "text": "convert MP4 to WAV file",
+   "want": "no",
+   "from": "stackoverflow.com/q/61491258"
+  },
+  {
+   "ws": "plain",
+   "text": "How to convert jpg files into png files",
+   "want": "convert IMG_1.jpg,IMG_2.jpg to=png",
+   "from": "stackoverflow.com/q/20975025"
+  },
+  {
+   "ws": "plain",
+   "text": "Convert .jpg to .eps format",
+   "want": "no || ask",
+   "from": "stackoverflow.com/q/5350246"
+  },
+  {
+   "ws": "plain",
+   "text": "Convert jpg to webp",
+   "want": "convert IMG_1.jpg,IMG_2.jpg to=webp",
+   "from": "stackoverflow.com/q/26314508"
+  },
+  {
+   "ws": "audio",
+   "text": "Convert WAV to WMA",
+   "want": "no || ask",
+   "from": "stackoverflow.com/q/64303"
+  },
+  {
+   "ws": "audio",
+   "text": "Convert .wav file to .mp3",
+   "want": "convert song.wav to=mp3",
+   "from": "stackoverflow.com/q/4871968"
+  },
+  {
+   "ws": "video",
+   "text": "How can I convert from mp4 to webm?",
+   "want": "convert clip.mp4 to=webm",
+   "from": "stackoverflow.com/q/9582463"
+  },
+  {
+   "ws": "video",
+   "text": "Convert video to WebM",
+   "want": "convert clip.mp4 to=webm",
+   "from": "stackoverflow.com/q/4649925"
+  },
+  {
+   "ws": "video",
+   "text": "How do i Convert an MP4 (H264,AAC) to WebM with zero quality loss?",
+   "want": "convert clip.mp4 to=webm",
+   "from": "stackoverflow.com/q/52243759"
+  },
+  {
+   "ws": "pdf",
+   "text": "reduce size of pdf",
+   "want": "compress thesis.pdf level=auto|strong",
+   "from": "stackoverflow.com/q/71352295"
+  },
+  {
+   "ws": "video",
+   "text": "How can I rotate a video 180°?",
+   "want": "no || ask",
+   "from": "superuser.com/q/578321"
+  },
+  {
+   "ws": "mov",
+   "text": "How do I rotate video (MOV) file?",
+   "want": "no || ask",
+   "from": "superuser.com/q/174035"
+  },
+  {
+   "ws": "pics",
+   "text": "How to rotate images automatically, based on exif data",
+   "want": "ask || no",
+   "from": "superuser.com/q/36645"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to remove watermark from pdf?",
+   "want": "no || ask",
+   "from": "superuser.com/q/448519"
+  },
+  {
+   "ws": "pdf",
+   "text": "How can I apply a watermark on every page of a PDF file?",
+   "want": "ask",
+   "from": "superuser.com/q/280659"
+  },
+  {
+   "ws": "pdfs",
+   "text": "How to extract and/or remove the last page of a bunch of PDFs?",
+   "want": "ask || remove contract-v2.pdf pages=10 ; remove appendix.pdf pages=3",
+   "from": "superuser.com/q/625565"
+  },
+  {
+   "ws": "word",
+   "text": "How to delete the last page",
+   "want": "no || ask",
+   "from": "superuser.com/q/774362"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Extract first page from multiple PDFs",
+   "want": "keep contract-v2.pdf pages=1 ; keep appendix.pdf pages=1 || ask",
+   "from": "superuser.com/q/207414"
+  },
+  {
+   "ws": "pdf",
+   "text": "Batch PDF first page to PNG",
+   "want": "convert thesis.pdf to=png pages=1",
+   "from": "superuser.com/q/1196413"
+  },
+  {
+   "ws": "pdf",
+   "text": "How do I delete the first page of a PDF?",
+   "want": "remove thesis.pdf pages=1",
+   "from": "superuser.com/q/385042"
+  },
+  {
+   "ws": "deck",
+   "text": "How to extract all images from a PowerPoint presentation?",
+   "want": "pptx-extract-images pitch.pptx || ask",
+   "from": "superuser.com/q/292730"
+  },
+  {
+   "ws": "word",
+   "text": "Remove all images from my word document without losing the data formatting",
+   "want": "no || ask",
+   "from": "superuser.com/q/556349"
+  },
+  {
+   "ws": "deck",
+   "text": "Export PowerPoint to PDF with each animation on a separate slide",
+   "want": "convert pitch.pptx to=pdf || ask || no",
+   "from": "superuser.com/q/75550"
+  },
+  {
+   "ws": "deck",
+   "text": "How can I convert a PowerPoint to plain text?",
+   "want": "convert pitch.pptx to=txt",
+   "from": "superuser.com/q/1128966"
+  },
+  {
+   "ws": "deck",
+   "text": "How can I automatically convert PowerPoint to PDF?",
+   "want": "convert pitch.pptx to=pdf",
+   "from": "superuser.com/q/641471"
+  },
+  {
+   "ws": "deck",
+   "text": "Convert powerpoint to markdown",
+   "want": "no || ask",
+   "from": "superuser.com/q/1081420"
+  },
+  {
+   "ws": "word",
+   "text": "How can I save all images inside in a .docx to TIFF format?",
+   "want": "no || ask",
+   "from": "superuser.com/q/326612"
+  },
+  {
+   "ws": "word",
+   "text": "Vector .docx to vector .pdf?",
+   "want": "convert letter.docx to=pdf || ask",
+   "from": "superuser.com/q/1499626"
+  },
+  {
+   "ws": "mixed",
+   "text": "convert PDF, DOC and DOCX to text",
+   "want": "ask || convert report.docx,scan.pdf to=txt",
+   "from": "superuser.com/q/316157"
+  },
+  {
+   "ws": "word",
+   "text": "Converting .docx to PDF",
+   "want": "convert letter.docx to=pdf",
+   "from": "superuser.com/q/1101008"
+  },
+  {
+   "ws": "csv",
+   "text": "How to batch convert .csv to .xls/xlsx",
+   "want": "convert people.csv to=xlsx",
+   "from": "superuser.com/q/301431"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Merge two PDF files containing even and odd pages of a book",
+   "want": "alternate contract-v2.pdf,appendix.pdf || ask",
+   "from": "superuser.com/q/516612"
+  },
+  {
+   "ws": "video",
+   "text": "How can I merge two mp4 files without losing quality?",
+   "want": "no || ask",
+   "from": "superuser.com/q/43588"
+  },
+  {
+   "ws": "pdfs",
+   "text": "Merge two pdf files side by side",
+   "want": "no || ask",
+   "from": "superuser.com/q/917190"
+  },
+  {
+   "ws": "video",
+   "text": "How to losslessly combine multiple AVI files into a single file?",
+   "want": "no || ask",
+   "from": "superuser.com/q/82183"
+  },
+  {
+   "ws": "pdfs3",
+   "text": "How to batch to combine multiple pdf files?",
+   "want": "merge alpha.pdf,beta.pdf,gamma.pdf",
+   "from": "superuser.com/q/389760"
+  },
+  {
+   "ws": "svg",
+   "text": "How can I convert all .svg files in a directory to .pdf",
+   "want": "no",
+   "from": "superuser.com/q/1392674"
+  },
+  {
+   "ws": "deck",
+   "text": "How can I convert all my slides in Power Point into .jpg pictures?",
+   "want": "convert pitch.pptx to=pdf ; convert pitch.pptx to=jpg || no || ask",
+   "from": "superuser.com/q/84887"
+  },
+  {
+   "ws": "pdf",
+   "text": "High resolution small-size pdf",
+   "want": "ask || compress thesis.pdf level=light|lossless|auto",
+   "from": "ebooks.stackexchange.com/q/875"
+  },
+  {
+   "ws": "pdf",
+   "text": "How to convert scanned pdf to text?",
+   "want": "ocr thesis.pdf || convert thesis.pdf to=txt || ocr thesis.pdf ; convert thesis.pdf to=txt",
+   "from": "ebooks.stackexchange.com/q/1297"
+  },
+  {
+   "ws": "mp3",
+   "text": "How to convert a stereo MP3 to mono MP3",
+   "want": "no || ask",
+   "from": "sound.stackexchange.com/q/27772"
+  },
+  {
+   "ws": "audio",
+   "text": "Any way to batch convert WAV to REX?",
+   "want": "no || ask",
+   "from": "sound.stackexchange.com/q/25829"
+  }
+ ]
+}

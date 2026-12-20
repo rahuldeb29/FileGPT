@@ -13,6 +13,9 @@ import { VERB_LIKE } from "./reader";
 
 const VERB = `(?:${[...VERB_LIKE].join("|")})`;
 const KIND = `(?:${[...new Set([...Object.keys(NOUNS), ...Object.keys(FORMATS)])].join("|")})`;
+const TYPE =
+  "(?:pdf|word|docx|excel|xlsx|csv|tsv|json|xml|yaml|txt|png|jpg|webp|gif|heic|svg|tiff|bmp|mp4|mov|webm|mkv|avi|mp3|wav|flac|ogg|m4a|aac)";
+const SOUND = "(?:mp3|wav|flac|ogg|m4a|aac)";
 const PICTURE = "(?:png|jpg|webp|gif|heic|svg|tiff|bmp)";
 /** The start of an instruction. */
 const START = "(?:^|(?<=(?:^| )(?:[,;.]|and|then|but|so) ))";
@@ -42,16 +45,82 @@ const RULES: [RegExp, Change][] = [
     " ?\\b(?:for free|in bulk|in one go|in one pass|in 1 go|(?:most )?(?:easily|efficiently|properly|correctly|effectively))\\b",
     "",
   ),
-  rule(`${START}(?:batch|bulk|mass) (?=${VERB}\\b)`, ""),
+  rule(
+    " ?\\b(?:recursively|automatically|losslessly (?=lossless)|(?:all )?at once|all at the same time|at the same time)(?= |$)",
+    "",
+  ),
+  rule("\\bdirect from\\b", "from"),
+  rule(
+    `(?<=(?:^|[,;.] |\\b(?:to|and|then|or|can|i|you) ))(?:automated |automatic )?(?:batch|bulk|mass) (?=(?:${VERB}|converting|merging|compressing|resizing|renaming)\\b)`,
+    "",
+  ),
+  // "lossless", said as a manner.
+  rule(`\\blosslessly (${VERB}) ${SOME}${END}`, "$1 $2without losing quality "),
+  rule(`(${VERB}) ${SOME}losslessly${END}`, "$1 $2without losing quality "),
+  // "how to simply …", "how can I maximally …"
+  rule(
+    `(?<=(?:^|\\b(?:to|i|we|you|can) ))(?:simply|quickly|just|actually|really|automatically|conveniently) (?=${VERB}\\b)`,
+    "",
+  ),
+  rule(
+    `\\b(?:maximum|maximally|max|heavily|strongly|aggressively) (${SMALLER}) ${SOME}${END}`,
+    "$1 $2as much as possible ",
+  ),
+  // "JPG to PDF conversion", "PDF to Word conversion software"
+  rule(
+    `(?<=\\S )(?:conversion|converter|convertor|converting)(?: (?:software|tool|app|program|utility))?${END}`,
+    "",
+  ),
+  rule(
+    `${START}(merg|combin|convert|compress|split|rotat|resiz|crop|extract|delet|remov|insert)(?:ing|e of|ion of|sion of|ing of) (?=\\S)`,
+    (stem) =>
+      ({
+        merg: "merge",
+        combin: "combine",
+        rotat: "rotate",
+        resiz: "resize",
+        delet: "delete",
+        remov: "remove",
+      })[stem] ?? stem,
+  ),
   // "How do I …", "is there a way to …"
   rule(
-    `^(?:(?:what is|what's) the (?:best|easiest|fastest|quickest|simplest) way (?:to|of)|(?:is there|there is) (?:a|any|an easy) way to|is it possible to|looking for a way to|(?:(?:i )?(?:am|i'm) )?(?:trying|looking|hoping) to|how (?:to|do i|do we|do you|would i|should i|does one)|how|can|could|be able to|able to) (?=(?:not )?${VERB}\\b)`,
+    `^(?:(?:(?:what is|what's) )?(?:the )?(?:best|easiest|fastest|quickest|simplest|easy|quick|simple) way (?:to|of|for)|(?:is there|there is) (?:a|an|any)(?: (?:free|easy|quick|simple|fast|good|simpler|better))? way (?:to|of)|is it possible to|looking for a way to|(?:(?:i )?(?:am|i'm) )?(?:trying|looking|hoping) to|how (?:to|do i|do we|do you|would i|should i|does one)|how|can|could|be able to|able to) (?=(?:not )?${VERB}\\b)`,
     "",
   ),
   rule(
-    `(?<!into )\\b(?:multiple|several|many|various|(?:2|one) or more|an? (?:bunch|number|series|set|directory|folder|batch|pile|lot) (?:full )?of|lots of) (?=(?:\\S+ )?${KIND}s\\b)`,
+    `(?<!into )\\b(?:multiple|several|many|various|(?:2|one) or more|an? (?:bunch|number|series|set|directory|folder|batch|pile|lot) (?:full )?of|lots of|hundreds of|dozens of|thousands of|\\d{3,}) (?=(?:\\S+ )?(?:${KIND}s|${TYPE}|office documents)\\b)`,
     "",
   ),
+  // "image PNG", "an m4a sound file", "Word document": one thing said twice.
+  rule(`\\bimages? (?=${PICTURE}\\b)`, ""),
+  rule(`\\b(${SOUND}) (?:audio|sound|music|song)(?= |$)`, "$1"),
+  rule(
+    "\\b(?:microsoft|ms) (?=(?:office|word|excel|powerpoint|presentation)\\b)",
+    "",
+  ),
+  rule("\\b(?:a )?valid (?=(?:json|csv|xml|yaml|pdf)\\b)", ""),
+  rule(
+    "\\b(?:iphone|ipad|android|mac|windows|web|browser|whatsapp|tv) (?:playable|compatible|friendly|ready|supported) (?=\\S)",
+    "",
+  ),
+  // "screenshots in PNG to JPG", "audio from OGG to MP3", "images from JPEG to PNG"
+  rule(
+    `\\b(?:images?|files?|screenshots?|photos?|pictures?|audio|sound|music|videos?|documents?)(?: files?)? (?:in|from) (${TYPE})s? (?:format )?(?=(?:to|into) )`,
+    "$1s ",
+  ),
+  // "video files, i.e. MKV to MP4"
+  rule(
+    `\\b(?:images?|files?|audio|videos?|documents?)(?: files?)? (?:, )?(?:i ?[.]? ?e|e ?[.]? ?g|for example|such as|like)(?: [.:,])* (${TYPE})s? (?=(?:to|into) )`,
+    "$1s ",
+  ),
+  // A remark about the file in brackets: "my PDF (two pages) to …"
+  rule(
+    `(?<=\\b${KIND}s? ), \\d+ (?:pages?|slides?|images?) ,? ?(?=(?:to|into|under|below|so) )`,
+    "",
+  ),
+  rule("(?<=\\S) , (?=(?:with|using|via) ocr\\b)", " "),
+
   rule(
     ` ?\\b(?:in|from|inside|within) (?:a|the|this|my|one|the same) (?:directory|folder)(?= |$)`,
     "",
@@ -96,6 +165,42 @@ const RULES: [RegExp, Change][] = [
     "compress $1",
   ),
   rule(`^(?:an? )?(${KIND})(?: files?)? splitter(?= ?$)`, "split $1"),
+  // "JPG to PDF" is about every JPG.
+  rule(`${START}(${TYPE}) (to|into) (?=${TYPE}${END})`, "$1s $2 "),
+  rule(`\\b(to|into|as) (${TYPE}) (?:images?|videos?|audio)${END}`, "$1 $2"),
+  rule(
+    `\\b(${TYPE}) and (${TYPE}) (?:images|files|videos|documents|pictures)(?= |$)`,
+    "$1s and $2s",
+  ),
+  rule("\\bscreen (?:recording|capture|record)(s|'s)?(?= |$)", "video$1"),
+  rule(
+    `(?<=\\b(?:${SMALLER.slice(3)} (?:(?!and |then |[,;.] )\\S+ )*?\\S+)'s (?:file ?)?size(?= |$)`,
+    "",
+  ),
+  rule(`\\b(${VERB}) or \\1\\b`, "$1"),
+  rule(`\\b(${KIND}) \\1(?= |$|s)`, "$1"),
+  // "Export to CSV from Excel"
+  rule(
+    `${START}(convert|export|save) (?:to|as) (${TYPE}) from (?:an? |the |my )?(${TYPE})${END}`,
+    "$1 $3s to $2",
+  ),
+  rule("\\btransform (?=[^,;.]+ (?:to|into) )", "convert "),
+  rule(
+    "(?<=\\b(?:remove|delete|cut|take out) [^,;.]+?) (?:[,;.] )?and (?:then )?(?:glue|put|stitch|join|stick|merge)(?: (?:it|them|the rest|everything))? back together(?: again)?",
+    "",
+  ),
+  rule(
+    "\\bin the (?:correct|right|proper|same|original|given|displayed|listed) order\\b",
+    "in this order",
+  ),
+  rule(
+    "\\b(?:with(?:out)?) (?:much|any|significant|noticeable|visible|major|big)(?: (?:quality))? loss(?: of quality| in quality)?\\b",
+    "without losing quality",
+  ),
+  rule(
+    "(?<=\\b(?:merge|combine|join) [^,;.]+?) into (?:a |the )?(?:larger|bigger|big|large|long|longer|single|combined|whole|complete) (?=(?:document|file|pdf|word|presentation|spreadsheet)\\b)",
+    " into one ",
+  ),
   // One document out of several files.
   rule(
     "(?:\\b(?:a|an|one|1|single) )*\\b(?:multi ?paged?|multiple page|many page) (?=(?:pdf|document)\\b)",
@@ -163,6 +268,7 @@ const RULES: [RegExp, Change][] = [
     `${START}(?:(?:this|it|that|the) )?(?:${KIND} )?(?:has|needs|have|got|is going|will have|must) (?:to )?(?:go|be sent|be emailed|be uploaded|be shared|be submitted|be posted)(?: (?:(?!and|then|so|keep|make)[a-z]+)){0,4}? ${CHANNEL} (?:, )?(?:so |and )?(?=\\S)`,
     "",
   ),
+  rule(`(?<=\\S) (?:to|for) print(?:ing)?${END}`, ""),
   rule(` ?\\bbefore (?:i|we) ${SEND}\\b(?: (?!and |then |so )[a-z]+)*`, ""),
   rule(
     ` ?\\bbefore ${SENDING}\\b(?: (?:it|this|them|that|these|online|the [a-z]+|to [a-z]+(?: [a-z]+)?))*`,
@@ -273,7 +379,7 @@ const RULES: [RegExp, Change][] = [
   ),
   // Formats.
   rule(
-    `(?<=\\b(?:convert|change|turn|export) )(${PICTURE}|pdf|docx|word|csv|json) (?=(?:files? )?(?:to|into) )`,
+    `(?<=\\b(?:convert|change|turn|export) )(?:an? )?(${TYPE}) (?=(?:files? )?(?:to|into) )`,
     "$1s ",
   ),
   rule(" ?\\b(?:back )?to me\\b(?: back)?", ""),
