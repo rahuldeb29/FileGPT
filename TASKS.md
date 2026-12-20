@@ -1,4 +1,11 @@
-# FileForge — tasks
+# FileGPT — tasks
+
+## Premium workspace release
+
+- [x] 1. Confirmed premium-workspace at 5e2b01f. Preserved the UI and media changes. Removed the temporary parser diagnostic after inspection.
+- [x] 2. Restored navigation, command palette, tool directory, composer and file suggestions. TypeScript and focused lint pass. Checked Chromium at 1366 and 390 px, keyboard filename selection and dark attachments.
+- [ ] Next, fix PDF fit after draft expansion and integrate document panels.
+- [ ] Finish the document workspace and compression experience, then score saved model answers, verify media reuse, run visual and functional QA and review deployment.
 
 ## 2026-12-20 · Conversational reliability
 
@@ -39,7 +46,8 @@
 - [x] Added typed workflow preflight, scoped filenames, exclusions and recovery. Verified an eight-page intermediate download after a failed size target, mixed DOCX/XLSX/PDF merge and compression, PDF page extraction to editable Word, and editable slide pictures through the browser and both MCP transports.
 - [x] Animated committed PDF and PPTX organizer changes. Verified exported order, including the 54-slide case. Unzipped and decoded a 300 × 250 WebP with transparent background and opaque subject after four chained image operations. Checked home widths from 320 to 1440 px and inspected light, dark and mobile captures in `qa/live-*.png`.
 - [x] Production build generated 79 pages. Lint, typecheck, 642 Vitest tests, PDF edit and Word integration scripts, MCP stdio and HTTP, and 45 distinct production Chromium cases passed across the main run and reruns. Updated one obsolete Run-button assertion. Node PDF.js reported standard-font configuration warnings. The full browser matrix and independent desktop Office rendering were not rerun.
-- [ ] Next, wire `PdfEditor.replace()` in `src/app/components/PdfEditor.tsx` to measured text spans, emit the committed replacement only after the reopened export passes validation, and verify animated selection, reduced motion and reopened text in `tests/e2e/documents.spec.ts`. Further adapter and comparison coverage is listed in TOOL_STATUS.md.
+- [x] 2. Restored navigation, command palette, tool directory, composer and file suggestions. TypeScript and focused lint pass. Checked Chromium at 1366 and 390 px, keyboard filename selection and dark attachments.
+- [ ] Next, fix PDF fit after draft expansion and integrate document panels.
 
 ## 2026-12-13 · Unified workspace
 

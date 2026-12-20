@@ -36,9 +36,9 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       aria-label="Dark theme"
       title={dark ? "Switch to light mode" : "Switch to dark mode"}
       data-testid="theme-toggle"
-      className={`inline-flex size-10 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-paper hover:text-ink ${className}`}
+      className={"forge-icon " + className}
     >
-      {dark ? <SunIcon size={19} /> : <MoonIcon size={19} />}
+      {dark ? <SunIcon size={18} /> : <MoonIcon size={18} />}
     </button>
   );
 }

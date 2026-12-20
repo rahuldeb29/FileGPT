@@ -6,15 +6,18 @@ import { useEffect, useRef, useState } from "react";
 import { ALL_TOOLS, POPULAR_TOOLS } from "../catalog";
 import { HashLink } from "./HashLink";
 import { usePathname } from "next/navigation";
-import { ChevronDownIcon, CrossIcon, MenuIcon } from "./icons";
+import {
+  ChevronDownIcon,
+  CrossIcon,
+  MenuIcon,
+  PlugIcon,
+  SettingsIcon,
+} from "./icons";
 import { MegaMenu, MenuTool } from "./MegaMenu";
 import { SearchDialog } from "./SearchDialog";
 import { ThemeToggle } from "./ThemeToggle";
 
 type MenuId = "all" | null;
-
-const link =
-  "inline-flex h-10 items-center gap-1 rounded-lg px-3 text-[15px] font-medium whitespace-nowrap text-ink-soft transition-colors hover:bg-paper hover:text-ink";
 
 export function Navbar() {
   const path = usePathname();
@@ -62,11 +65,11 @@ export function Navbar() {
         }
       }}
       onClick={() => setMenu((m) => (m === id ? null : id))}
-      className={`${link} ${menu === id ? "bg-paper text-ink" : ""}`}
+      className="nav-link"
     >
       {label}
       <ChevronDownIcon
-        size={16}
+        size={14}
         className={`transition-transform ${menu === id ? "rotate-180" : ""}`}
       />
     </button>
@@ -91,50 +94,50 @@ export function Navbar() {
       ref={headerRef}
       className="forge-bar sticky top-0 z-40 border-b border-line"
     >
-      <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-2 px-4 sm:px-6">
-        <Link
-          href="/"
-          className="mr-2 flex shrink-0 items-center gap-2 rounded-lg text-ink xl:mr-4"
-          aria-label="FileGPT home"
-        >
-          <FileGptLogo
-            width={128}
-            className="w-24 min-[380px]:w-28 sm:w-[122px]"
-          />
+      <div className="forge-toolbar">
+        <Link href="/" className="brand" aria-label="FileGPT home">
+          <FileGptLogo width={110} className="w-[104px]" />
         </Link>
 
         <nav
           aria-label="Primary"
-          className="hidden min-w-0 items-center gap-1 lg:flex"
+          className="hidden min-w-0 items-center gap-0.5 lg:flex"
         >
           <Link
             href="/"
-            className={link}
+            className="nav-link"
             aria-current={path === "/" ? "page" : undefined}
           >
             Workspace
           </Link>
           {trigger("all", "All Tools")}
-          <HashLink href="/#workflows" onClick={openWorkflows} className={link}>
+          <HashLink
+            href="/#workflows"
+            onClick={openWorkflows}
+            className="nav-link"
+          >
             Workflows
           </HashLink>
           <Link
             href="/assistant"
-            className={link}
+            className="nav-link"
             aria-current={path === "/assistant" ? "page" : undefined}
           >
             Assistant
           </Link>
         </nav>
 
-        <div className="flex flex-1 items-center gap-0">
+        <div className="ml-auto flex items-center gap-1">
           <Link
             href="/mcp"
             data-testid="nav-mcp"
             aria-current={path === "/mcp" ? "page" : undefined}
-            className={link + " ml-auto lg:ml-0 lg:mr-auto"}
+            className="nav-link nav-mcp"
           >
-            MCP<span className="hidden sm:inline"> Integrations</span>
+            <PlugIcon size={16} />
+            <span>
+              MCP<span className="hidden sm:inline"> Integrations</span>
+            </span>
           </Link>
           <SearchDialog />
           <ThemeToggle />
@@ -145,53 +148,65 @@ export function Navbar() {
             className="forge-icon"
             onClick={() => prefs.current?.showModal()}
           >
-            <Sliders />
+            <SettingsIcon size={18} />
           </button>
           <dialog
             aria-label="Workspace settings"
             ref={prefs}
-            className="m-auto w-80 rounded-2xl border border-line bg-surface p-5 text-ink shadow-xl"
+            className="panel m-auto w-[min(25rem,calc(100vw-2rem))]"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) e.currentTarget.close();
+            }}
           >
-            <div className="flex items-center justify-between">
-              <strong>Settings</strong>
+            <div className="panel-title">
+              <h2>Settings</h2>
               <button
                 aria-label="Close settings"
                 className="forge-icon"
                 onClick={() => prefs.current?.close()}
               >
-                <CrossIcon size={18} />
+                <CrossIcon size={16} />
               </button>
             </div>
-            <div className="flex items-center justify-between py-3 text-sm">
-              Dark mode
-              <ThemeToggle />
+            <div className="grouped settings">
+              <div>
+                <span>Dark mode</span>
+                <ThemeToggle />
+              </div>
+              <label>
+                <span>
+                  Playback
+                  <small>
+                    Live shows each change as it happens, Fast shortens it and
+                    Instant goes straight to the result. The file is the same.
+                  </small>
+                </span>
+                <select
+                  className="mac-btn h-8 pl-3"
+                  aria-label="Default playback"
+                  key={path}
+                  ref={(el) => {
+                    if (el)
+                      el.value = localStorage.getItem("forge.mode") || "Live";
+                  }}
+                  onChange={(e) => {
+                    localStorage.setItem("forge.mode", e.target.value);
+                    window.dispatchEvent(new Event("forge-mode"));
+                  }}
+                >
+                  <option>Live</option>
+                  <option>Fast</option>
+                  <option>Instant</option>
+                </select>
+              </label>
             </div>
-            <label className="flex items-center justify-between text-sm">
-              Default playback
-              <select
-                className="rounded-lg border border-line bg-paper p-2"
-                key={path}
-                ref={(el) => {
-                  if (el)
-                    el.value = localStorage.getItem("forge.mode") || "Live";
-                }}
-                onChange={(e) => {
-                  localStorage.setItem("forge.mode", e.target.value);
-                  window.dispatchEvent(new Event("forge-mode"));
-                }}
-              >
-                <option>Live</option>
-                <option>Fast</option>
-                <option>Instant</option>
-              </select>
-            </label>
           </dialog>
           <button
             type="button"
             onClick={() => drawerRef.current?.showModal()}
             aria-label="Open menu"
             data-testid="menu-open"
-            className="inline-flex size-10 items-center justify-center rounded-lg text-ink-soft hover:bg-paper hover:text-ink lg:hidden"
+            className="forge-icon lg:hidden"
           >
             <MenuIcon size={20} />
           </button>
@@ -209,63 +224,67 @@ export function Navbar() {
       <dialog
         ref={drawerRef}
         aria-label="Menu"
-        className="ml-auto h-dvh max-h-none w-[min(22rem,100vw)] border-l border-line bg-surface p-0 text-ink"
+        className="drawer ml-auto h-dvh max-h-none w-[min(20rem,100vw)] border-l border-line bg-surface p-0 text-ink"
         onClick={(e) => {
           if (e.target === drawerRef.current) closeDrawer();
         }}
       >
-        <div className="flex h-16 items-center justify-between border-b border-line px-4">
-          <span className="font-bold">Menu</span>
+        <div className="flex h-13 items-center justify-between border-b border-line pr-2 pl-5">
+          <span className="font-semibold">Menu</span>
           <div className="flex items-center gap-1">
             <ThemeToggle />
             <button
               type="button"
               onClick={closeDrawer}
               aria-label="Close menu"
-              className="inline-flex size-10 items-center justify-center rounded-lg hover:bg-paper"
+              className="forge-icon"
             >
-              <CrossIcon size={20} />
+              <CrossIcon size={18} />
             </button>
           </div>
         </div>
         <nav aria-label="Mobile" className="flex flex-col gap-0.5 p-3">
-          <Link href="/" className={link} onClick={closeDrawer}>
+          <Link href="/" className="nav-link" onClick={closeDrawer}>
             Workspace
           </Link>
-          <HashLink href="/#tools" onClick={closeDrawer} className={link}>
+          <HashLink href="/#tools" onClick={closeDrawer} className="nav-link">
             All Tools
           </HashLink>
-          <HashLink href="/#merge" onClick={closeDrawer} className={link}>
+          <HashLink href="/#merge" onClick={closeDrawer} className="nav-link">
             Merge
           </HashLink>
-          <HashLink href="/#compress" onClick={closeDrawer} className={link}>
+          <HashLink
+            href="/#compress"
+            onClick={closeDrawer}
+            className="nav-link"
+          >
             Compress
           </HashLink>
-          <HashLink href="/#convert" onClick={closeDrawer} className={link}>
+          <HashLink href="/#convert" onClick={closeDrawer} className="nav-link">
             Convert
           </HashLink>
-          <HashLink href="/#edit" onClick={closeDrawer} className={link}>
+          <HashLink href="/#edit" onClick={closeDrawer} className="nav-link">
             Edit
           </HashLink>
-          <Link href="/assistant" onClick={closeDrawer} className={link}>
+          <Link href="/assistant" onClick={closeDrawer} className="nav-link">
             Assistant
           </Link>
-          <HashLink href="/#workflows" onClick={openWorkflows} className={link}>
+          <HashLink
+            href="/#workflows"
+            onClick={openWorkflows}
+            className="nav-link"
+          >
             Workflows
           </HashLink>
-          <Link
-            href="/mcp"
-            onClick={closeDrawer}
-            className={`${link} font-semibold text-ink`}
-          >
+          <Link href="/mcp" onClick={closeDrawer} className="nav-link">
             MCP Integrations
           </Link>
         </nav>
         <div className="border-t border-line p-3">
-          <p className="px-2 pb-2 text-xs font-semibold tracking-wide text-muted uppercase">
+          <p className="px-2.5 pb-1.5 text-[13px] font-semibold text-muted">
             Popular tools
           </p>
-          <ul className="space-y-0.5">
+          <ul>
             {POPULAR_TOOLS.map((t) => (
               <li key={t.slug}>
                 <MenuTool tool={t} onNavigate={closeDrawer} />
@@ -275,25 +294,5 @@ export function Navbar() {
         </div>
       </dialog>
     </header>
-  );
-}
-
-export function Sliders() {
-  return (
-    <svg
-      aria-hidden
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-    >
-      <path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9" />
-      <circle cx="8" cy="6" r="2" />
-      <circle cx="16" cy="12" r="2" />
-      <circle cx="10" cy="18" r="2" />
-    </svg>
   );
 }

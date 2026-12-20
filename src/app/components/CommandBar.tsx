@@ -1,8 +1,23 @@
 "use client";
-import { useState, useEffect, useRef, useMemo, useDeferredValue } from "react";
+import {
+  useState,
+  useEffect,
+  useId,
+  useRef,
+  useMemo,
+  useDeferredValue,
+} from "react";
+import { categoryForFile } from "../catalog";
 import { ToolIcon } from "./ToolIcon";
 import { UniversalDropzone } from "./UniversalDropzone";
-import { Sliders } from "./Navbar";
+import {
+  AlertIcon,
+  AttachIcon,
+  DownloadIcon,
+  MentionIcon,
+  SettingsIcon,
+  StopIcon,
+} from "./icons";
 import { ingestFiles } from "@/lib/ingest";
 import { defaults, type Mode } from "@/lib/playback";
 import { parseCommand, type Plan } from "@/core/assistant";
@@ -27,6 +42,20 @@ export type Run = (
   reading: Ready,
 ) => void | Promise<void>;
 const NOTHING: Context = { files: [] };
+
+/** File names that could complete the `@name` being typed, best matches first. */
+function completions(text: string, files: readonly string[]): string[] {
+  const part = text.match(/@"?([^@"\n]*)$/)?.[1].toLowerCase();
+  if (part === undefined) return [];
+  const names = [...new Set(files)].filter(
+    (n) => n.toLowerCase().includes(part) && n.toLowerCase() !== part,
+  );
+  const starts = (n: string) => n.toLowerCase().startsWith(part);
+  return [...names.filter(starts), ...names.filter((n) => !starts(n))].slice(
+    0,
+    8,
+  );
+}
 
 export function CommandBar({
   run,
@@ -107,7 +136,25 @@ export function CommandBar({
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, [text]);
-  const mention = text.match(/@([^@\n]*)$/)?.[1];
+  // The list belongs to the text it was opened for, so any edit reopens or moves it.
+  const list = useId();
+  const [picker, pickAt] = useState({ text: "", at: 0, closed: false });
+  const names = completions(text, files);
+  const at = picker.text === text ? Math.min(picker.at, names.length - 1) : 0;
+  const choosing = names.length > 0 && !(picker.text === text && picker.closed);
+  useEffect(() => {
+    if (choosing)
+      document.getElementById(list + at)?.scrollIntoView({ block: "nearest" });
+  }, [choosing, list, at]);
+  function mention(name: string) {
+    set(
+      text.slice(0, text.lastIndexOf("@")) +
+        "@" +
+        (name.includes(" ") ? JSON.stringify(name) : name) +
+        " ",
+    );
+    area.current?.focus();
+  }
   const submission = useRef(0);
   const sent = useRef(false);
   useEffect(() => {
@@ -235,6 +282,9 @@ export function CommandBar({
             aria-keyshortcuts="Enter Shift+Enter"
             enterKeyHint="send"
             aria-label="FileGPT Assistant"
+            aria-autocomplete={files.length ? "list" : undefined}
+            aria-controls={choosing ? list : undefined}
+            aria-activedescendant={choosing ? list + at : undefined}
             placeholder={
               placeholder ?? "What would you like to do with your files?"
             }
@@ -246,11 +296,24 @@ export function CommandBar({
               }
             }}
             onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
+              if (e.nativeEvent.isComposing) return;
+              if (choosing) {
+                const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+                if (step || ["Enter", "Tab", "Escape"].includes(e.key)) {
+                  e.preventDefault();
+                  if (step)
+                    pickAt({
+                      text,
+                      at: (at + step + names.length) % names.length,
+                      closed: false,
+                    });
+                  else if (e.key === "Escape")
+                    pickAt({ text, at, closed: true });
+                  else mention(names[at]);
+                  return;
+                }
+              }
+              if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 form.current?.requestSubmit();
               }
@@ -262,28 +325,37 @@ export function CommandBar({
             }}
             maxLength={MAX_INSTRUCTION}
           />
-          {mention !== undefined &&
-            files
-              .filter((n) => n.toLowerCase().startsWith(mention.toLowerCase()))
-              .map((name, i) => (
-                <button
-                  type="button"
-                  className="mac-btn m-1 px-3 py-1 text-sm break-all"
-                  key={i}
-                  onClick={() => {
-                    set(
-                      text.slice(0, text.lastIndexOf("@")) +
-                        "@" +
-                        (name.includes(" ") ? JSON.stringify(name) : name) +
-                        " ",
-                    );
-                    area.current?.focus();
+          {choosing && (
+            <ul
+              id={list}
+              role="listbox"
+              aria-label="Files"
+              className="mention-list"
+            >
+              {names.map((name, i) => (
+                <li
+                  key={name}
+                  id={list + i}
+                  role="option"
+                  aria-selected={i === at}
+                  style={
+                    {
+                      "--file-tint": `var(--color-cat-${categoryForFile(undefined, name) ?? "images"})`,
+                    } as React.CSSProperties
+                  }
+                  onPointerMove={() => {
+                    if (i !== at) pickAt({ text, at: i, closed: false });
                   }}
+                  // Keep the caret in the text while choosing with a pointer.
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => mention(name)}
                 >
-                  @{name}
-                </button>
+                  {name}
+                </li>
               ))}
-          <div className="flex items-center gap-1">
+            </ul>
+          )}
+          <div className="composer-bar">
             {add && (
               <button
                 type="button"
@@ -292,24 +364,28 @@ export function CommandBar({
                 className="attach-button"
                 onClick={add}
               >
-                <svg
-                  width="19"
-                  height="19"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  aria-hidden
-                >
-                  <path d="m20 11-8.3 8.3a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7L9 16.4a2 2 0 0 1-2.8-2.8l8-8" />
-                </svg>
+                <AttachIcon size={17} />
                 Attach
+              </button>
+            )}
+            {!!files.length && (
+              <button
+                type="button"
+                aria-label="Reference file"
+                title="Mention a file by name"
+                className="forge-icon"
+                onClick={() => {
+                  set(text + (text && !/\s$/.test(text) ? " @" : "@"));
+                  area.current?.focus();
+                }}
+              >
+                <MentionIcon size={18} />
               </button>
             )}
             <button
               type="button"
               aria-label="Assistant settings"
+              title="Settings"
               className="forge-icon"
               onClick={() =>
                 document
@@ -319,29 +395,16 @@ export function CommandBar({
                   ?.click()
               }
             >
-              <Sliders />
+              <SettingsIcon size={18} />
             </button>
-            {!!files.length && (
-              <button
-                type="button"
-                aria-label="Reference file"
-                className="forge-icon text-lg"
-                onClick={() => {
-                  set(text + (text && !/\s$/.test(text) ? " @" : "@"));
-                  area.current?.focus();
-                }}
-              >
-                @
-              </button>
-            )}
-            <span className="flex-1" />
-            <span className="command-hint hidden text-xs text-muted md:inline">
-              Shift + Enter for a new line
+            <span className="command-hint">
+              <kbd>Enter</kbd> to send, <kbd>Shift Enter</kbd> for a new line
             </span>
             {controls ??
               (add && (
                 <select
                   aria-label="Playback speed"
+                  title="Live shows each change, Fast shortens it, Instant goes straight to the result"
                   value={mode}
                   onChange={(e) => {
                     const next = e.target.value as Mode;
@@ -358,7 +421,9 @@ export function CommandBar({
               <button
                 type="button"
                 aria-label="Stop processing"
+                title="Stop"
                 className="forge-send"
+                data-stop
                 onClick={() => {
                   submission.current++;
                   wait(false);
@@ -368,26 +433,28 @@ export function CommandBar({
                   );
                 }}
               >
-                ■
+                <StopIcon size={22} />
               </button>
             ) : (
               <button
                 data-testid="command-run"
                 aria-label="Send instruction"
+                title="Send"
                 disabled={disabled || busy || !text.trim()}
                 className="forge-send"
               >
                 <svg
-                  width="21"
-                  height="21"
+                  width="18"
+                  height="18"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
-                  strokeWidth="2"
+                  strokeWidth="2.4"
                   fill="none"
                   strokeLinecap="round"
                   strokeLinejoin="round"
+                  aria-hidden
                 >
-                  <path d="M12 21V3m-7 7 7-7 7 7" />
+                  <path d="M12 20V4m-6.5 6.5L12 4l6.5 6.5" />
                 </svg>
               </button>
             )}
@@ -425,7 +492,7 @@ export function CommandBar({
                 <button
                   type="button"
                   key={option.value}
-                  className="mac-btn min-h-10 px-3"
+                  className="mac-btn min-h-9 px-3.5"
                   onClick={() => {
                     answers.current = {
                       ...answers.current,
@@ -481,17 +548,15 @@ export function CommandBar({
         </p>
       )}
       {error && !stopped?.missed && (
-        <p
-          role="alert"
-          className="mt-2 rounded-xl bg-bad-soft p-3 text-sm text-bad"
-        >
+        <p role="alert" className="notice mt-2.5 bg-bad-soft text-bad">
+          <AlertIcon size={18} />
           {error}
         </p>
       )}
       {recovery.length > 0 && (
-        <div className="mt-2 space-y-2 rounded-xl bg-warn-soft p-3 text-sm text-warn">
+        <div className="mt-2.5 space-y-2 rounded-xl bg-warn-soft p-3.5 text-sm text-warn">
           <strong>
-            {stopped?.missed ? "Limit not reached" : "Last available output"}
+            {stopped?.missed ? "Limit not reached" : "Last completed step"}
           </strong>
           {stopped?.missed ? (
             <p role="alert">{stopped.message}</p>
@@ -504,7 +569,7 @@ export function CommandBar({
           {recovery.map((file, i) => (
             <button
               type="button"
-              className="mac-btn block wrap-anywhere px-3 py-2 font-semibold"
+              className="mac-btn flex items-center gap-2 wrap-anywhere px-3 py-2 text-left font-semibold"
               key={i}
               data-testid="recovered-download"
               onClick={() => {
@@ -517,7 +582,8 @@ export function CommandBar({
                 }
               }}
             >
-              Download {file.name} · {formatBytes(file.size)}
+              <DownloadIcon size={17} className="shrink-0" />
+              Download {file.name} ({formatBytes(file.size)})
             </button>
           ))}
           {accept && stopped?.outcome && (

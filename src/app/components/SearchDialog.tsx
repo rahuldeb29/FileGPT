@@ -1,29 +1,100 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   AVAILABLE_TOOLS,
   POPULAR_TOOLS,
   categoryLabel,
   searchTools,
 } from "../catalog";
-import { SearchIcon } from "./icons";
+import {
+  BoltIcon,
+  MoonIcon,
+  PlugIcon,
+  SearchIcon,
+  SettingsIcon,
+  UploadIcon,
+} from "./icons";
 import { MenuTool } from "./MegaMenu";
 
+interface Action {
+  readonly label: string;
+  /** Other words that should find it. */
+  readonly words: string;
+  readonly icon: React.ReactNode;
+  readonly href?: string;
+  run?(): void;
+}
+
+const press = (selector: string) =>
+  document.querySelector<HTMLElement>(selector)?.click();
+
+const ACTIONS: readonly Action[] = [
+  {
+    label: "Choose files",
+    words: "open add upload attach browse",
+    icon: <UploadIcon size={16} />,
+    run() {
+      const picker = document.querySelector<HTMLElement>(
+        "#workbench input[type=file]",
+      );
+      if (picker) picker.click();
+      else press("header a.brand");
+    },
+  },
+  {
+    label: "Switch between light and dark",
+    words: "theme mode appearance night",
+    icon: <MoonIcon size={16} />,
+    run: () => press("header [data-testid=theme-toggle]"),
+  },
+  {
+    label: "Open settings",
+    words: "preferences playback live fast instant",
+    icon: <SettingsIcon size={16} />,
+    run: () => press("header [aria-label=Settings]"),
+  },
+  {
+    label: "FileGPT Assistant",
+    words: "chat ask command request",
+    icon: <BoltIcon size={16} />,
+    href: "/assistant",
+  },
+  {
+    label: "MCP Integrations",
+    words: "connect claude codex client server",
+    icon: <PlugIcon size={16} />,
+    href: "/mcp",
+  },
+];
+
+const noop = () => () => {};
+
 /**
- * Global tool search (Ctrl/⌘ K). A native modal <dialog>, so focus trapping, Escape and the
+ * Tool and action search (Ctrl/⌘ K). A native modal <dialog>, so focus trapping, Escape and the
  * backdrop come from the browser.
  */
 export function SearchDialog() {
   const ref = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, highlight] = useState(0);
-  const results = query.trim()
+  const shortcut = useSyncExternalStore(
+    noop,
+    () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"),
+    () => "Ctrl K",
+  );
+  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const tools = words.length
     ? searchTools(query, AVAILABLE_TOOLS)
     : POPULAR_TOOLS;
+  const actions = ACTIONS.filter((a) =>
+    words.every((w) => (a.label + " " + a.words).toLowerCase().includes(w)),
+  );
+  const total = tools.length + actions.length;
   const move = (index: number) => {
-    if (!results.length) return;
-    const next = (index + results.length) % results.length;
+    if (!total) return;
+    const next = (index + total) % total;
     highlight(next);
     document
       .getElementById("match-" + next)
@@ -49,25 +120,32 @@ export function SearchDialog() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const option = (index: number) => ({
+    id: "match-" + index,
+    role: "option" as const,
+    "aria-selected": index === active,
+    onPointerMove: () => highlight(index),
+  });
+
   return (
     <>
       <button
         type="button"
         onClick={open}
         data-testid="search-open"
-        title="Search tools (Ctrl K)"
+        title={`Search tools (${shortcut})`}
         aria-label="Search tools"
-        className="inline-flex size-10 items-center justify-center gap-2 rounded-lg text-ink-soft transition-colors hover:bg-paper hover:text-ink"
+        className="forge-icon search-open"
       >
-        <SearchIcon size={18} className="shrink-0" />
-        <span className="hidden xl:inline">Search</span>
-        <kbd className="ml-auto hidden xl:inline">Ctrl K</kbd>
+        <SearchIcon size={17} />
+        <span>Search</span>
+        <kbd>{shortcut}</kbd>
       </button>
 
       <dialog
         ref={ref}
         aria-label="Search tools"
-        className="m-auto mt-[12vh] w-[min(36rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-0 text-ink shadow-lift"
+        className="palette"
         onClick={(e) => {
           if (e.target === ref.current) close();
         }}
@@ -77,12 +155,13 @@ export function SearchDialog() {
             e.preventDefault();
             // Follow the link through the same file-preserving handler as pointer selection.
             ref.current
-              ?.querySelector<HTMLAnchorElement>("#match-" + active + " a")
+              ?.querySelector<HTMLElement>(
+                `#match-${active} :is(a, button:not(:disabled))`,
+              )
               ?.click();
           }}
-          className="flex items-center gap-2 border-b border-line px-4"
         >
-          <SearchIcon size={18} className="shrink-0 text-muted" />
+          <SearchIcon size={19} />
           <label htmlFor="global-search" className="sr-only">
             Search tools
           </label>
@@ -93,9 +172,7 @@ export function SearchDialog() {
             value={query}
             aria-controls="search-results"
             aria-autocomplete="list"
-            aria-activedescendant={
-              results.length ? "match-" + active : undefined
-            }
+            aria-activedescendant={total ? "match-" + active : undefined}
             onKeyDown={(event) => {
               if (event.key === "Escape" && !event.nativeEvent.isComposing) {
                 // Native search fields otherwise consume the first Escape to clear the query.
@@ -113,55 +190,67 @@ export function SearchDialog() {
               highlight(0);
               ref.current?.querySelector("ul")?.scrollTo(0, 0);
             }}
-            placeholder="Find a tool: “compress”, “png”, “pdf”…"
-            className="my-2 h-10 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-base text-ink placeholder:text-muted"
+            placeholder="Search tools and actions"
           />
-          <button
-            type="button"
-            onClick={close}
-            className="shrink-0 rounded-md px-2 py-1 text-xs text-muted hover:bg-paper hover:text-ink"
-          >
-            Esc
+          <button type="button" onClick={close} aria-label="Close search">
+            <kbd>Esc</kbd>
           </button>
         </form>
-        <p className="px-4 pt-3 text-xs font-medium text-muted" role="status">
-          {query.trim()
-            ? results.length +
-              (results.length === 1 ? " matching tool" : " matching tools")
+        <p className="sr-only" role="status">
+          {words.length
+            ? `${total} ${total === 1 ? "match" : "matches"}`
             : "Popular tools"}
         </p>
-        <ul
-          id="search-results"
-          role="listbox"
-          className="max-h-[55vh] overflow-y-auto p-2"
-          aria-label="Results"
-        >
-          {results.length === 0 && (
-            <li className="px-3 py-6 text-center text-sm text-muted">
-              No tools match “{query}”.
+        <ul id="search-results" role="listbox" aria-label="Results">
+          {!total && (
+            <li role="presentation" className="empty">
+              Nothing matches “{query}”.
             </li>
           )}
-          {results.map((t, index) => (
-            <li
-              key={t.slug}
-              id={"match-" + index}
-              role="option"
-              aria-selected={index === active}
-              onPointerMove={() => highlight(index)}
-              className="flex items-center rounded-lg aria-selected:bg-ember-soft"
-            >
-              <div className="min-w-0 flex-1">
-                <MenuTool tool={t} onNavigate={close} />
-              </div>
-              <span className="hidden shrink-0 px-2 text-xs text-muted sm:block">
-                {categoryLabel(t.category)}
-              </span>
+          {tools.length > 0 && (
+            <li role="presentation" className="label">
+              {words.length ? "Tools" : "Popular tools"}
+            </li>
+          )}
+          {tools.map((t, index) => (
+            <li key={t.slug} {...option(index)}>
+              <MenuTool tool={t} onNavigate={close} />
+              <small>{categoryLabel(t.category)}</small>
+            </li>
+          ))}
+          {actions.length > 0 && (
+            <li role="presentation" className="label">
+              Actions
+            </li>
+          )}
+          {actions.map((a, n) => (
+            <li key={a.label} {...option(tools.length + n)}>
+              {a.href ? (
+                <Link href={a.href} onClick={close} className="menu-tool">
+                  <i>{a.icon}</i>
+                  {a.label}
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className="menu-tool"
+                  onClick={() => {
+                    close();
+                    a.run?.();
+                  }}
+                >
+                  <i>{a.icon}</i>
+                  {a.label}
+                </button>
+              )}
             </li>
           ))}
         </ul>
-        <div className="border-t border-line px-4 py-3 text-xs text-muted">
-          ↑ ↓ Navigate　　 Enter Open　　 Esc Close
-        </div>
+        <footer aria-hidden>
+          <kbd>↑</kbd>
+          <kbd>↓</kbd> Move
+          <kbd>Enter</kbd> Open
+        </footer>
       </dialog>
     </>
   );

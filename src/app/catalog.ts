@@ -53,7 +53,23 @@ export type Glyph =
   | "unzip"
   | "video"
   | "audio"
-  | "text";
+  | "text"
+  | "rotate"
+  | "trash"
+  | "extract"
+  | "number"
+  | "stamp"
+  | "lock"
+  | "unlock"
+  | "scan"
+  | "tag"
+  | "erase"
+  | "crop"
+  | "cutout"
+  | "replace"
+  | "place"
+  | "pictures"
+  | "table";
 
 interface ToolBase {
   readonly slug: string;
@@ -175,6 +191,38 @@ const IMAGE_TOOLS: readonly ImageTool[] = registry.list().map((op) => ({
   inputs: op.accepts.map((f) => FORMAT_NAMES[f] ?? f),
 }));
 
+/** A more telling drawing than the operation's general one, so tools are easy to tell apart. */
+const DRAWN: Readonly<
+  Record<string, Partial<Pick<ToolBase, "glyph" | "letters">>>
+> = {
+  "insert-images-in-pdf": { glyph: "place" },
+  "insert-image-powerpoint": { glyph: "place" },
+  "delete-pdf-pages": { glyph: "trash" },
+  "extract-pdf-pages": { glyph: "extract" },
+  "rotate-pdf": { glyph: "rotate" },
+  "rotate-image": { glyph: "rotate" },
+  "ocr-pdf": { glyph: "scan" },
+  "pdf-to-word": { letters: "DOC" },
+  "add-page-numbers": { glyph: "number" },
+  "watermark-pdf": { glyph: "stamp" },
+  "pdf-metadata": { glyph: "tag" },
+  "remove-metadata": { glyph: "tag" },
+  "protect-pdf": { glyph: "lock" },
+  "unlock-pdf": { glyph: "unlock" },
+  "remove-background": { glyph: "cutout" },
+  "crop-image": { glyph: "crop" },
+  "word-extract-images": { glyph: "pictures" },
+  "powerpoint-extract-images": { glyph: "pictures" },
+  "word-remove-metadata": { glyph: "erase" },
+  "powerpoint-remove-metadata": { glyph: "erase" },
+  "excel-remove-metadata": { glyph: "erase" },
+  "clean-csv": { glyph: "erase" },
+  "word-find-replace": { glyph: "replace" },
+  "consolidate-excel": { glyph: "table" },
+  "compress-video": { glyph: "compress" },
+  "merge-zip": { glyph: "merge" },
+};
+
 const DOC_TOOLS: readonly DocTool[] = DOC_OPS.map((o) => ({
   status: "available",
   engine: "doc",
@@ -187,6 +235,7 @@ const DOC_TOOLS: readonly DocTool[] = DOC_OPS.map((o) => ({
   intent: o.intent,
   glyph: o.glyph,
   ...(o.letters ? { letters: o.letters } : {}),
+  ...DRAWN[o.slug],
   inputs: o.accepts.length
     ? o.accepts.map((k) => FORMAT_NAMES[k] ?? k)
     : ["any"],

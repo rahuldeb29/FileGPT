@@ -133,6 +133,52 @@ export const ArrowRightIcon = (p: IconProps) => (
   </svg>
 );
 
+export const ArrowLeftIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M19 12H5m0 0 5-5m-5 5 5 5" />
+  </svg>
+);
+
+export const MinusIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M5 12h14" />
+  </svg>
+);
+
+export const StopIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
+  </svg>
+);
+
+export const SettingsIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9" />
+    <circle cx="8" cy="6" r="2" />
+    <circle cx="16" cy="12" r="2" />
+    <circle cx="10" cy="18" r="2" />
+  </svg>
+);
+
+export const PlugIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4" />
+  </svg>
+);
+
+export const MentionIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="3.7" />
+    <path d="M15.7 8.5V13a2.6 2.6 0 0 0 5.2 0v-1A8.9 8.9 0 1 0 17 19.3" />
+  </svg>
+);
+
+export const AttachIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="m20 11-8.3 8.3a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7L9 16.4a2 2 0 0 1-2.8-2.8l8-8" />
+  </svg>
+);
+
 export const FileIcon = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
