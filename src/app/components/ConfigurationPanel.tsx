@@ -85,7 +85,9 @@ export function ConfigurationPanel(props: ConfigurationPanelProps) {
         <h3 className="text-xl font-bold tracking-tight text-ink">
           {tool.name}
         </h3>
-        <p className="mt-1 text-sm leading-relaxed text-muted">{tool.lead}</p>
+        {op.id !== "compress-target" && (
+          <p className="mt-1 text-sm leading-relaxed text-muted">{tool.lead}</p>
+        )}
       </div>
 
       <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-5">

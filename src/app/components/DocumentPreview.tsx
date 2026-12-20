@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import dynamic from "next/dynamic";
 import type { UKind } from "@/core/docs/kinds";
 import { adapterFor, type LoadedSource } from "@/lib/organizer/adapters";
 import { OrgCtx } from "./organizer/context";
@@ -10,18 +11,24 @@ import { WordDocument } from "./WordDocument";
 import { ImageStage } from "./ImageStage";
 import { formatBytes } from "@/core/limits";
 type Source = { file: File; id: string; kind?: UKind; bytes?: Uint8Array };
+const PdfFileCanvas = dynamic(
+  () => import("./PdfCanvas").then((m) => m.PdfFileCanvas),
+  { ssr: false },
+);
 const fallback = (
   <p className="p-3 text-sm text-muted">
     Preview unavailable. You can still try processing this file.
   </p>
 );
 export function Pages({
+  fitPdf = false,
   kind,
   file,
   bytes,
   thumbnail = false,
 }: {
   thumbnail?: boolean;
+  fitPdf?: boolean;
   kind: "pdf" | "pptx";
   file: File;
   bytes: Uint8Array;
@@ -60,6 +67,8 @@ export function Pages({
   if (loaded === null) return fallback;
   if (!loaded) return <p className="text-sm text-muted">Rendering preview…</p>;
   const { source, adapter } = loaded;
+  if (fitPdf && kind === "pdf" && !thumbnail)
+    return <PdfFileCanvas id={file.name} bytes={bytes} count={source.count} />;
   const noun = adapter.noun.one;
   const item = (n: number) => ({
     ...source.dims[n],
@@ -304,7 +313,13 @@ function Content({
     </div>
   );
 }
-export function DocumentPreview({ items }: { items: readonly Source[] }) {
+export function DocumentPreview({
+  items,
+  fitPdf = false,
+}: {
+  items: readonly Source[];
+  fitPdf?: boolean;
+}) {
   const [index, select] = useState(0),
     i = Math.min(index, items.length - 1),
     source = items[i];
@@ -344,7 +359,7 @@ export function DocumentPreview({ items }: { items: readonly Source[] }) {
           fallback={<Content file={file} kind={kind} bytes={bytes} />}
         />
       ) : kind === "pdf" || kind === "pptx" ? (
-        <Pages key={id} file={file} kind={kind} bytes={bytes} />
+        <Pages key={id} file={file} kind={kind} bytes={bytes} fitPdf={fitPdf} />
       ) : [
           "xlsx",
           "zip",

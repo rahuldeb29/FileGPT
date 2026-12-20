@@ -224,18 +224,14 @@ export function DocCompressPanel({
       <div
         role="radiogroup"
         aria-label="Compression"
-        className="flex flex-col gap-2"
+        className="grouped flex flex-col"
       >
-        <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted">
-          <span>Image quality</span>
-          <span>Size</span>
-        </div>
         {(["high", "balanced", "max"] as const).map((p) => {
           const measuredSize = sizeOf(PRESETS.indexOf(p));
           return (
             <label
               key={p}
-              className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--focus)] ${preset === p ? "border-ember bg-ember-soft" : "border-line hover:border-line-strong hover:bg-paper"}`}
+              className={`flex min-h-14 cursor-pointer items-center gap-3 px-3 py-2 transition-colors ${preset === p ? "bg-ember-soft" : "hover:bg-fill"}`}
             >
               <input
                 type="radio"
@@ -265,10 +261,22 @@ export function DocCompressPanel({
             </label>
           );
         })}
-        <div className="grid grid-cols-[1.1fr_.9fr_1.3fr] gap-1 rounded-xl bg-paper p-1">
+        <label
+          className={`flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 text-sm font-semibold ${preset === "custom" ? "bg-ember-soft" : "hover:bg-fill"}`}
+        >
+          <input
+            type="radio"
+            name="doc-compress-preset"
+            className="size-4 accent-[var(--ember)]"
+            checked={preset === "custom"}
+            onChange={() => choose("custom")}
+            data-testid="doc-preset-custom"
+          />
+          Custom target size
+        </label>
+        <div className="grid grid-cols-2 gap-1 bg-paper p-1">
           {(
             [
-              ["custom", "Set target"],
               ["lossless", "Lossless"],
               ["quality", "Custom quality"],
             ] as const
@@ -285,11 +293,6 @@ export function DocCompressPanel({
                 checked={preset === id}
                 onChange={() => choose(id)}
               />
-              {preset === id && (
-                <span aria-hidden className="mr-1">
-                  ✓
-                </span>
-              )}
               {title}
             </label>
           ))}
@@ -352,8 +355,8 @@ export function DocCompressPanel({
           className="rounded-lg bg-warn-soft px-3 py-2 text-[13px] leading-relaxed text-warn"
           role="status"
         >
-          The smallest version that keeps the text is larger than this. Run the
-          full search, or raise the limit.
+          The smallest trial was above the limit. Try a full search or raise the
+          limit.
           <button
             type="button"
             className="block min-h-9 font-semibold underline"

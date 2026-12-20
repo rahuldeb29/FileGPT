@@ -530,7 +530,9 @@ export function DocWorkbench({
           op?.runtime !== "media" &&
           op?.id !== "image-crop" &&
           !(op?.id === "image-rotate" && phase.s === "done") &&
-          op?.id !== "pdf-unlock" && <DocumentPreview items={ready} />
+          op?.id !== "pdf-unlock" && (
+            <DocumentPreview items={ready} fitPdf={op?.id === "pdf-compress"} />
+          )
         )}
         {outputPreview.length > 0 && (
           <section data-testid="processed-preview" className="min-w-0">

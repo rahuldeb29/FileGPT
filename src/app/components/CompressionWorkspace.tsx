@@ -207,16 +207,8 @@ export function SizeEstimate({
         </span>
         <div className="text-right">
           <p className="text-xs text-muted">
-            {label}{" "}
-            <span
-              data-testid="estimate-kind"
-              className="rounded bg-line/60 px-1 py-px font-mono text-[10px] tracking-wide uppercase"
-            >
-              {busy && estimate === null
-                ? "measuring"
-                : kind === "exact"
-                  ? "trial encode"
-                  : "estimate"}
+            <span data-testid="estimate-kind">
+              {estimate !== null && kind === "exact" ? "Measured size" : label}
             </span>
           </p>
           <p
@@ -398,14 +390,39 @@ export function ImageCompressControls({
         onChange={(m) => onPatch({ mode: m })}
       />
 
-      <CompressionEffort values={values} change={onPatch} />
       {mode === "quality" ? (
         lossy ? (
-          <QualitySlider
-            value={quality}
-            onChange={(q) => onPatch({ quality: q })}
-            estimateAt={(q) => (curve ? bytesAtQuality(curve.points, q) : null)}
-          />
+          <>
+            <div
+              className="segmented"
+              role="group"
+              aria-label="Image quality presets"
+            >
+              {(
+                [
+                  ["High quality", 90],
+                  ["Balanced", 75],
+                  ["Smallest file", 25],
+                ] as const
+              ).map(([title, q]) => (
+                <button
+                  type="button"
+                  key={q}
+                  aria-pressed={quality === q}
+                  onClick={() => onPatch({ quality: q })}
+                >
+                  {title}
+                </button>
+              ))}
+            </div>
+            <QualitySlider
+              value={quality}
+              onChange={(q) => onPatch({ quality: q })}
+              estimateAt={(q) =>
+                curve ? bytesAtQuality(curve.points, q) : null
+              }
+            />
+          </>
         ) : (
           <p className="rounded-lg bg-paper px-3 py-2.5 text-sm leading-relaxed text-ink-soft">
             PNG is lossless, so there is no quality setting: FileGPT optimises
@@ -536,6 +553,10 @@ export function ImageCompressControls({
           Advanced settings
         </summary>
         <div className="mt-3 flex flex-col gap-4">
+          <div>
+            <p className="mb-1 text-sm font-medium">Compression effort</p>
+            <CompressionEffort values={values} change={onPatch} />
+          </div>
           <SelectRow
             label="Save as"
             value={String(values.format ?? "same")}
@@ -647,8 +668,7 @@ function QualitySlider({
         })}
       </div>
       <p className="text-xs leading-relaxed text-muted">
-        This is encoder quality, not file size: 80% quality usually saves far
-        more than 20%. The estimate below is measured on this image.
+        Lower quality saves space but may soften fine detail.
       </p>
     </div>
   );

@@ -54,6 +54,76 @@
 .document-controls:has([data-testid="doc-compress"]) {
   padding: 16px;
 }
+@media (min-width: 1024px) {
+  :is(.image-workbench, [data-testid="doc-workbench"]):has(
+    :is(
+      [data-testid="doc-compress"],
+      [data-testid="compress-controls"],
+      [data-testid="result"]
+    )
+  ) {
+    gap: 0;
+    align-items: stretch;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+  }
+  :is(.image-workbench, [data-testid="doc-workbench"]):has(
+      :is(
+        [data-testid="doc-compress"],
+        [data-testid="compress-controls"],
+        [data-testid="result"]
+      )
+    )
+    > div {
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+  }
+  :is(.image-workbench, [data-testid="doc-workbench"]):has(
+      :is(
+        [data-testid="doc-compress"],
+        [data-testid="compress-controls"],
+        [data-testid="result"]
+      )
+    )
+    > div:last-child {
+    align-self: start;
+    border-left: 1px solid var(--line);
+    max-height: max(440px, 100dvh - 164px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .image-workbench form:has([data-testid="compress-controls"]) fieldset + div {
+    position: sticky;
+    bottom: -20px;
+    background: var(--surface);
+    padding-block: 10px;
+  }
+  .image-workbench
+    form:has([data-testid="compress-controls"])
+    fieldset
+    + div
+    > p {
+    display: none;
+  }
+}
+.image-workbench
+  form:has([data-testid="compress-controls"])
+  :is(fieldset, div.flex-col),
+.image-workbench form:has([data-testid="compress-controls"]) {
+  gap: 12px;
+}
+.image-workbench [data-testid="run"] {
+  height: 46px;
+  font-size: 16px;
+}
+.image-workbench [data-testid="compress-controls"] summary {
+  min-height: 24px;
+}
+.image-workbench [data-testid="compress-controls"] .segmented button {
+  padding-inline: 4px;
+}
 .document-controls .job-progress,
 .composer-stack .job-progress {
   border-radius: var(--radius-control);
@@ -1111,15 +1181,21 @@ a.tool-card:hover {
   min-height: 40px;
 }
 @media (max-width: 640px) {
-  .recovery > p { flex-basis: 100%; }
+  .recovery > p {
+    flex-basis: 100%;
+  }
 }
 @media (min-width: 1024px) {
   [data-testid="organizer"] .forge-composer form {
     display: flex;
     align-items: center;
   }
-  [data-testid="organizer"] .composer-bar { flex: none; }
-  [data-testid="organizer"] .command-hint { display: none; }
+  [data-testid="organizer"] .composer-bar {
+    flex: none;
+  }
+  [data-testid="organizer"] .command-hint {
+    display: none;
+  }
 }
 .job-card[data-phase="attention"] {
   --state: var(--warn);
@@ -1205,7 +1281,8 @@ a.tool-card:hover {
     grid-auto-flow: dense;
     column-gap: 0;
   }
-  #workbench:has(> .job-card):has(> .home-files .pdf-view) > :not(.job-card,.home-files) {
+  #workbench:has(> .job-card):has(> .home-files .pdf-view)
+    > :not(.job-card, .home-files) {
     grid-column: 1 / -1;
   }
   #workbench:has(> .job-card) > .home-files:has(.pdf-view) {

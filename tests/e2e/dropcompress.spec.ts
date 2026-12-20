@@ -283,7 +283,7 @@ test.describe("image compression workspace", () => {
     await expect(page.getByTestId("quality-value")).toHaveText("60%");
     const est = page.getByTestId("estimated-size");
     await expect(page.getByTestId("estimate-kind")).toHaveText(
-      /trial encode/i,
+      "Measured size",
       {
         timeout: 30_000,
       },
@@ -416,11 +416,11 @@ for (const effort of ["fast", "maximum"]) {
         "true",
       );
       await page.getByTestId("mode-quality").click();
-      await page.getByTestId("mode-" + effort).click();
       await page.getByText("Advanced settings").click();
+      await page.getByTestId("mode-" + effort).click();
       await page.getByLabel("Save as").selectOption("jpeg");
       await expect(page.getByTestId("estimate-kind")).toHaveText(
-        /trial encode/i,
+        "Measured size",
       );
       const expected = Number(
         await page.getByTestId("estimated-size").getAttribute("data-bytes"),

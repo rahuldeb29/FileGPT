@@ -412,7 +412,7 @@ export function Workbench({
       ) : (
         <div className="flex animate-fade flex-col gap-3">
           {queueBar}
-          <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_400px]">
+          <div className="image-workbench grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_400px]">
             <div className="min-w-0 rounded-2xl border border-line bg-surface p-3 sm:p-4">
               {state.status === "done" ? (
                 <div className="flex flex-col gap-2">
@@ -501,23 +501,28 @@ export function Workbench({
                   className="flex flex-col gap-5"
                 >
                   {!inline && (
-                    <OperationSelector
-                      format={state.detected.format}
-                      active={opId}
-                      disabled={state.status === "processing"}
-                      onPick={pickOp}
-                      onDocOp={(id) => {
-                        const files = queue.length
-                          ? queue.map((q) => q.file)
-                          : [];
-                        reset();
-                        setQueue([]);
-                        setActiveId(null);
-                        setDocStartOp(id);
-                        live.current.doc = true;
-                        setDocItems(toDocItems(files));
-                      }}
-                    />
+                    <details className="disclosure" open={!compressing}>
+                      <summary className="text-sm font-medium">
+                        Change tool
+                      </summary>
+                      <OperationSelector
+                        format={state.detected.format}
+                        active={opId}
+                        disabled={state.status === "processing"}
+                        onPick={pickOp}
+                        onDocOp={(id) => {
+                          const files = queue.length
+                            ? queue.map((q) => q.file)
+                            : [];
+                          reset();
+                          setQueue([]);
+                          setActiveId(null);
+                          setDocStartOp(id);
+                          live.current.doc = true;
+                          setDocItems(toDocItems(files));
+                        }}
+                      />
+                    </details>
                   )}
                   {!inline && <hr className="border-line" />}
 
