@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   DOC_PRESETS,
   DOC_STRONGEST,
+  PDF_STRONGEST,
   type CompressLevel,
   type DocPresetName,
 } from "@/core/compress/levels";
@@ -37,11 +38,12 @@ const PRESET_INFO: Record<DocPresetName, { title: string; detail: string }> = {
   },
 };
 const PRESETS = Object.keys(DOC_PRESETS) as DocPresetName[];
-/** Measured once per file: the four presets plus the strongest step of the target search. */
-const MEASURED: CompressLevel[] = [
+/** The four presets, then the strongest step of the target search. */
+const levelsFor = (kind: CompressibleKind): CompressLevel[] => [
   ...PRESETS.map((p) => DOC_PRESETS[p]),
-  DOC_STRONGEST,
+  kind === "pdf" ? PDF_STRONGEST : DOC_STRONGEST,
 ];
+const STRONGEST = PRESETS.length;
 const QUALITY_DEBOUNCE_MS = 450;
 
 const WHAT: Record<CompressibleKind, string> = {
@@ -53,8 +55,8 @@ const WHAT: Record<CompressibleKind, string> = {
 
 /**
  * Compression settings for PDF, PowerPoint, Word and Excel. Every size shown is a real trial
- * run of the compressor in a worker: presets are measured as soon as the file is open, and a
- * custom image quality is measured after the slider settles.
+ * run of the compressor in a worker. Only the chosen setting is measured, and its result is kept,
+ * so opening a large file doesn't compress it five times.
  */
 export function DocCompressPanel({
   kind,
@@ -104,6 +106,9 @@ export function DocCompressPanel({
   const quality = Number(values.quality ?? 70);
   const maxDim = Number(values.maxDim ?? 0);
   const qKey = `${fileKey}|${quality}|${maxDim}`;
+  const wanted =
+    preset === "custom" ? STRONGEST : PRESETS.indexOf(preset as DocPresetName);
+  const known = measured.key === fileKey && !!measured.m[wanted];
   const [trial, setTrial] = useState<{
     key: string;
     m?: LevelMeasurement;
@@ -111,14 +116,17 @@ export function DocCompressPanel({
   } | null>(null);
 
   useEffect(() => {
+    if (wanted < 0 || known) return;
+    const level = levelsFor(kind)[wanted]!;
     const job = measureLevels(
       kind,
       { name: file.name, bytes, kind },
-      downsample ? MEASURED : MEASURED.map((l) => ({ ...l, maxDim: null })),
-      (i, m) =>
+      [downsample ? level : { ...level, maxDim: null }],
+      (_, m) =>
         setMeasured((s) => {
-          const base = s.key === fileKey ? [...s.m] : MEASURED.map(() => null);
-          base[i] = m;
+          const base =
+            s.key === fileKey ? [...s.m] : levelsFor(kind).map(() => null);
+          base[wanted] = m;
           return { key: fileKey, m: base };
         }),
     );
@@ -132,7 +140,7 @@ export function DocCompressPanel({
       }));
     });
     return () => job.cancel();
-  }, [kind, file, bytes, fileKey, downsample]);
+  }, [kind, file, bytes, fileKey, downsample, wanted, known]);
 
   useEffect(() => {
     if (preset !== "quality") return;
@@ -161,9 +169,11 @@ export function DocCompressPanel({
   }, [preset, quality, maxDim, kind, file, bytes, qKey, downsample]);
 
   const m = measured.key === fileKey ? measured.m : [];
-  const busy = m.length < MEASURED.length || m.some((x) => x === null);
+  const busy = wanted >= 0 && !known;
   const sizeOf = (i: number) => m[i]?.bytes ?? null;
-  const smallest = busy ? null : Math.min(...m.map((x) => x!.bytes));
+  const smallest = m[STRONGEST]
+    ? Math.min(...m.flatMap((x) => (x ? [x.bytes] : [])))
+    : null;
   // The lossless pass skips images, so count them from whichever pass saw the most.
   const images = m.some((x) => x)
     ? Math.max(...m.map((x) => x?.images ?? 0))
@@ -218,7 +228,7 @@ export function DocCompressPanel({
       >
         <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted">
           <span>Image quality</span>
-          <span>Trial size</span>
+          <span>Size</span>
         </div>
         {(["high", "balanced", "max"] as const).map((p) => {
           const measuredSize = sizeOf(PRESETS.indexOf(p));
@@ -331,7 +341,7 @@ export function DocCompressPanel({
                 className="text-[13px] text-muted"
               >
                 Smallest {kind === "pdf" ? "text-preserving" : "editable"}{" "}
-                trial: {formatBytes(smallest)}.
+                version: {formatBytes(smallest)}.
               </p>
             )
           }
@@ -342,8 +352,8 @@ export function DocCompressPanel({
           className="rounded-lg bg-warn-soft px-3 py-2 text-[13px] leading-relaxed text-warn"
           role="status"
         >
-          Trials exceeded this target. Run the full search or increase the
-          limit.
+          The smallest version that keeps the text is larger than this. Run the
+          full search, or raise the limit.
           <button
             type="button"
             className="block min-h-9 font-semibold underline"
@@ -367,7 +377,7 @@ export function DocCompressPanel({
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <span>
               <span data-testid="estimate-kind" className="capitalize">
-                {exact ? "trial encode" : "fitting trial"}
+                {exact ? "result size" : "fits at"}
               </span>
               {" · "}
               <span
@@ -388,7 +398,7 @@ export function DocCompressPanel({
             </span>
           </div>
         ) : (
-          waiting && <p>Checking trial sizes…</p>
+          waiting && <p>Checking the size of this setting…</p>
         )}
         <p className={raster ? "font-medium text-warn" : "mt-1"}>
           {raster ? (

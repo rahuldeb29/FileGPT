@@ -33,6 +33,28 @@ export const DOC_LADDER: readonly CompressLevel[] = [
 /** The strongest step the target search tries: the smallest it can produce. */
 export const DOC_STRONGEST = DOC_LADDER[DOC_LADDER.length - 1]!;
 
+/**
+ * PDFs keep their native text when photos get small, so a requested size may go further than
+ * the shared ladder before it counts as missed.
+ */
+export const PDF_LADDER: readonly CompressLevel[] = [
+  ...DOC_LADDER,
+  { quality: 22, maxDim: 640 },
+  { quality: 20, maxDim: 480 },
+  { quality: 18, maxDim: 360 },
+];
+export const PDF_STRONGEST = PDF_LADDER[PDF_LADDER.length - 1]!;
+
+export interface LevelSearch {
+  readonly effort?: import("./targetSize").Effort;
+  readonly ladder?: readonly CompressLevel[];
+  /**
+   * Expected bytes at a level, updated by the caller after each trial. It only chooses which
+   * level to encode next. Every reported size is still a real encode.
+   */
+  readonly predict?: (level: CompressLevel) => number;
+}
+
 /** Bracket the gentlest fitting step. Retain only the winning payload. */
 export async function searchLevels<
   T extends { bytes: Uint8Array; images: number; hasImages?: boolean },
@@ -40,9 +62,9 @@ export async function searchLevels<
   target: number | undefined,
   fixed: CompressLevel,
   trial: (level: CompressLevel, pass: number) => Promise<T>,
-  effort: import("./targetSize").Effort = "balanced",
+  { effort = "balanced", ladder = DOC_LADDER, predict }: LevelSearch = {},
 ) {
-  let best = await trial(target ? DOC_LADDER[0]! : fixed, 0);
+  let best = await trial(target ? ladder[0]! : fixed, 0);
   if (
     !target ||
     best.bytes.length <= target ||
@@ -51,13 +73,26 @@ export async function searchLevels<
     return { best, index: 0 };
   const start = Date.now();
   let lo = 1,
-    hi = DOC_LADDER.length - 1,
+    hi = ladder.length - 1,
     index = 0,
     pass = 0;
+  const guess = () => {
+    for (let i = lo; i < hi; i++)
+      if (predict!(ladder[i]!) <= target * 0.98) return i;
+    return hi;
+  };
   const ratio = target / best.bytes.length;
-  let next = ratio < 0.1 ? 6 : ratio < 0.22 ? 4 : ratio < 0.35 ? 3 : 1;
+  let next = predict
+    ? guess()
+    : ratio < 0.1
+      ? 6
+      : ratio < 0.22
+        ? 4
+        : ratio < 0.35
+          ? 3
+          : 1;
   while (lo <= hi && Date.now() - start < 90000) {
-    const result = await trial(DOC_LADDER[next]!, ++pass);
+    const result = await trial(ladder[next]!, ++pass);
     const fits = result.bytes.length <= target;
     if (fits || result.bytes.length < best.bytes.length) {
       best = result;
@@ -66,8 +101,14 @@ export async function searchLevels<
     if (!result.images || (fits && effort === "fast")) break;
     if (fits) hi = next - 1;
     else lo = next + 1;
+    if (lo > hi) break;
+    if (predict) {
+      // The gentler neighbour is clearly too big: the finer search takes over from here.
+      if (fits && predict(ladder[hi]!) > target * 1.2) break;
+      next = guess();
+    }
     // Probe the neighbour of a good prediction before bisecting wide gaps.
-    next = pass === 1 && fits ? hi : Math.floor((lo + hi) / 2);
+    else next = pass === 1 && fits ? hi : Math.floor((lo + hi) / 2);
   }
   return { best, index };
 }

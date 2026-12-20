@@ -4,10 +4,10 @@
  * documents; nothing is rasterised.
  */
 import {
-  DOC_LADDER,
-  searchLevels,
   DOC_PRESETS,
-  DOC_STRONGEST,
+  PDF_LADDER,
+  PDF_STRONGEST,
+  searchLevels,
   type CompressLevel,
 } from "@/core/compress/levels";
 import {
@@ -26,7 +26,13 @@ import { JobFailure, jobError } from "@/core/contracts/job";
 import { parsePages, parseRanges } from "@/core/docs/pages";
 import { structural, geometry, loadPdf } from "./pdfStructure";
 import type { Qpdf } from "./security";
-import { unzlibSync } from "fflate";
+import {
+  pageImages,
+  readImage,
+  shrinkMask,
+  type Raster,
+  type Skipped,
+} from "./pdfImages";
 import {
   stem,
   type EngineInput,
@@ -613,28 +619,43 @@ export type JpegRecoder = (
 
 export type { CompressLevel } from "@/core/compress/levels";
 
-function isRecodableImage(stream: PDFRawStream): boolean {
-  const d = stream.dict;
-  if (d.lookup(PDFName.of("Subtype")) !== PDFName.of("Image")) return false;
-  const filter = d.lookup(PDFName.of("Filter"));
-  const isDct =
-    filter === PDFName.of("DCTDecode") ||
-    (filter instanceof PDFArray &&
-      filter.size() === 1 &&
-      filter.lookup(0) === PDFName.of("DCTDecode"));
-  if (
-    ["Decode", "Mask", "SMask", "ImageMask", "DecodeParms", "SMaskInData"].some(
-      (k) => d.has(PDFName.of(k)),
-    )
-  )
-    return false;
-  const cs = d.lookup(PDFName.of("ColorSpace"));
-  return (
-    (isDct ||
-      (filter === PDFName.of("FlateDecode") &&
-        Number(d.lookup(PDFName.of("BitsPerComponent"))) === 8)) &&
-    (cs === PDFName.of("DeviceRGB") || cs === PDFName.of("DeviceGray"))
-  );
+/** Work shared by every trial on one document, so no picture is decoded twice. */
+interface Session {
+  base: Awaited<ReturnType<typeof structural>>;
+  doc?: Awaited<ReturnType<typeof loadPdf>>;
+  images?: ReturnType<typeof pageImages>;
+  rasters: Map<PDFRef, Raster | Skipped>;
+  held: number;
+}
+const RASTER_CACHE = 128 * 1024 * 1024;
+/** Above this, a picture is always sampled down so a phone can decode it. */
+const FULL_PIXELS = 16_000_000;
+
+async function openSession(input: EngineInput, qpdf?: Qpdf): Promise<Session> {
+  return {
+    base: await structural(input.bytes, qpdf),
+    rasters: new Map(),
+    held: 0,
+  };
+}
+async function sessionDoc(session: Session, input: EngineInput) {
+  const doc = (session.doc ??= await loadPdf({
+    ...input,
+    bytes: session.base.bytes,
+  }));
+  session.images ??= pageImages(doc);
+  return { doc, images: session.images };
+}
+function rasterFor(session: Session, ref: PDFRef, stream: PDFRawStream) {
+  const known = session.rasters.get(ref);
+  if (known) return known;
+  const read = readImage(stream);
+  const cost = "skip" in read || !read.raw ? 0 : read.data.length;
+  if (session.held + cost <= RASTER_CACHE) {
+    session.held += cost;
+    session.rasters.set(ref, read);
+  }
+  return read;
 }
 
 export async function compressOnce(
@@ -642,63 +663,84 @@ export async function compressOnce(
   level: CompressLevel,
   recode: JpegRecoder,
   qpdf?: Qpdf,
-  session?: {
-    base: Awaited<ReturnType<typeof structural>>;
-    doc?: Awaited<ReturnType<typeof loadPdf>>;
-  },
+  shared?: Session,
 ) {
-  const base = session?.base ?? (await structural(input.bytes, qpdf));
-  const unchanged = { bytes: base.bytes, images: 0, recoded: 0 };
+  const session = shared ?? (await openSession(input, qpdf));
+  const { base } = session;
+  const unchanged = {
+    bytes: base.bytes,
+    images: 0,
+    recoded: 0,
+    cmyk: 0,
+    skipped: {} as Record<string, number>,
+  };
   if (level.quality === null || !base.info.sizes.images) return unchanged;
-  const doc = session?.doc ?? (await loadPdf({ ...input, bytes: base.bytes }));
-  if (session) session.doc = doc;
+  const { doc, images: found } = await sessionDoc(session, input);
   // All trials start from the same native resources, never a previous lossy pass.
   const originals = new Map<PDFRef, PDFRawStream>();
+  const swap = (ref: PDFRef, from: PDFRawStream, to: PDFRawStream) => {
+    if (!originals.has(ref)) originals.set(ref, from);
+    doc.context.assign(ref, to);
+  };
+  const skipped: Record<string, number> = {};
   try {
-    let images = 0;
-    let recoded = 0;
-    if (level.quality !== null) {
-      for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
-        if (!(obj instanceof PDFRawStream) || !isRecodableImage(obj)) continue;
-        images++;
-        const width = Number(obj.dict.lookup(PDFName.of("Width"))),
-          height = Number(obj.dict.lookup(PDFName.of("Height")));
-        if (!(width > 0 && height > 0 && width * height <= 16000000)) continue;
-        const channels =
-          obj.dict.lookup(PDFName.of("ColorSpace")) === PDFName.of("DeviceGray")
-            ? 1
-            : 3;
-        const raw =
-          obj.dict.lookup(PDFName.of("Filter")) === PDFName.of("FlateDecode")
-            ? { width, height, channels: channels as 1 | 3 }
-            : undefined;
-        let result;
-        try {
-          const pixels = raw
-            ? unzlibSync(obj.contents, {
-                out: new Uint8Array(width * height * channels + 1),
-              })
-            : obj.contents;
-          if (raw && pixels.length !== width * height * channels) continue;
-          result = await recode(pixels, level.quality, level.maxDim, raw);
-        } catch {
-          continue;
-        }
-        if (!result || result.bytes.length >= obj.contents.length * 0.95)
-          continue;
-        const dict = obj.dict.clone(doc.context);
-        dict.set(PDFName.of("Width"), PDFNumber.of(result.width));
-        dict.set(PDFName.of("Height"), PDFNumber.of(result.height));
-        dict.set(PDFName.of("ColorSpace"), PDFName.of("DeviceRGB"));
-        dict.set(PDFName.of("BitsPerComponent"), PDFNumber.of(8));
-        dict.set(PDFName.of("Filter"), PDFName.of("DCTDecode"));
-        dict.delete(PDFName.of("DecodeParms"));
-        originals.set(ref as PDFRef, obj);
-        doc.context.assign(ref as PDFRef, PDFRawStream.of(dict, result.bytes));
-        recoded++;
+    let images = 0,
+      recoded = 0,
+      cmyk = 0;
+    for (const [ref, obj] of found) {
+      const raster = rasterFor(session, ref, obj);
+      if ("skip" in raster) {
+        skipped[raster.skip] = (skipped[raster.skip] ?? 0) + 1;
+        continue;
+      }
+      images++;
+      const { width, height, channels, raw } = raster;
+      const side = Math.max(width, height);
+      const roomy =
+        width * height > FULL_PIXELS
+          ? Math.floor(side * Math.sqrt(FULL_PIXELS / (width * height)))
+          : null;
+      const maxDim =
+        roomy && (level.maxDim === null || level.maxDim > roomy)
+          ? roomy
+          : level.maxDim;
+      let result;
+      try {
+        result = await recode(
+          raster.data,
+          level.quality,
+          maxDim,
+          raw ? { width, height, channels } : undefined,
+        );
+      } catch {
+        skipped.unreadable = (skipped.unreadable ?? 0) + 1;
+        continue;
+      }
+      if (!result || result.bytes.length >= obj.contents.length * 0.95)
+        continue;
+      const dict = obj.dict.clone(doc.context);
+      dict.set(PDFName.of("Width"), PDFNumber.of(result.width));
+      dict.set(PDFName.of("Height"), PDFNumber.of(result.height));
+      dict.set(PDFName.of("ColorSpace"), raster.space);
+      dict.set(PDFName.of("BitsPerComponent"), PDFNumber.of(8));
+      dict.set(PDFName.of("Filter"), PDFName.of("DCTDecode"));
+      for (const k of ["DecodeParms", "DP", "Decode", "Intent"])
+        dict.delete(PDFName.of(k));
+      swap(ref, obj, PDFRawStream.of(dict, result.bytes));
+      recoded++;
+      if (raster.cmyk) cmyk++;
+      const maskRef = obj.dict.get(PDFName.of("SMask"));
+      const mask = obj.dict.lookup(PDFName.of("SMask"));
+      if (maskRef instanceof PDFRef && mask instanceof PDFRawStream) {
+        const small = shrinkMask(
+          doc,
+          mask,
+          Math.max(result.width, result.height),
+        );
+        if (small) swap(maskRef, mask, small);
       }
     }
-    if (!recoded) return { ...unchanged, images };
+    if (!recoded) return { ...unchanged, images, skipped };
     const bytes = await doc.save({
       useObjectStreams: true,
       updateFieldAppearances: false,
@@ -707,16 +749,57 @@ export async function compressOnce(
       bytes.length >= base.bytes.length ||
       geometry(await loadPdf({ ...input, bytes })) !== base.shape
     )
-      return { ...unchanged, images };
-    return { bytes, images, recoded };
+      return { ...unchanged, images, skipped };
+    return { bytes, images, recoded, cmyk, skipped };
   } finally {
     for (const [ref, obj] of originals) doc.context.assign(ref, obj);
   }
 }
 
+/** Typical bits per pixel of a photo at a JPEG quality. Only guides which trial runs next. */
+const bitsPerPixel = (q: number) => 0.16 + 0.1 * Math.exp(q / 31);
+
+/** Predicts trial sizes from the pictures in the file and corrects itself with every trial. */
+async function predictor(session: Session, input: EngineInput) {
+  const { images } = await sessionDoc(session, input);
+  const pictures: { bytes: number; pixels: number; side: number }[] = [];
+  for (const [ref, stream] of images) {
+    const raster = rasterFor(session, ref, stream);
+    if ("skip" in raster) continue;
+    pictures.push({
+      bytes: stream.contents.length,
+      pixels: raster.width * raster.height,
+      side: Math.max(raster.width, raster.height),
+    });
+  }
+  const rest =
+    session.base.bytes.length - pictures.reduce((n, p) => n + p.bytes, 0);
+  let detail = 1;
+  const sum = (level: CompressLevel, k: number) =>
+    pictures.reduce((n, p) => {
+      const scale = level.maxDim ? Math.min(1, level.maxDim / p.side) : 1;
+      return (
+        n +
+        Math.min(
+          p.bytes,
+          (k * p.pixels * scale ** 2 * bitsPerPixel(level.quality ?? 95)) / 8,
+        )
+      );
+    }, 0);
+  return {
+    rest,
+    predict: (level: CompressLevel) => rest + sum(level, detail),
+    learn(level: CompressLevel, bytes: number) {
+      const expected = sum(level, 1);
+      if (level.quality !== null && expected > 0)
+        detail = Math.max(0.05, Math.min(8, (bytes - rest) / expected));
+    },
+  };
+}
+
 export const PDF_PRESETS = DOC_PRESETS;
-const LADDER = DOC_LADDER;
-export const PDF_STRONGEST = DOC_STRONGEST;
+const LADDER = PDF_LADDER;
+export { PDF_STRONGEST };
 
 /** A level `t` of the way from `a` (stronger) towards `b` (gentler). */
 function interpolateLevel(
@@ -749,21 +832,30 @@ export async function compressPdf(
 ): Promise<EngineResult> {
   const original = input.bytes.length;
   progress(0, "Checking resources and optimising streams");
-  const base = await structural(input.bytes, opts.qpdf);
+  const session = await openSession(input, opts.qpdf);
+  const { base } = session;
   const start = Date.now();
-  const session = { base };
   const target = opts.targetBytes;
   const adjust = (step: CompressLevel) =>
     opts.downsample === false ? { ...step, maxDim: null } : step;
-  const trial = async (step: CompressLevel, pass: number) => {
+  const model =
+    target && base.info.sizes.images && base.bytes.length > target
+      ? await predictor(session, input)
+      : undefined;
+  let attempts = 0;
+  const trial = async (step: CompressLevel) => {
     const level = adjust(step);
     progress(
-      pass / 12,
+      attempts / 12,
       level.quality === null
         ? "Optimising structure"
-        : "Re-encoding images at quality " + level.quality,
+        : "Trying image quality " +
+            level.quality +
+            (level.maxDim ? " at up to " + level.maxDim + " px" : ""),
     );
+    attempts++;
     const r = await compressOnce(input, level, recode, opts.qpdf, session);
+    if (r.recoded) model?.learn(level, r.bytes.length);
     return {
       ...r,
       level,
@@ -775,7 +867,11 @@ export async function compressPdf(
     target,
     opts.level ?? PDF_PRESETS.balanced,
     trial,
-    opts.effort,
+    {
+      effort: opts.effort,
+      ladder: LADDER,
+      predict: model && ((level) => model.predict(adjust(level))),
+    },
   );
   let b = best;
   if (target && b.bytes.length <= target && index > 1) {
@@ -783,19 +879,58 @@ export async function compressPdf(
     let lo = 0,
       hi = 1;
     const rounds =
-      opts.effort === "fast" ? 0 : opts.effort === "maximum" ? 4 : 3;
-    const tested = new Set([JSON.stringify(best.level), JSON.stringify(prev)]);
-    for (let k = 0; k < rounds && Date.now() - start < 90000; k++) {
-      const t = (lo + hi) / 2;
+      opts.effort === "fast" ? 0 : opts.effort === "maximum" ? 5 : 3;
+    // Close enough: another full pass would not be visible.
+    const enough = target * (opts.effort === "maximum" ? 0.985 : 0.94);
+    // Rounding can land on a setting already encoded. Move that bound instead.
+    const tested = new Map([
+      [JSON.stringify(best.level), true],
+      [JSON.stringify(prev), false],
+    ]);
+    for (
+      let k = 0, guard = 0;
+      k < rounds &&
+      guard < 12 &&
+      b.bytes.length < enough &&
+      Date.now() - start < 90000;
+      guard++
+    ) {
+      let t = (lo + hi) / 2;
+      // Trust the prediction once. After a miss, halve the remaining gap.
+      if (model && hi === 1) {
+        // Take the gentlest mix the calibrated prediction still allows.
+        for (let i = 19; i > 0; i--) {
+          const at = lo + ((hi - lo) * i) / 20;
+          if (
+            model.predict(interpolateLevel(best.level, prev, at)) <=
+            target * 0.98
+          ) {
+            t = at;
+            break;
+          }
+        }
+      }
       const between = interpolateLevel(best.level, prev, t);
+      // One or two points of quality can't be seen, but cost another full pass.
+      if (
+        opts.effort !== "maximum" &&
+        b.recoded &&
+        b.level.maxDim === between.maxDim &&
+        Math.abs((between.quality ?? 95) - (b.level.quality ?? 95)) < 3
+      )
+        break;
       const key = JSON.stringify(between);
-      if (tested.has(key)) break;
-      tested.add(key);
-      const result = await trial(between, 7 + k);
-      if (result.bytes.length <= target) {
-        if (result.recoded) b = result;
-        lo = t;
-      } else hi = t;
+      let fits = tested.get(key);
+      if (fits === undefined) {
+        const result = await trial(between);
+        k++;
+        fits = result.bytes.length <= target;
+        tested.set(key, fits);
+        if (fits && result.recoded && result.bytes.length > b.bytes.length)
+          b = result;
+      }
+      if (fits) lo = t;
+      else hi = t;
     }
   }
   const useOriginal = b.bytes.length >= original; // never hand back something bigger
@@ -815,9 +950,21 @@ export async function compressPdf(
     notes.unshift(
       "No additional size reduction was found with the current preservation settings. Returning the original file.",
     );
-  if (missed)
+  if (missed) {
+    const kept = Object.values(b.skipped).reduce((n, v) => n + v, 0);
     notes.push(
-      "The requested size could not be reached with these settings. Try a larger limit.",
+      `This is the smallest copy found with the current settings, ${(outBytes.length - opts.targetBytes!).toLocaleString("en-US")} bytes above the requested size.` +
+        (model && model.rest > opts.targetBytes!
+          ? ` Text, fonts, vector graphics and unsupported images alone take about ${Math.round(model.rest / 1024).toLocaleString("en-US")} KB.`
+          : "") +
+        (kept
+          ? ` ${plural(kept, "image")} in a format that can't be re-encoded here stayed unchanged.`
+          : ""),
+    );
+  }
+  if (b.cmyk)
+    notes.push(
+      `${plural(b.cmyk, "CMYK image")} converted to RGB. Keep the original for professional printing.`,
     );
   if (base.failed)
     notes.push(
@@ -845,6 +992,14 @@ export async function compressPdf(
       "Image bytes": base.info.sizes.images,
       "Font bytes": base.info.sizes.fonts,
       "Images re-encoded": `${b.recoded} / ${b.images}`,
+      Attempts: attempts,
+      ...(Object.keys(b.skipped).length
+        ? {
+            "Images kept as they are": Object.entries(b.skipped)
+              .map(([reason, n]) => n + " " + reason)
+              .join(", "),
+          }
+        : {}),
       ...(b.recoded && b.level.quality ? { Quality: b.level.quality } : {}),
     },
   };

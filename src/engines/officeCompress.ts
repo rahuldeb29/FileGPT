@@ -201,7 +201,7 @@ export async function compressOffice(
       );
       return compressOfficeOnce(input, kind, level, codec, source);
     },
-    opts.effort,
+    { effort: opts.effort },
   );
   let b = best;
   // Maximum spends up to three extra probes restoring quality within the

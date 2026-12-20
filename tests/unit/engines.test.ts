@@ -182,7 +182,8 @@ describe("PDF engine", () => {
     );
     const missed = await run("pdf-compress", ["photos-2p.pdf"], {
       preset: "custom",
-      targetKB: 10,
+      // Two pages of objects alone take more than this, whatever the pictures weigh.
+      targetKB: 1,
     });
     expect(missed.facts?.["Target met"]).toBe("No");
     expect(missed.outputBytes).toBeLessThan(

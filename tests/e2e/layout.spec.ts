@@ -235,6 +235,7 @@ for (const vp of VIEWPORTS) {
       await page
         .getByTestId("file-input")
         .setInputFiles(path.join(FIX, "docs", "photos-2p.pdf"));
+      await page.getByTestId("doc-preset-max").check();
       await expect(page.getByTestId("doc-preset-size-max")).not.toHaveAttribute(
         "data-bytes",
         "",

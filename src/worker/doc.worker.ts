@@ -47,6 +47,8 @@ function pixels(
 import { browserQpdf } from "@/lib/browserSecurity";
 // Different trials may produce fresh views of identical embedded media.
 interface Entry {
+  /** The caller's own array, which answers repeat requests without comparing bytes. */
+  ref: Uint8Array;
   source: Uint8Array;
   format: string;
   bmp: ImageBitmap;
@@ -54,6 +56,11 @@ interface Entry {
   cost: number;
 }
 const media: Entry[] = [];
+/** Decoded pictures kept between attempts. Phones keep fewer than desktops. */
+const BUDGET =
+  ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 2) >= 4
+    ? 192 * 1024 * 1024
+    : 64 * 1024 * 1024;
 function same(a: Uint8Array, b: Uint8Array) {
   if (a === b) return true;
   if (a.length !== b.length) return false;
@@ -67,7 +74,9 @@ async function recode(
   raw?: Parameters<Platform["recodeJpeg"]>[3],
 ) {
   const format = raw ? JSON.stringify(raw) : quality === null ? "png" : "jpeg";
-  let entry = media.find((m) => m.format === format && same(m.source, bytes));
+  let entry =
+    media.find((m) => m.format === format && m.ref === bytes) ??
+    media.find((m) => m.format === format && same(m.source, bytes));
   if (!entry) {
     let bmp: ImageBitmap;
     try {
@@ -89,6 +98,7 @@ async function recode(
       return null;
     }
     entry = {
+      ref: bytes,
       source: bytes.slice(),
       format,
       bmp,
@@ -125,7 +135,8 @@ async function recode(
     return { bytes: output, width, height };
   } finally {
     let size = media.reduce((sum, m) => sum + m.cost, 0);
-    while (size > 40 * 1024 * 1024 || media.length > 16) {
+    // The picture in use stays, however large it is, or every attempt would decode it again.
+    while (media.length > 1 && (size > BUDGET || media.length > 24)) {
       const old = media.shift()!;
       old.bmp.close();
       size -= old.cost;

@@ -177,7 +177,7 @@ export function SizeEstimate({
   kind,
   busy,
   detail,
-  pendingText = "Measuring…",
+  pendingText = "Checking…",
 }: {
   original: number;
   estimate: number | null;
@@ -447,7 +447,7 @@ export function ImageCompressControls({
         original={detected.size}
         estimate={resizeScale ? null : est}
         label={mode === "target" ? "Expected result" : "Estimated size"}
-        pendingText={resizeScale ? "Smaller resolution" : "Measuring…"}
+        pendingText={resizeScale ? "Smaller resolution" : "Checking…"}
         kind={kind}
         busy={estimate.busy}
         detail={

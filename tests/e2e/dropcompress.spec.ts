@@ -364,11 +364,13 @@ test.describe("document compression", () => {
       .getByTestId("file-input")
       .setInputFiles(path.join(DOCS, "photos-2p.pdf"));
     const size = page.getByTestId("doc-preset-size-max");
+    // Nothing is compressed until a setting is chosen.
+    await expect(size).toHaveAttribute("data-bytes", "");
+    await page.getByTestId("doc-preset-max").check();
     await expect(size).not.toHaveAttribute("data-bytes", "", {
       timeout: 60_000,
     });
     const measured = Number(await size.getAttribute("data-bytes"));
-    await page.getByTestId("doc-preset-max").check();
     await page.getByTestId("run").click();
     await expect(page.getByTestId("result")).toBeVisible({ timeout: 90_000 });
     const out = await save(page, info);
