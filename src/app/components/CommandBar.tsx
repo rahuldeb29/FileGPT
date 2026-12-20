@@ -554,7 +554,7 @@ export function CommandBar({
         </p>
       )}
       {recovery.length > 0 && (
-        <div className="mt-2.5 space-y-2 rounded-xl bg-warn-soft p-3.5 text-sm text-warn">
+        <div className="recovery mt-2.5 flex flex-wrap items-center gap-2 rounded-xl bg-warn-soft p-3.5 text-sm text-warn">
           <strong>
             {stopped?.missed ? "Limit not reached" : "Last completed step"}
           </strong>

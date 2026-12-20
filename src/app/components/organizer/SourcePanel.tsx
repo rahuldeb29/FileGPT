@@ -2,14 +2,20 @@
 
 import { useState } from "react";
 import { remainingCount } from "@/core/organizer/commands";
-import { sourceColor, type OrgState } from "@/core/organizer/types";
+import {
+  sourceColor,
+  type OrgItem,
+  type OrgState,
+} from "@/core/organizer/types";
 import { formatBytes } from "@/core/limits";
 import { useOrg } from "./context";
 import { FilterIcon, SelectIcon, TrashIcon } from "./icons";
 import { PlusIcon } from "../icons";
+import { ItemFrame } from "./Thumbnail";
 
 export function SourcePanel({
   state,
+  coverSize,
   filter,
   loading,
   onFilter,
@@ -18,6 +24,7 @@ export function SourcePanel({
   onAdd,
 }: {
   state: OrgState;
+  coverSize(id: string): Pick<OrgItem, "width" | "height"> | undefined;
   filter: string | null;
   loading: readonly string[];
   onFilter(id: string | null): void;
@@ -51,9 +58,10 @@ export function SourcePanel({
           </button>
         )}
       </div>
-      <ul className="flex flex-col gap-1.5">
+      <ul className="divide-y divide-line">
         {state.sources.map((s) => {
           const c = sourceColor(s.color);
+          const cover = coverSize(s.id);
           const left = remainingCount(state, s.id);
           const expanded = open === s.id;
           const active = filter === s.id;
@@ -61,28 +69,51 @@ export function SourcePanel({
             <li
               key={s.id}
               data-testid="org-source"
-              className={`rounded-xl border bg-surface ${active ? "border-ember" : "border-line"}`}
-              style={{ borderLeft: `4px solid ${c.solid}` }}
+              className={`py-1 ${active ? "rounded-lg bg-ember-soft" : ""}`}
             >
               <button
                 type="button"
                 onClick={() => setOpen(expanded ? null : s.id)}
                 aria-expanded={expanded}
-                className="flex w-full min-w-0 items-start gap-2 px-2.5 pt-2 pb-1.5 text-left"
+                className="flex w-full min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-2 text-left hover:bg-fill"
               >
+                {cover && (
+                  <div aria-hidden className="w-11 shrink-0">
+                    <ItemFrame
+                      item={{
+                        id: s.id,
+                        sourceId: s.id,
+                        index: 0,
+                        rotation: 0,
+                        ...cover,
+                      }}
+                      width={96}
+                      stage={1}
+                      noun={noun.one}
+                    />
+                  </div>
+                )}
                 <span className="min-w-0 flex-1">
                   <span
                     className="block truncate text-sm font-medium text-ink"
                     title={s.name}
                   >
+                    <span
+                      aria-hidden
+                      className="mr-1.5 inline-block size-2 rounded-full align-middle"
+                      style={{ backgroundColor: c.solid }}
+                    />
                     {s.name}
                   </span>
                   <span
                     className="block text-xs text-muted"
                     data-testid="org-source-count"
                   >
-                    {s.kind.toUpperCase()} · {formatBytes(s.size)} · {left} of{" "}
-                    {s.itemCount} {s.itemCount === 1 ? noun.one : noun.many}
+                    <span className="block">
+                      {s.kind.toUpperCase()} · {formatBytes(s.size)}
+                    </span>
+                    {left} of {s.itemCount}{" "}
+                    {s.itemCount === 1 ? noun.one : noun.many}
                   </span>
                 </span>
               </button>
@@ -100,7 +131,7 @@ export function SourcePanel({
                   ))}
                 </dl>
               )}
-              <div className="flex gap-0.5 px-1.5 pb-1.5">
+              <div className="flex flex-wrap gap-0.5">
                 <button
                   type="button"
                   onClick={() => onSelectSource(s.id)}
@@ -150,7 +181,7 @@ export function SourcePanel({
       <button
         type="button"
         onClick={onAdd}
-        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-dashed border-line-strong text-sm font-medium text-ink-soft hover:border-ember hover:text-ember"
+        className="mac-btn inline-flex h-10 items-center justify-center gap-1.5"
       >
         <PlusIcon size={16} /> Add{" "}
         {adapter.kind === "pdf" ? "PDFs" : "presentations"}

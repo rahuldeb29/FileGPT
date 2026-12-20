@@ -1100,6 +1100,27 @@ a.tool-card:hover {
 .job-card[data-phase="completed"] {
   --state: var(--ok);
 }
+.composer-stack:has(.recovery) textarea {
+  min-height: 52px;
+}
+.recovery > p {
+  flex: 1 1 70%;
+  overflow-wrap: anywhere;
+}
+.recovery button {
+  min-height: 40px;
+}
+@media (max-width: 640px) {
+  .recovery > p { flex-basis: 100%; }
+}
+@media (min-width: 1024px) {
+  [data-testid="organizer"] .forge-composer form {
+    display: flex;
+    align-items: center;
+  }
+  [data-testid="organizer"] .composer-bar { flex: none; }
+  [data-testid="organizer"] .command-hint { display: none; }
+}
 .job-card[data-phase="attention"] {
   --state: var(--warn);
 }
@@ -1158,7 +1179,7 @@ a.tool-card:hover {
 .job-card ol li[data-done="true"] {
   color: var(--ink-soft);
 }
-.job-card ol li[data-done="true"]::before {
+.job-card ol li[data-done="true"]:not([data-missed="true"])::before {
   content: "✓";
   top: 0;
   left: 0;
@@ -1170,12 +1191,39 @@ a.tool-card:hover {
   font-size: 0.8em;
   line-height: 1.9;
 }
-.job-card ol li[data-missed]::before {
+.job-card ol li[data-missed="true"]::before {
   background: var(--warn);
 }
 .job-card ol li[aria-current] {
   color: var(--ink);
   font-weight: 500;
+}
+@media (min-width: 1024px) {
+  #workbench:has(> .job-card):has(> .home-files .pdf-view) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(310px, 30%, 400px);
+    grid-auto-flow: dense;
+    column-gap: 0;
+  }
+  #workbench:has(> .job-card):has(> .home-files .pdf-view) > :not(.job-card,.home-files) {
+    grid-column: 1 / -1;
+  }
+  #workbench:has(> .job-card) > .home-files:has(.pdf-view) {
+    grid-column: 1;
+    margin: 0;
+  }
+  #workbench:has(> .job-card) > .home-files .pdf-view:not(:fullscreen) {
+    border-radius: var(--radius-panel) 0 0 var(--radius-panel);
+  }
+  #workbench:has(> .home-files .pdf-view) > .job-card {
+    grid-column: 2;
+    align-content: start;
+    margin: 0;
+    contain: size;
+    overflow: auto;
+    border-left: 0;
+    border-radius: 0 var(--radius-panel) var(--radius-panel) 0;
+  }
 }
 .job-card ol li[aria-current]::before {
   background: var(--ember);

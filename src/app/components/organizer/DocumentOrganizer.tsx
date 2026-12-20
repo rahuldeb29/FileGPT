@@ -1270,7 +1270,7 @@ export function DocumentOrganizer({
           <div
             role="toolbar"
             aria-label="Organizer tools"
-            className="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl border border-line bg-surface p-1.5 shadow-card"
+            className="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-xl border border-line bg-surface p-1.5 shadow-card lg:rounded-b-none lg:shadow-none"
             data-testid="org-toolbar"
           >
             <button
@@ -1550,17 +1550,17 @@ export function DocumentOrganizer({
           )}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start">
+        <div className="flex min-w-0 flex-col gap-3 lg:-mt-3 lg:flex-row lg:gap-0 lg:rounded-b-xl lg:border lg:border-t-0 lg:border-line lg:bg-canvas">
           {/* Sources: a side column on desktop, a collapsible block on smaller screens. */}
           <div
-            className={`min-w-0 rounded-xl border border-line bg-surface p-3 shadow-card lg:sticky lg:top-32 lg:max-h-[calc(100dvh-9rem)] lg:w-56 lg:shrink-0 lg:overflow-y-auto ${showFiles ? "" : "lg:hidden"}`}
+            className={`min-w-0 rounded-xl border border-line bg-surface p-3 lg:w-56 lg:shrink-0 lg:rounded-none lg:rounded-bl-xl lg:border-0 lg:border-r lg:p-0 ${showFiles ? "" : "lg:hidden"}`}
             data-testid="org-sources-box"
           >
             <button
               type="button"
               onClick={() => setSourcesOpen((v) => !v)}
               aria-expanded={sourcesOpen}
-              className="flex min-h-6 w-full items-center gap-2 text-left text-sm font-semibold text-ink lg:hidden"
+              className="flex min-h-9 w-full items-center gap-2 text-left text-sm font-semibold text-ink lg:hidden"
               data-testid="org-sources-toggle"
             >
               <LayersIcon size={17} /> {state.sources.length} file
@@ -1570,9 +1570,12 @@ export function DocumentOrganizer({
                 {sourcesOpen ? "Hide" : "Show"}
               </span>
             </button>
-            <div className={sourcesOpen ? "mt-3 lg:mt-0" : "hidden lg:block"}>
+            <div
+              className={`lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:p-3 ${sourcesOpen ? "mt-3 lg:mt-0" : "hidden lg:block"}`}
+            >
               <SourcePanel
                 state={state}
+                coverSize={(id) => dimsById.get(id)?.[0]}
                 filter={filter}
                 loading={loading}
                 onFilter={setFilter}
@@ -1594,7 +1597,7 @@ export function DocumentOrganizer({
 
           <section
             aria-label={`${toolName}: ${plural(state.order.length, noun)}`}
-            className="@container flex min-w-0 flex-1 flex-col gap-3"
+            className="@container flex min-w-0 flex-1 flex-col gap-3 lg:px-1 lg:py-4"
           >
             {filter && (
               <div
@@ -1732,16 +1735,18 @@ export function DocumentOrganizer({
 
           {/* Export: a sticky side panel on desktop; settings in the flow on smaller screens. */}
           <aside
-            className={`min-w-0 rounded-xl border border-line bg-surface p-4 shadow-card lg:sticky lg:top-32 lg:max-h-[calc(100dvh-9rem)] lg:w-[280px] lg:shrink-0 lg:overflow-y-auto ${showExport ? "" : "lg:hidden"}`}
+            className={`min-w-0 rounded-xl border border-line bg-surface p-4 lg:w-[280px] lg:shrink-0 lg:rounded-none lg:rounded-br-xl lg:border-0 lg:border-l lg:p-0 ${showExport ? "" : "lg:hidden"}`}
             aria-label="Export"
             data-testid="org-export-panel"
           >
-            <h3 className="mb-3 font-semibold text-ink">
-              {status ? "Export" : "Export settings"}
-            </h3>
-            {/* One settings form; on desktop a running/finished export replaces it in place. */}
-            {status && <div className="hidden lg:block">{status}</div>}
-            <div className={status ? "lg:hidden" : undefined}>{settings}</div>
+            <div className="lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:p-4">
+              <h3 className="mb-3 text-sm font-semibold text-ink">
+                {status ? "Export" : "Export settings"}
+              </h3>
+              {/* One settings form; on desktop a running/finished export replaces it in place. */}
+              {status && <div className="hidden lg:block">{status}</div>}
+              <div className={status ? "lg:hidden" : undefined}>{settings}</div>
+            </div>
           </aside>
         </div>
 

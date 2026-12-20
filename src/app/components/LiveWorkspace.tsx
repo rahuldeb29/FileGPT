@@ -550,6 +550,80 @@ export function LiveWorkspace({
       <div data-pointer hidden aria-hidden>
         <Pointer />
       </div>
+      {(playing || made || at > 0 || history.length > 1) && (
+        <div className="transport" role="group" aria-label="Document actions">
+          {playing ? (
+            <>
+              <button onClick={() => toggle(!paused)}>
+                {paused ? "Resume" : "Pause"}
+              </button>
+              <button
+                onClick={() => {
+                  controls.current.skip = true;
+                  toggle(false);
+                }}
+              >
+                Skip
+              </button>
+            </>
+          ) : (
+            <button
+              disabled={!at || busy}
+              onClick={() => {
+                showOriginal(false);
+                begin();
+                for (const event of version.events) player.current?.push(event);
+              }}
+            >
+              Replay
+            </button>
+          )}
+          {playing && (
+            <progress
+              aria-label="Workflow steps"
+              value={Math.min(labels.length, frame?.step ?? confirmed)}
+              max={labels.length || 1}
+            />
+          )}
+          <button
+            disabled={!at || busy}
+            onClick={() =>
+              version.stamp > lastStamp
+                ? travel(at - 1)
+                : void props.run([{ op: "undo" }], "Undo")
+            }
+          >
+            Undo
+          </button>
+          <button
+            disabled={at === history.length - 1 || busy}
+            onClick={() => travel(at + 1)}
+          >
+            Redo
+          </button>
+          {isEditable &&
+            selectedLayer &&
+            state.pages[index]?.id === selectedLayer.pageId && (
+              <>
+                <span className="image-controls">
+                  <button onClick={() => edit("smaller")}>Smaller</button>
+                  <button onClick={() => edit("larger")}>Larger</button>
+                  <button onClick={() => edit("rotate")}>Rotate</button>
+                  <button onClick={() => edit("delete")}>Delete image</button>
+                </span>
+              </>
+            )}
+          {(at > 0 || made) && (
+            <button
+              className="download-result"
+              data-testid="live-download"
+              onClick={download}
+            >
+              ↓　Download {busy ? "previous version" : "result"}
+            </button>
+          )}
+        </div>
+      )}
       <div className="live-grid" data-workflow={workflow}>
         {compare && state.pages.length === history[0].state.pages.length ? (
           <PdfPair
@@ -658,7 +732,10 @@ export function LiveWorkspace({
             <ol>
               {labels.map((label, i) => {
                 const current = frame?.step ?? confirmed;
-                const done = i < confirmed && (!playing || i < current);
+                const missed =
+                  label === "Compress PDF" && !busy && !!state.warning;
+                const done =
+                  !missed && i < confirmed && (!playing || i < current);
                 return (
                   <li
                     key={i}
@@ -668,7 +745,7 @@ export function LiveWorkspace({
                     data-active={i === current}
                     data-done={done}
                   >
-                    <i>{done ? "✓" : ""}</i>
+                    <i>{missed ? "!" : done ? "✓" : ""}</i>
                     <div>
                       {label}
                       {label === "Compress PDF" && (
@@ -764,13 +841,7 @@ export function LiveWorkspace({
                   </button>
                 </div>
               )}
-              <button
-                className="download-result"
-                data-testid="live-download"
-                onClick={download}
-              >
-                ↓　Download {busy ? "previous version" : "result"}
-              </button>
+
               <div className="flex justify-between gap-2 pt-2 text-xs">
                 <button
                   disabled={(!isEditable && !compare) || !at}
@@ -789,74 +860,6 @@ export function LiveWorkspace({
                   Continue with PDF →
                 </button>
               </div>
-            </div>
-          )}
-          {(playing || at > 0 || history.length > 1) && (
-            <div className="transport">
-              {playing ? (
-                <>
-                  <button onClick={() => toggle(!paused)}>
-                    {paused ? "Resume" : "Pause"}
-                  </button>
-                  <button
-                    onClick={() => {
-                      controls.current.skip = true;
-                      toggle(false);
-                    }}
-                  >
-                    Skip
-                  </button>
-                </>
-              ) : (
-                <button
-                  disabled={!at || busy}
-                  onClick={() => {
-                    showOriginal(false);
-                    begin();
-                    for (const event of version.events)
-                      player.current?.push(event);
-                  }}
-                >
-                  Replay
-                </button>
-              )}
-              {playing && (
-                <progress
-                  aria-label="Workflow steps"
-                  value={Math.min(labels.length, frame?.step ?? confirmed)}
-                  max={labels.length || 1}
-                />
-              )}
-              <button
-                disabled={!at || busy}
-                onClick={() =>
-                  version.stamp > lastStamp
-                    ? travel(at - 1)
-                    : void props.run([{ op: "undo" }], "Undo")
-                }
-              >
-                Undo
-              </button>
-              <button
-                disabled={at === history.length - 1 || busy}
-                onClick={() => travel(at + 1)}
-              >
-                Redo
-              </button>
-              {isEditable &&
-                selectedLayer &&
-                state.pages[index]?.id === selectedLayer.pageId && (
-                  <>
-                    <span className="image-controls">
-                      <button onClick={() => edit("smaller")}>Smaller</button>
-                      <button onClick={() => edit("larger")}>Larger</button>
-                      <button onClick={() => edit("rotate")}>Rotate</button>
-                      <button onClick={() => edit("delete")}>
-                        Delete image
-                      </button>
-                    </span>
-                  </>
-                )}
             </div>
           )}
         </aside>

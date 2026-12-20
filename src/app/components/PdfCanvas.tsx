@@ -168,23 +168,42 @@ export function PdfCanvas({
         return;
       }
       const top = el.getBoundingClientRect().top + window.scrollY;
+      const height = window.visualViewport?.height ?? window.innerHeight;
+      // Leave room for the horizontal rail on phones. Very short viewports
+      // (e.g. an open keyboard) can still scroll to a usable page.
+      const minimum = window.innerWidth <= 600 ? 264 : 208;
       el.style.setProperty(
         "--preview-height",
-        Math.max(360, window.innerHeight - top - 16) + "px",
+        Math.max(minimum, Math.floor(height - top - 16)) + "px",
       );
     };
     const observer = new ResizeObserver(updateHeight);
     const workbench = el.closest("#workbench");
-    workbench
-      ?.querySelectorAll(".composer-stack, .file-bar, .command-actions")
-      .forEach((node) => observer.observe(node));
-    const header = document.querySelector(".forge-bar");
-    if (header) observer.observe(header);
+    // The composer can be replaced on cancel. Request cards mount after
+    // processing starts. Observe the actual siblings that set our offset.
+    const observeLayout = () => {
+      observer.disconnect();
+      const header = document.querySelector(".forge-bar");
+      if (header) observer.observe(header);
+      workbench
+        ?.querySelectorAll(
+          ".composer-stack, .file-bar, .job-card, .workspace-command, .transport",
+        )
+        .forEach((node) => observer.observe(node));
+      updateHeight();
+    };
+    const changes = new MutationObserver(observeLayout);
+    if (workbench) changes.observe(workbench, { childList: true });
+    const live = el.closest(".live-root");
+    if (live) changes.observe(live, { childList: true });
+    observeLayout();
     window.addEventListener("resize", updateHeight);
-    updateHeight();
+    window.visualViewport?.addEventListener("resize", updateHeight);
     return () => {
+      changes.disconnect();
       observer.disconnect();
       window.removeEventListener("resize", updateHeight);
+      window.visualViewport?.removeEventListener("resize", updateHeight);
     };
   }, []);
   const [error, fail] = useState("");

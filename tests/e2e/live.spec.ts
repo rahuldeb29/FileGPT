@@ -445,6 +445,35 @@ test("Office conversion feeds a mixed PDF merge and compression", async ({
   expect(out.getPageCount()).toBeGreaterThanOrEqual(5);
 });
 
+test("Fit Page follows a growing draft on a short laptop", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/");
+  await page.locator("html[data-drop-ready]").waitFor({ state: "attached" });
+  await page
+    .getByTestId("file-input")
+    .setInputFiles([
+      "tests/fixtures/docs/text-5p.pdf",
+      "tests/fixtures/docs/photo.jpg",
+    ]);
+  await expect(page.locator(".rendered-page canvas")).toBeVisible();
+  const command = page.getByTestId("command");
+  const initial = (await command.boundingBox())!.height;
+  await command.fill(
+    "first\nsecond\nthird\nfourth\nfifth\nsixth\nseventh\neighth",
+  );
+  await expect
+    .poll(async () => (await command.boundingBox())!.height)
+    .toBeGreaterThan(initial);
+  await expect
+    .poll(() =>
+      page.locator(".sheet").evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.top >= 0 && rect.bottom <= innerHeight && rect.height > 100;
+      }),
+    )
+    .toBe(true);
+});
+
 test("Workspace toolbar and drop surface at desktop and narrow widths", async ({
   page,
 }) => {

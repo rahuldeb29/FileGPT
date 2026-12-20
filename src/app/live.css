@@ -9,14 +9,15 @@
   grid-template-columns: minmax(0, 1fr) clamp(300px, 29%, 410px);
   gap: 12px;
   min-height: 0;
+  align-items: stretch;
 }
 .pdf-view,
 .workflow,
 .transport {
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--radius-panel);
   overflow: hidden;
-  background: color-mix(in srgb, var(--surface) 60%, var(--paper));
+  background: var(--surface);
   box-shadow:
     inset 0 1px var(--surface),
     0 2px 6px #17182704;
@@ -25,7 +26,7 @@
   height: var(--preview-height, 58dvh);
   display: grid;
   grid-template-columns: clamp(125px, 18%, 192px) minmax(0, 1fr);
-  background: var(--paper-deep);
+  background: var(--canvas);
 }
 .page-rail {
   position: relative;
@@ -248,14 +249,22 @@
 .live-result > div:first-of-type {
   font-size: 19px;
 }
-.download-result {
-  background: var(--ink);
-  color: var(--surface);
+.transport .download-result {
+  background: var(--ember);
+  color: white;
   box-shadow: 0 3px 7px #16181e22;
   min-height: 44px;
-  width: 100%;
-  border-radius: 12px;
+  width: auto;
+  flex: none;
+  margin-left: auto;
+  padding-inline: 14px;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-control);
   font-weight: 500;
+}
+.transport .download-result:hover:not(:disabled) {
+  background: var(--ember-hover);
 }
 .transport {
   padding: 10px 16px;
@@ -446,11 +455,11 @@
 .page-tools select {
   margin-left: auto;
   font-size: 13px;
-  background: var(--surface);
+  background-color: var(--surface);
   border: 1px solid var(--line);
   border-radius: 10px;
   height: 33px;
-  padding-inline: 7px;
+  padding-inline: 8px 24px;
 }
 .page-tools > div {
   gap: 3px;
@@ -521,13 +530,17 @@
   border-radius: 10px;
 }
 .transport {
-  border: none;
-  border-top: 1px solid var(--line);
-  padding: 10px 0 0;
-  box-shadow: none;
-  border-radius: 0;
-  background: none;
+  padding: 5px 8px;
+  margin-bottom: -15px;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
   gap: 6px;
+}
+.live-root:has(.transport) .forge-composer textarea {
+  min-height: 52px;
+}
+.transport + .live-grid > :is(.pdf-view:not(:fullscreen), .workflow) {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 .transport button {
   padding-inline: 10px;
@@ -558,6 +571,16 @@
 @media (min-width: 921px) {
   .live-grid {
     grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-card);
+  }
+  .live-grid[data-workflow="true"] > :first-child:not(:fullscreen) {
+    border-radius: var(--radius-panel) 0 0 var(--radius-panel);
+  }
+  .live-grid .workflow {
+    border-radius: 0 var(--radius-panel) var(--radius-panel) 0;
+    border-left: none;
   }
   .workflow {
     contain: size;
@@ -628,6 +651,7 @@
     width: 76px;
     font-size: 11px;
     padding: 1px;
+    background-image: none;
   }
   .page-tools > div {
     gap: 0;
@@ -651,10 +675,11 @@
 }
 
 .transport {
-  justify-content: center;
+  justify-content: flex-start;
 }
 .transport button {
-  flex: 1;
+  min-height: 36px;
+  justify-content: center;
 }
 .transport progress {
   order: -1;
@@ -670,7 +695,7 @@
   background: var(--ink-soft);
 }
 .image-controls {
-  width: 100%;
+  flex-wrap: wrap;
   display: flex;
   gap: 4px;
 }
@@ -689,6 +714,18 @@
   background: var(--surface);
   padding: 10px 0;
   margin: -10px 0 3px;
+}
+@media (max-width: 640px) {
+  .transport button {
+    flex: 1;
+    min-height: 40px;
+  }
+  .transport .download-result {
+    flex: 1 0 100%;
+  }
+  .image-controls {
+    width: 100%;
+  }
 }
 .page-rail button:not([data-insert-before], [data-insert-after]) {
   transition: none;
