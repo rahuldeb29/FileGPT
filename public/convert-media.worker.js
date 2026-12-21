@@ -22,11 +22,11 @@ function load() {
   return compiled;
 }
 async function core() {
-  const module = await load();
+  const wasm = await load();
   return new Promise((resolve, reject) => {
     createFFmpegCore({
       instantiateWasm(imports, receive) {
-        WebAssembly.instantiate(module, imports).then(receive).catch(reject);
+        WebAssembly.instantiate(wasm, imports).then(receive).catch(reject);
         return {};
       },
     }).then(resolve, reject);
