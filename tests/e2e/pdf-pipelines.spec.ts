@@ -155,7 +155,7 @@ for (const kind of ["structure", "photos", "latex"] as const)
       await page.getByTestId("allow-raster").check();
     } else {
       await page.getByTestId("doc-preset-custom").check();
-      await page.getByLabel("Target size").fill(kind === "latex" ? "1" : "49");
+      await page.getByLabel("Target size", { exact: true }).fill(kind === "latex" ? "1" : "49");
       await expect(page.getByTestId("min-achievable")).toBeVisible();
     }
     await page.getByTestId("run").click();

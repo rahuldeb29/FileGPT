@@ -392,7 +392,7 @@ test.describe("document compression", () => {
     await expect(page.getByTestId("min-achievable")).toBeVisible({
       timeout: 60_000,
     });
-    await page.getByLabel("Target size").fill("500");
+    await page.getByLabel("Target size", { exact: true }).fill("500");
     await page.getByTestId("run").click();
     await expect(page.getByTestId("result")).toBeVisible({ timeout: 90_000 });
     const out = await save(page, info);

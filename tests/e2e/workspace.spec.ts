@@ -190,6 +190,7 @@ test("mixed inputs assemble a PDF without changing the route", async ({
 test("multi-part Assistant plan trims the last two pages of a merge", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
   await page
     .getByTestId("file-input")
@@ -201,9 +202,12 @@ test("multi-part Assistant plan trims the last two pages of a merge", async ({
       "Merge these PDFs, remove the last two pages and compress below 200 KB.",
     );
   await page.getByTestId("command-run").click();
+  const result = page.getByTestId("assistant-download");
+  await expect(result).toBeInViewport({ ratio: 1, timeout: 55000 });
+  await expect(page.locator(".job-card ol")).toBeInViewport();
   const [d] = await Promise.all([
     page.waitForEvent("download", { timeout: 55000 }),
-    page.getByTestId("assistant-download").click({ timeout: 55000 }),
+    result.click({ timeout: 55000 }),
   ]);
   const bytes = await readFile(await d.path());
   expect(bytes.length).toBeLessThanOrEqual(204800);

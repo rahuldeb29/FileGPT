@@ -509,7 +509,7 @@ test("cancel stops a running document job and the next run works", async ({
 }, info) => {
   await pick(page, "/tools/compress-pdf", ["photos-2p.pdf"]);
   await page.getByTestId("doc-preset-custom").check();
-  await page.getByLabel("Target size").fill("50");
+  await page.getByLabel("Target size", { exact: true }).fill("50");
   await page.getByTestId("run").click();
   await page.getByTestId("cancel").click();
   await expect(page.getByTestId("run")).toBeEnabled();

@@ -583,8 +583,13 @@ test("Composer, fitted mixed-size pages and exported final positions", async ({
     .getByRole("button", { name: "Insert as a new page", exact: true })
     .click();
   await expect(field).toHaveValue("Add the image as page 2");
+  // Three lines fit inside the enlarged composer. Fill past its initial height.
+  expect(input!.height).toBe(116);
+  await field.press("Control+End");
   await field.press("Shift+Enter");
   await field.press("Shift+Enter");
+  await expect(field).toHaveValue("Add the image as page 2\n\n");
+  for (let i = 0; i < 3; i++) await field.press("Shift+Enter");
   await expect
     .poll(async () => (await field.boundingBox())!.height)
     .toBeGreaterThan(input!.height);

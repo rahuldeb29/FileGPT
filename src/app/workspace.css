@@ -1311,11 +1311,18 @@ a.tool-card:hover {
   #workbench:has(> .home-files .pdf-view) > .job-card {
     grid-column: 2;
     align-content: start;
+    /* The panel scrolls. Its step list and download row must retain their height. */
+    grid-auto-rows: max-content;
     margin: 0;
     contain: size;
     overflow: auto;
     border-left: 0;
     border-radius: 0 var(--radius-panel) var(--radius-panel) 0;
+  }
+  #workbench:has(> .home-files .pdf-view)
+    > .job-card[data-phase="completed"]
+    > .job-results {
+    grid-row: 2;
   }
 }
 .job-card ol li[aria-current]::before {
