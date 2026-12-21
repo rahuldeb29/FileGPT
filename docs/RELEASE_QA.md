@@ -1,5 +1,11 @@
 # FileGPT workspace release checks
 
+## Production
+
+On 21 December 2026, [release d5027e8](https://github.com/rahuldeb29/FileGPT/commit/d5027e86898712f36f0bd6a93d60c177faa53c93) passed the branch preview. GitHub main advanced from dd5a8e0 and [Vercel completed production deployment](https://vercel.com/rahul-debs-projects/filegpt/8K7JaKsRJPA878uoA1f3q3AYFvur). The [public site](https://filegpt-mu.vercel.app/) responded with HTTP 200, the updated inspector stylesheet and the same media worker as the verified checkout.
+
+Chromium repeated the four reported instructions on the public site using synthetic fixtures. All four passed in 1.6 minutes with one worker. A, B and D each downloaded 670,165 bytes and reached download availability in 15,605, 15,636 and 23,699 ms respectively. Each PDF retained native text markers 1, 2, 3 and 4 in sequence with the blue picture at page 2 and red at page 5. Processing displayed the 700 KB target, completion status and matching final size. C completed and downloaded a 288,447-byte JPEG in 11,022 ms. It decoded fully at the original 4:3 ratio. The complete browser suite ran locally.
+
 ## Visual review
 
 Chromium ran the local production build at 1920×1080, 1440×900, 1366×768, 820×1180 and 390×844 in light and dark modes. The 17 views covered home, multiple attachments, expanded input, search, filename suggestions, an active workflow, a live PDF, compression settings, comparison, results, a missed limit, PDF to Word, the PowerPoint organizer, image tools, media tools, MCP and settings. The upload harness originally mixed paths and memory buffers. It was corrected to supply all seven files as buffers and those views were repeated.
