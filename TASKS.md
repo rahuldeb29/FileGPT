@@ -11,7 +11,7 @@
 - [x] 7. Captured 17 production views at five sizes in both themes. Fixed attachment wrapping and reduced the height of missed-limit recovery on phones. Repeat the recovery capture on the final build.
 - [x] 8. Types, lint, language checks, 774 unit tests, both MCP transports, nine media formats, production build, eight native Office files and four local download journeys passed. First Playwright pass 196/204 with seven failures and one fixture skip. Fixed a collapsed inspector row, label selectors and multiline input. All seven reruns passed. Seven final acceptance and layout checks passed. Inspected rebuilt recovery and merge views.
 - [x] 9. Updated the [release measurements and screenshot selection](docs/RELEASE_QA.md), capability matrix, README, compression benchmarks and tool status. Full-suite and native Office limits recorded.
-- [ ] 10. Push the verified branch and check deployment access. Vercel CLI reported no credentials. Verify the deployed version before running the four live download checks.
+- [x] 10. Pushed premium-workspace and reviewed the production diff. After the successful preview, fast-forwarded main from dd5a8e0 to d5027e8 through the GitHub integration. Confirmed the worker and inspector CSS at [FileGPT](https://filegpt-mu.vercel.app/). All four production downloads passed. [Release record](docs/RELEASE_QA.md#production).
 
 ## 2026-12-20 · Conversational reliability
 
@@ -23,7 +23,7 @@
 - [x] Generated capability matrix with one tested phrase for each typed operation.
 - [x] Fixed silent mistakes found by that matrix: "Save the slides as a PDF" kept the slides and ignored the PDF.
 - [x] Evaluated the saved on-device model outputs in [the CPU comparison](docs/LOCAL_MODEL_EVALUATION.md).
-- [ ] Deploy, then repeat `tests/e2e/reliability.spec.ts` journeys on the live site.
+- [x] Deployed and repeated the four reported requests with `tests/e2e/reliability.spec.ts` on the live site.
 
 - [x] Final build: lint, types and 771 unit tests pass. The last full browser run passed 198 of 202 tests in 33.7 minutes with two workers. Of the four others, one looked for a renamed heading and was updated. The live animation and the audio and video tests passed when rerun without other heavy work. After the last compression change, the 74 browser tests for compression, conversations, live editing and Assistant passed, as did 8 Office, audio and video tests. The full suite was not repeated after that change.
 - [x] Audio and video conversions took 12 to 16 seconds one at a time and over 75 seconds side by side on a busy machine. The cause was not found. Downloading the engine was ruled out.
