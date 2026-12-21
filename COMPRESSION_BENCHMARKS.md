@@ -1,5 +1,22 @@
 # Compression measurements
 
+## Workspace acceptance checks
+
+Playwright submitted the four reported English requests on a local production build, using synthetic files and a single Chromium worker. Times include the workflow and UI on a busy Windows machine. A, B and D end when download becomes available. C includes downloading. These times are unsuitable for isolating codec speed.
+
+| Request | Mode | Limit | Download bytes | Elapsed ms |
+| --- | --- | ---: | ---: | ---: |
+| A, identify pictures by colour | Instant | 700 KiB | 670,164 | 20,008 |
+| B, identify pictures by filename | Instant | 700 KiB | 670,164 | 18,736 |
+| C, keep the picture looking good | Instant | 300 KiB | 288,447 | 10,513 |
+| D, identify pictures by ordinal | Live | 700 KiB | 670,164 | 28,408 |
+
+On the final local build, A, B and D each yielded 670,165 bytes and took 19,838, 17,652 and 21,822 ms respectively. C yielded 288,447 bytes in 8,514 ms. All four download and status checks passed again.
+
+The three PDFs showed the requested 700 KB while processing and completed with the on-screen byte count matching the download. Each reopened with six pages. The content streams retained the four native text markers in order, with a blue image at page 2 and a red image at page 5 confirmed by decoded channel values. The JPEG decoded in full with a 4:3 aspect ratio. These checks do not establish subjective image quality. A separate 2 KiB miss retained a smaller, valid but over-limit PDF and displayed the unmet target with a download option at 390×844.
+
+## Earlier engine benchmarks
+
 Run `node scripts/bench-compression.mjs` and `node scripts/bench-codecs.mjs` from the repository root with the local fixtures and Playwright Chromium installed. An optional filename regex selects cases. The harness bundles the real workers in memory, intercepts every request locally and saves outputs under `test-results/compression-after`. Baseline used 2375f09 with the benchmark harness. Balanced settings and KiB limits were held constant. The two large JPEGs were rerun after tuning the second probe.
 
 One Windows run per configuration. Cold starts a worker and warm repeats the same workload on it, including transfer and final serialization. The batch is three sequential copies in one worker to isolate encoding cost. Rate 4 uses Chromium CPU throttling, a mobile proxy that may not slow all worker code proportionately. Other checks overlapped some runs. Timing is noisy and neither CPU setting predicts a physical phone. Compare attempts and output alongside latency.

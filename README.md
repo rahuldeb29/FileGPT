@@ -1,9 +1,14 @@
-# FileForge
+# FileGPT
 
-Private, in-browser file tools: 56 of them, for PDF, Word, PowerPoint, Excel, images, archives
-and data. Merge, split, organise and compress PDFs; merge PowerPoint decks, Word documents and
-Excel workbooks; convert images and data; create and safely extract archives. Files never leave
-the device, and every output is validated before it can be downloaded.
+FileGPT processes documents, images, audio, video, archives and data in your browser.
+Choose from [71 operations](docs/CAPABILITIES.md) or describe a workflow in English.
+The local parser supports 65 operations and shows the steps it understands. The remaining
+six need direct interaction. You can review a result, change it with a follow-up and
+download the file. The optional MCP server runs separately.
+
+- [Release checks and screenshots](docs/RELEASE_QA.md)
+- [Local model evaluation](docs/LOCAL_MODEL_EVALUATION.md)
+- [Compression measurements](COMPRESSION_BENCHMARKS.md)
 
 - Merge PDF, Organize PDF and Merge PowerPoint open a visual page/slide organizer: drag individual
   pages or slides across files (mouse, touch long-press or keyboard), multi-select, insert blanks,
@@ -36,7 +41,7 @@ npm run dev          # http://localhost:3000
 | `npm run verify`          | All gates in order: lint → typecheck → test → build → e2e                                 |
 | `npm run fixtures:docs`   | Regenerate PDF, data and archive fixtures (`tests/fixtures/docs`)                         |
 | `npm run fixtures:office` | Regenerate PPTX/DOCX fixtures (needs Windows + Microsoft Office, Python with python-docx) |
-| `npm run verify:office`   | Open FileForge's Office outputs in PowerPoint, Word and Excel                             |
+| `npm run verify:office`   | Open FileGPT's Office outputs in PowerPoint, Word and Excel                               |
 | `npm run bench:docs`      | Time the main document operations                                                         |
 
 The first e2e run needs a browser: `npx playwright install chromium`.

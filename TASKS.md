@@ -8,8 +8,10 @@
 - [x] 4. Added PDF fit and thumbnail navigation to compression, grouped presets and image quality shortcuts, moved effort under Advanced settings. Inspected 1366x768 PDF and image screens, a 2 KB miss and 749 KB to 110 KB result. Download tests pending.
 - [x] 5. Scored saved CPU answers. Parser 82/99 exact and one incorrect ready plan. Rewrites 62/99 and 28 incorrect, structured 38/99 with zero actions, hybrid 74/99 and 22 incorrect. Keep deterministic execution.
 - [x] 6. Same-file MP3 cold 3470 ms, repeat 342 ms, mono FLAC 336 ms. Web Locks held and pending, queued and active cancellation, retry, native decoding and idle disposal checked. Busy host and Opus diagnostic detailed in release notes.
-- [ ] Next, review production visual QA across five sizes and two themes, then run complete regression checks.
-- [ ] Finish the document workspace and compression experience, then score saved model answers, verify media reuse, run visual and functional QA and review deployment.
+- [x] 7. Captured 17 production views at five sizes in both themes. Fixed attachment wrapping and reduced the height of missed-limit recovery on phones. Repeat the recovery capture on the final build.
+- [x] 8. Types, lint, language checks, 774 unit tests, both MCP transports, nine media formats, production build, eight native Office files and four local download journeys passed. First Playwright pass 196/204 with seven failures and one fixture skip. Fixed a collapsed inspector row, label selectors and multiline input. All seven reruns passed. Seven final acceptance and layout checks passed. Inspected rebuilt recovery and merge views.
+- [x] 9. Updated the [release measurements and screenshot selection](docs/RELEASE_QA.md), capability matrix, README, compression benchmarks and tool status. Full-suite and native Office limits recorded.
+- [ ] 10. Push the verified branch and check deployment access. Vercel CLI reported no credentials. Verify the deployed version before running the four live download checks.
 
 ## 2026-12-20 · Conversational reliability
 
@@ -20,7 +22,7 @@
 - [x] One set of states for every operation (`src/core/lifecycle.ts`), shown by `JobCard`.
 - [x] Generated capability matrix with one tested phrase for each typed operation.
 - [x] Fixed silent mistakes found by that matrix: "Save the slides as a PDF" kept the slides and ignored the PDF.
-- [ ] Benchmark a small on-device model. This needs a download of several hundred megabytes.
+- [x] Evaluated the saved on-device model outputs in [the CPU comparison](docs/LOCAL_MODEL_EVALUATION.md).
 - [ ] Deploy, then repeat `tests/e2e/reliability.spec.ts` journeys on the live site.
 
 - [x] Final build: lint, types and 771 unit tests pass. The last full browser run passed 198 of 202 tests in 33.7 minutes with two workers. Of the four others, one looked for a renamed heading and was updated. The live animation and the audio and video tests passed when rerun without other heavy work. After the last compression change, the 74 browser tests for compression, conversations, live editing and Assistant passed, as did 8 Office, audio and video tests. The full suite was not repeated after that change.

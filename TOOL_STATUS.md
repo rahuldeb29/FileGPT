@@ -1,5 +1,11 @@
 # Tool status
 
+## Premium workspace
+
+- The composer supports file suggestions, keyboard selection and multi-line requests. Live PDF pages refit when the prompt grows. The organizer uses source thumbnails and groups page controls with the preview.
+- PDF and image compression show presets, advanced effort and measured sizes. An unmet limit keeps the actual output available with a warning. See the [release checks](docs/RELEASE_QA.md).
+- Audio and video share a compiled FFmpeg module across nearby jobs. Each job gets a fresh filesystem. Web Locks coordinate tabs where supported. Browsers without Web Locks schedule work within each tab.
+
 ## 2026-12-20 · Conversational reliability
 
 - **Instructions.** `src/core/language` reads a request into typed steps (`src/core/plan.ts`). Files are found by name, kind, order, size, colour, or a word such as "it" or "the result". When two readings would give different files, it asks one question and offers the files as buttons. If any part isn't understood, nothing runs.
@@ -24,7 +30,7 @@ The development batches now pass completely because they were used for fixing. T
 
 ### On-device model
 
-None ships. Candidates need downloads of roughly 335 to 786 MB according to third-party or repository figures, and one [ONNX Runtime report](https://github.com/microsoft/onnxruntime/issues/26732) describes unusable WebGPU output from a 270M model. No model was downloaded or benchmarked, so tool-call reliability and memory are unknown.
+No language model ships. On the [99 saved CPU requests](docs/LOCAL_MODEL_EVALUATION.md), the deterministic parser returned 82 exact answers and one incorrect executable plan. Qwen rewrites produced 62 exact answers and 28 incorrect executable plans. Structured output produced no executable steps. Restricting rewrites to clarifications still gave 22 incorrect executable plans.
 
 ### Limits
 
