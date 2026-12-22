@@ -8,6 +8,7 @@
  * Rules only reorder or rename words that were said. They never add a file, a page or a number,
  * and whatever they leave unread still stops the parse.
  */
+import { clauses } from "./clauses";
 import { FORMATS, NOUNS } from "./lexicon";
 import { VERB_LIKE } from "./reader";
 
@@ -415,7 +416,8 @@ const SWAP = new RegExp(
 export function reword(words: readonly string[], strings: string[]): string[] {
   let text = words.join(" ") + " ";
   // Running the rules twice lets one shape uncover another, such as "how do i take … out".
-  for (let pass = 0; pass < 2; pass++)
+  for (let pass = 0; pass < 2; pass++) {
+    text = clauses(text);
     for (const [from, to] of RULES) {
       const next =
         typeof to === "string"
@@ -428,6 +430,7 @@ export function reword(words: readonly string[], strings: string[]): string[] {
             );
       if (next !== text) text = next.replace(/ {2,}/g, " ").trim() + " ";
     }
+  }
   text = text.replace(SWAP, (all, a: string, b: string, scope: string) => {
     // Plain words are only text when the request says "everywhere". Years speak for themselves.
     if (!scope && !(/^\d+$/.test(a) && /^\d+$/.test(b))) return all;

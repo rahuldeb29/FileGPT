@@ -369,3 +369,51 @@ test("a large photo stays a photo under a limit on a phone", async ({
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
 });
+
+test("a correction starts from the files before the last request", async ({
+  page,
+}) => {
+  await open(page, [other]);
+  await say(page, "remove page 2 and compress it to 500 kb");
+  expect(
+    (
+      await PDFDocument.load((await save(page, "assistant-download")).bytes)
+    ).getPageCount(),
+  ).toBe(5);
+  // Page 4 of the original, not of the shortened file, and page 2 is back.
+  await say(page, "undo only the compression");
+  const whole = (await save(page, "assistant-download")).bytes;
+  expect((await PDFDocument.load(whole)).getPageCount()).toBe(5);
+  await say(page, "undo");
+  await say(page, "undo");
+  await say(page, "remove page 3");
+  await say(page, "no wait i meant page 5");
+  expect(
+    (await layout((await save(page, "assistant-download")).bytes)).join(" "),
+  ).toBe((await layout(other.buffer)).filter((_, i) => i !== 4).join(" "));
+});
+
+test("a corrected size is measured from the original picture", async ({
+  page,
+}) => {
+  await open(page, [blue]);
+  await say(page, "resize it to 400 px wide");
+  expect(
+    (await sharp((await save(page, "assistant-download")).bytes).metadata())
+      .width,
+  ).toBe(400);
+  // Enlarging the 400 px result would give a blurred picture of the same width.
+  await say(page, "hmm too small, make it 900");
+  const direct = await save(page, "assistant-download");
+  expect((await sharp(direct.bytes).metadata()).width).toBe(900);
+  await say(page, "undo");
+  expect(
+    (await sharp((await save(page, "assistant-download")).bytes).metadata())
+      .width,
+  ).toBe(400);
+  await say(page, "undo");
+  await say(page, "resize it to 900 px wide");
+  expect(Buffer.from((await save(page, "assistant-download")).bytes)).toEqual(
+    Buffer.from(direct.bytes),
+  );
+});

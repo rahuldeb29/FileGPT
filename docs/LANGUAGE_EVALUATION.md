@@ -1,0 +1,69 @@
+# Language evaluation
+
+How often a typed request becomes exactly the right plan. These scores cover plans, not exported files. Run them with `npx tsx --tsconfig tsconfig.json scripts/language-eval.ts [set]`.
+
+A set counts as unseen only on its first run. After that it is used for fixing, so later scores show regressions and say nothing about new wording.
+
+## First runs
+
+| Set | Requests | Exact plan | Wrong operation | Source |
+| --- | ---: | ---: | ---: | --- |
+| `unseen4` | 107 | 72 (67.3%) | 1 | Written for the set |
+| `unseen5` | 67 | 49 (73.1%) | 4 scored, 1 real | 12 public question titles, 55 written for the set |
+
+`unseen4` ran before `clauses.ts` and `revise.ts` existed. `unseen5` ran after them. The sets contain different requests, so the difference between the two scores isn't a measured improvement.
+
+| Group in `unseen5` | Exact on first run |
+| --- | ---: |
+| Public question titles | 11 of 12 |
+| Everyday requests | 16 of 30 |
+| Several steps | 3 of 6 |
+| Unclear or unsupported, must ask or decline | 9 of 9 |
+| Corrections to the request before | 10 of 10 |
+
+**The goal of 95% on clear supported requests isn't met for new wording.** Everyday requests reached 53% on their first run. Most misses ask a question instead of doing the wrong thing.
+
+Four `unseen5` plans were scored as wrong:
+
+- "send pages 5 to 9 only" moved page 5 to position 9. This was a real mistake and is fixed.
+- "cut the size of this photo by half" halved the file size. The label expected half the dimensions. Both readings are reasonable.
+- A quoted password was compared after lowercasing. The plan itself keeps the capitals.
+- One label used `place … mode=new` where the scorer writes `insert`. The plan was right.
+
+The set is frozen, so these labels stay as they are.
+
+The same assistant wrote the parser, most of the requests and all the labels. Expect lower accuracy from real users.
+
+## Regression scores after fixing
+
+| Set | Exact plan | Wrong operation |
+| --- | ---: | ---: |
+| `unseen` human / plain / typed | 99.2% / 100% / 100% | 0% |
+| `unseen2` | 98.7% | 0.6% |
+| `unseen3` | 88.9%, before 82.8% | 1.0% |
+| `unseen4` | 106 of 107 | 0 |
+| `unseen5` | 56 of 67 | 4 scored, 0 known real |
+
+## What changed
+
+- `src/core/language/clauses.ts` joins a remark to its request: "page 2 came out sideways, turn it to the right". It drops a remark only when the pronoun says what it was about. Numbers, sizes and formats are never dropped.
+- `src/core/language/revise.ts` reads corrections: "make it 300 instead", "not the logo though", "undo only the compression". A correction starts from the files as they were before the last request, so nothing is compressed twice.
+- "Undo the compression" after "remove page 2 and compress it" used to bring page 2 back as well. It now undoes only the compression.
+- "Rotate page 6 by 180 degrees" used to read "6 by 180" as dimensions.
+- After edits made on the PDF canvas, a correction asks you to undo first, because the earlier files don't contain those edits.
+
+## Speed
+
+Time to read one request in Node on the development computer, over 361 evaluation requests. Later rules were added and the computer was busy at the last run (median 3.3 ms, p95 17.6 ms), so repeat this when it is idle.
+
+| | Median | p95 | Slowest |
+| --- | ---: | ---: | ---: |
+| Before | 9.9 ms | 72.7 ms | 327.8 ms |
+| After | 2.3 ms | 4.6 ms | 12.2 ms |
+
+Phrases are no longer split again on every lookup, and spelling lookups are kept. The composer reads the text on each key press.
+
+## Known gaps
+
+- Extracting sound from a video isn't supported. The reply says so.
+- "Video is 40 mb, email allows 25" is read as a request to send email.

@@ -4,11 +4,19 @@
  * the half that was understood would change files in a way nobody asked for.
  */
 import type { Position } from "../plan";
-import { CANNOT, IMAGE_KINDS, NOUNS, type Format } from "./lexicon";
+import {
+  CANNOT,
+  COLORS,
+  FORMATS,
+  IMAGE_KINDS,
+  NOUNS,
+  type Format,
+} from "./lexicon";
 import {
   Reader,
   Trouble,
   VERB_LIKE,
+  singular,
   type Noun,
   type Pages,
   type Range,
@@ -638,6 +646,38 @@ function constraint(r: Reader): Body | null {
   });
 }
 
+/** Where a finished file goes. None of these is a part of a file. */
+const PLACES = new Set(
+  (
+    "website websites site blog portal form application admission exam submission assignment homework class " +
+    "school college university office work job client clients customer boss manager teacher professor hr recruiter " +
+    "interview meeting presentation bank visa passport court government upload uploading printing printer print " +
+    "sharing email emailing mail whatsapp instagram facebook linkedin newsletter shop store phone mobile friend family"
+  ).split(" "),
+);
+/** "for the exam portal", "for our client meeting": nothing in it names a file, page or value. */
+const destination = (r: Reader) =>
+  r.try(() => {
+    if (!r.eat("for")) return null;
+    r.eat("the", "my", "our", "a", "an", "their", "his", "her", "this");
+    let last = "";
+    for (let n = 0; n < 4 && !ends(r) && !JOINS.has(r.word); n++) {
+      const w = r.word;
+      if (
+        !/^[a-z]+$/.test(w) ||
+        singular(w) in NOUNS ||
+        w in FORMATS ||
+        COLORS.includes(w) ||
+        r.vocabulary.has(w)
+      )
+        return null;
+      last = w;
+      r.i++;
+    }
+    return PLACES.has(last);
+  });
+const JOINS = new Set(["and", "but", "with", "without", "then", "so", "or"]);
+
 /** "so I can email it", "for my website": the reason, not the request. */
 function reason(r: Reader): boolean {
   // "I have two images." sets the scene.
@@ -704,7 +744,7 @@ function reason(r: Reader): boolean {
         "for social media",
         "for the portal",
       );
-    if (use) return true;
+    if (use || (!purpose && destination(r))) return true;
     if (!purpose) return null;
     while (!r.done && !/^(?:[,;.]|then)$/.test(r.word)) {
       if (/^(?:size|dim|px|file|pct):/.test(r.word)) return null;
@@ -1624,6 +1664,11 @@ const things = (r: Reader, inherit?: string) => r.nouns(inherit);
 /** The files named in "of the pdf", "from both images", or nothing. */
 const from = (r: Reader, ...with_: string[]): Noun[] =>
   r.try(() => {
+    const start = r.i;
+    if (destination(r)) {
+      r.i = start;
+      return null;
+    }
     if (
       !r.eat("from", "of", "in", "on", "for", "to", "out of", "off", ...with_)
     )
@@ -2951,10 +2996,11 @@ function compress(r: Reader): Body | Body[] | null {
   if (wide) return wide;
   r.eat("until it is", "until it's", "till it is", "so");
   const a = { ...early, ...amount(r) };
-  const trailing = r.try(() => (r.eat("from", "in", "for") ? r.nouns() : null));
+  // "for the exam portal" is where the file goes, not which file it is.
+  const trailing = r.at("from", "in", "for") ? from(r) : [];
   return {
     do: "compress",
-    things: list.length ? list : (trailing ?? []),
+    things: list.length ? list : trailing,
     ...a,
   };
 }

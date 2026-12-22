@@ -27,6 +27,7 @@ import {
 import { arrange } from "../organizer/arrange";
 import { COLORS, NOUNS } from "./lexicon";
 import { parse, Unsupported, type Frame, type Spot } from "./parse";
+import { revise, type Last } from "./revise";
 import { Trouble, type Noun, type Pages, type Range } from "./reader";
 import { lex, stemOf } from "./tokens";
 
@@ -48,7 +49,10 @@ export interface Context {
   readonly unticked?: readonly string[];
   /** The page in view, 1-based. */
   readonly page?: number;
-  readonly last?: { readonly plan: Plan; readonly files: readonly Artifact[] };
+  readonly last?: Last & {
+    readonly focus?: readonly string[];
+    readonly placed?: readonly Placed[];
+  };
   /** Answers to earlier questions about this same instruction, by slot. */
   readonly answers?: Readonly<Record<string, string>>;
   /** The files are one sequence of pages already, as in the page organizer. */
@@ -62,6 +66,8 @@ export type Reading =
   | {
       status: "ready";
       plan: Plan;
+      /** A correction: the plan replaces the last one and starts from these files. */
+      over?: readonly Artifact[];
       /** The workspace as it should look afterwards. */
       next: Context;
       notes: string[];
@@ -89,6 +95,8 @@ export function interpret(text: string, context: Context): Reading {
     const lexed = lex(text, context.files);
     if (!lexed.words.length)
       throw new Trouble("Say what you would like to do.");
+    const correction = corrected(text, lexed.words, context);
+    if (correction) return correction;
     const vocabulary = new Set(
       context.files.flatMap((f) =>
         [f.name, ...(f.aliases ?? [])]
@@ -155,6 +163,51 @@ function contradiction(frames: readonly Frame[]) {
     }
 }
 
+/** Reads "make it 300 instead" against the request before it, or returns null. */
+function corrected(
+  text: string,
+  words: readonly string[],
+  context: Context,
+): Reading | null {
+  const { last } = context;
+  if (!last) return null;
+  const before: Context = {
+    files: last.files,
+    focus: last.focus,
+    placed: last.placed,
+  };
+  const named = (phrase: string) => {
+    const r = interpret(phrase, { files: last.files, focus: last.focus });
+    return r.status === "ready" &&
+      r.plan.length === 1 &&
+      r.plan[0]!.op === "zip"
+      ? (r.plan[0]!.on ?? last.files.map((f) => f.id))
+      : null;
+  };
+  const change = revise(text, words, last, {
+    only: (phrase) => named("zip " + phrase),
+    except: (phrase) => named("zip everything except " + phrase),
+  });
+  if (!change) return null;
+  if (change.do === "ask")
+    return { status: "clarify", message: change.message, options: [] };
+  if (change.do === "undo")
+    return new World(context, text).replay([{ op: "undo" }]);
+  if (change.from === "now")
+    return new World(context, text).replay(change.plan);
+  if (!last.revisable)
+    return {
+      status: "clarify",
+      message:
+        "Say “undo” first, then send the whole request again with the change.",
+      options: [],
+    };
+  const reading = new World(before, text).replay(change.plan);
+  return reading.status === "ready"
+    ? { ...reading, over: last.files }
+    : reading;
+}
+
 class World {
   private files: Artifact[];
   private readonly knows: boolean;
@@ -209,6 +262,31 @@ class World {
     }
     contradiction(frames);
     for (const [i, f] of frames.entries()) this.frame(f, frames, i);
+    return this.finish();
+  }
+
+  /** Runs steps that were planned before, on files with the same ids. */
+  replay(plan: Plan): Reading {
+    for (const { on, ...step } of plan) {
+      if (step.op === "undo") {
+        this.plan.push(step);
+        continue;
+      }
+      const files = on?.map((id) => {
+        const file = this.live(id);
+        if (!file)
+          throw new Trouble(
+            "One of those files is part of a later result now. Name the file to change.",
+          );
+        return file;
+      });
+      if (step.op === "place") this.emitPlace(step, files?.[0]);
+      else this.emit(step as Step, files);
+    }
+    return this.finish();
+  }
+
+  private finish(): Reading {
     if (!this.plan.length) {
       if (this.notes.length || this.pinned || this.quality)
         return {
@@ -241,7 +319,13 @@ class World {
         files: this.files,
         focus: this.current.length ? this.current : this.context.focus,
         placed: this.placed,
-        last: { plan, files: this.context.files },
+        last: {
+          plan,
+          files: this.context.files,
+          focus: this.context.focus,
+          placed: this.context.placed,
+          revisable: true,
+        },
       },
     };
   }
@@ -1296,7 +1380,9 @@ class World {
       );
     // "Put it on page 6 instead": a picture that is already there moves.
     const again =
-      /^(?:put|place|set|make|use)\b/.test(f.raw) &&
+      /^(?:put|place|set|make|use)\b|\b(?:should|must|has to|needs to|supposed to) (?:be|go)\b/.test(
+        f.raw,
+      ) &&
       found.length === 1 &&
       this.context.placed?.some((p) => p.image === found[0]!.id);
     const target = this.target(spot, f.raw);
