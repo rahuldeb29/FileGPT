@@ -24,6 +24,8 @@ export function MenuTool({
   ) : (
     <Link
       href={`/tools/${tool.slug}`}
+      // These lists are long and open briefly, so nothing is fetched until a choice is made.
+      prefetch={false}
       onClick={onNavigate}
       className="menu-tool"
     >

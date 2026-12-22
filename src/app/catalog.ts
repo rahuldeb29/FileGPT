@@ -437,7 +437,15 @@ export function searchTools(
 ): CatalogTool[] {
   const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return [...tools];
-  return tools.filter((t) => {
+  const phrase = terms.join(" ");
+  /** A tool called what was typed comes before one that only mentions it. */
+  const place = (t: CatalogTool) => {
+    const name = t.name.toLowerCase();
+    if (name === phrase) return 0;
+    if (name.startsWith(phrase)) return 1;
+    return terms.every((term) => name.includes(term)) ? 2 : 3;
+  };
+  const found = tools.filter((t) => {
     const hay = [
       t.name,
       t.description,
@@ -451,6 +459,7 @@ export function searchTools(
       .toLowerCase();
     return terms.every((term) => hay.includes(term));
   });
+  return found.sort((a, b) => place(a) - place(b));
 }
 
 /** Which category a rejected file belongs to, from its sniffed kind or, failing that, its extension. */

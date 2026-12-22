@@ -347,3 +347,41 @@ test.describe("PDF compression", () => {
     );
   });
 });
+
+test("favourite and recent tools come first and can be cleared", async ({
+  page,
+}) => {
+  await page.goto("/tools/split-pdf");
+  await page.goto("/");
+  const own = page.getByTestId("tools-own");
+  await expect(own.getByTestId("card-split-pdf")).toBeVisible();
+  const pin = page
+    .getByTestId("tools-available")
+    .getByRole("button", { name: "Favourite Compress PDF", exact: true });
+  await pin.focus();
+  await page.keyboard.press("Enter");
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await expect(own.locator("a.tool-card").first()).toHaveAttribute(
+    "href",
+    "/tools/compress-pdf",
+  );
+  // Search offers the same tools before anything is typed.
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Search tools" });
+  await expect(dialog.getByRole("option").first()).toContainText(
+    "Compress PDF",
+  );
+  // Enter straight after typing opens the match for the whole word.
+  await page.keyboard.type("rotate pdf");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/tools\/rotate-pdf$/);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(own.locator("a.tool-card")).toHaveCount(1);
+  // Only tool names are kept.
+  expect(await page.evaluate(() => localStorage.getItem("forge.tools"))).toBe(
+    JSON.stringify({ pinned: ["compress-pdf"], recent: [] }),
+  );
+});

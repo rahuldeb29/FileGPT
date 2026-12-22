@@ -675,6 +675,42 @@
   flex: 1;
   min-width: 55%;
 }
+.library-group li {
+  position: relative;
+}
+.library-group .tool-card {
+  padding-right: 40px;
+}
+.pin {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  opacity: 0;
+}
+.pin[aria-pressed="true"] {
+  color: var(--ember-text);
+}
+.pin[aria-pressed="true"],
+.pin:focus-visible,
+.library-group li:hover .pin {
+  opacity: 1;
+}
+/* Touch screens have no hover, so the button is always there. */
+@media (hover: none) {
+  .pin {
+    width: 44px;
+    height: 44px;
+    top: 0;
+    right: 0;
+    opacity: 1;
+  }
+}
 a.tool-card:hover {
   border-color: color-mix(in srgb, var(--ember-text) 48%, var(--line));
   box-shadow: 0 2px 8px #15203a0b;

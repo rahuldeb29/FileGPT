@@ -9,6 +9,7 @@ import { detectBlob } from "@/core/detect/detect";
 import { opsForFiles, docOp } from "@/core/docs/ops";
 import { formatBytes, LIMITS } from "@/core/limits";
 import type { ParamValues } from "@/core/registry/defaults";
+import { rememberTool } from "@/lib/toolHistory";
 import { registry } from "@/core/registry/registry";
 import type { Outcome, WorkflowEvent } from "@/lib/assistant";
 import { COLORS } from "@/core/language/lexicon";
@@ -426,6 +427,8 @@ export function HomeWorkspace({
       return;
     }
     cancel();
+    const chosen = choices.find((c) => c.id === id);
+    if (chosen) rememberTool(chosen.tool.slug);
     const session = group.map((i) => i.id).join(",");
     let map = cache.current.get(session);
     if (!map) {
