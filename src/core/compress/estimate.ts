@@ -107,6 +107,49 @@ export function sampleTiles(
   ];
 }
 
+/**
+ * Small squares from all over an image, packed into one smaller image. Encoding it shows how
+ * the size changes with quality at a fraction of the cost. The squares start and end on codec
+ * block borders, so packing them adds almost nothing.
+ */
+export function mosaic(
+  image: { data: Uint8ClampedArray; width: number; height: number },
+  budgetPixels: number,
+): {
+  data: Uint8ClampedArray<ArrayBuffer>;
+  width: number;
+  height: number;
+} | null {
+  const side = 128;
+  const { width, height } = image;
+  const columns = Math.floor(width / side),
+    rows = Math.floor(height / side);
+  if (columns < 2 || rows < 2) return null;
+  const share = Math.sqrt(budgetPixels / (width * height));
+  if (share >= 0.7) return null;
+  const across = Math.max(2, Math.min(columns, Math.round(columns * share))),
+    down = Math.max(2, Math.min(rows, Math.round(rows * share)));
+  const w = across * side,
+    h = down * side;
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let j = 0; j < down; j++) {
+    const row = Math.floor(((j + 0.5) * rows) / down) * side;
+    for (let i = 0; i < across; i++) {
+      // Shift every other row, so regular patterns are not hit in the same place.
+      const at = (i + (j % 2 ? 0.75 : 0.25)) / across;
+      const left = Math.floor(at * columns) * side;
+      for (let y = 0; y < side; y++) {
+        const from = ((row + y) * width + left) * 4;
+        data.set(
+          image.data.subarray(from, from + side * 4),
+          ((j * side + y) * w + i * side) * 4,
+        );
+      }
+    }
+  }
+  return { data, width: w, height: h };
+}
+
 export type SizeUnit = "KB" | "MB";
 
 /** User input → bytes. Rejects zero, negatives and non-numbers. 1 KB = 1024 bytes. */

@@ -23,6 +23,10 @@ export interface Scan {
   rules: Rule[];
   angle: number;
   dpi: number;
+  /** Background colours of table cells, by cell position. */
+  fills?: (Box & { color: string })[];
+  /** Usual colour of the printed lines. */
+  lineColor?: string;
 }
 export type ScanInput = { width: number; height: number; regions: Box[] };
 export type ScanReader = (
@@ -87,6 +91,208 @@ export function crop(
   ctx.fillRect(0, 0, tile.width, tile.height);
   ctx.drawImage(c, x, y, w, h, pad, pad, w, h);
   return tile;
+}
+/** Stroke thickness, slant and inner gaps of one printed word, in pixels. */
+function strokesOf(
+  box: { x0: number; x1: number; y0: number; y1: number },
+  isInk: (x: number, y: number) => boolean,
+) {
+  const { x0, x1, y0, y1 } = box;
+  const lengths: number[] = [],
+    points: number[] = [];
+  const used = new Uint8Array(Math.max(0, x1 - x0));
+  for (let y = y0; y < y1; y++) {
+    let from = -1;
+    for (let x = x0; x <= x1; x++) {
+      const hit = x < x1 && isInk(x, y);
+      if (hit) {
+        used[x - x0] = 1;
+        if (from < 0) from = x;
+      } else if (from >= 0) {
+        lengths.push(x - from);
+        // The outline is enough to see how the letters lean.
+        points.push(from - x0, y1 - y, x - 1 - x0, y1 - y);
+        from = -1;
+      }
+    }
+  }
+  // Serifs, bars and joins are long, dots and tips are short. The middle shows the stems.
+  lengths.sort((a, b) => a - b);
+  const middle = lengths.slice(
+    Math.floor(lengths.length * 0.2),
+    Math.ceil(lengths.length * 0.6),
+  );
+  const stem = middle.length
+    ? middle.reduce((n, v) => n + v, 0) / middle.length
+    : undefined;
+  // Upright strokes fall into few columns once the lean is taken out.
+  let slant = 0,
+    best = 0;
+  if (points.length > 60)
+    for (let lean = -0.1; lean < 0.4; lean += 0.05) {
+      const columns = new Uint32Array(x1 - x0 + (y1 - y0) + 2);
+      const shift = Math.ceil((y1 - y0) * 0.4);
+      for (let i = 0; i < points.length; i += 2)
+        columns[
+          Math.max(0, Math.round(points[i] - lean * points[i + 1]) + shift)
+        ]++;
+      let score = 0;
+      for (const n of columns) score += n * n;
+      if (score > best) {
+        best = score;
+        slant = lean;
+      }
+    }
+  const gaps: [number, number][] = [];
+  for (let x = 0, from = -1; x < used.length; x++)
+    if (!used[x]) from = from < 0 ? x : from;
+    else {
+      if (from > 0 && x - from > (y1 - y0) * 0.1) gaps.push([from, x]);
+      from = -1;
+    }
+  return { stem, slant, gaps };
+}
+/** Colour of the printed lines, from the darkest pixel across each one. */
+function lineColor(
+  data: Uint8ClampedArray,
+  w: number,
+  sx: number,
+  sy: number,
+  rules: Rule[],
+) {
+  const found: number[][] = [];
+  for (const r of rules.slice(0, 40))
+    for (const part of [0.2, 0.5, 0.8]) {
+      const x = Math.round((r.start + (r.end - r.start) * part) * sx),
+        middle = Math.round(r.at * sy);
+      let best = [255, 255, 255];
+      for (let y = Math.max(0, middle - 3); y <= middle + 3; y++) {
+        const i = 4 * (y * w + x);
+        if (data[i + 1] < best[1]) best = [data[i], data[i + 1], data[i + 2]];
+      }
+      if (best[1] < 221) found.push(best);
+    }
+  if (!found.length) return;
+  const middle = found.sort((a, b) => b[1] - a[1])[
+    Math.floor(found.length / 2)
+  ];
+  return "#" + middle.map((n) => n.toString(16).padStart(2, "0")).join("");
+}
+/** Logos, stamps, signatures and photos: compact areas of ink that were not read as text. */
+function graphics(
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+  page: ScanInput,
+  runs: Run[],
+  grids: Grid[],
+  rules: Rule[],
+  pictures: Box[],
+): Box[] {
+  const block = 3,
+    nx = Math.ceil(page.width / block),
+    ny = Math.ceil(page.height / block);
+  const sx = w / page.width,
+    sy = h / page.height;
+  const ink = new Uint8Array(nx * ny);
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      let n = 0,
+        all = 0;
+      const x1 = Math.min(w, (i + 1) * block * sx),
+        y1 = Math.min(h, (j + 1) * block * sy);
+      for (let y = Math.floor(j * block * sy); y < y1; y += 2)
+        for (let x = Math.floor(i * block * sx); x < x1; x += 2) {
+          const k = 4 * (y * w + x);
+          all++;
+          if (
+            data[k + 1] < 170 ||
+            Math.max(data[k], data[k + 1], data[k + 2]) -
+              Math.min(data[k], data[k + 1], data[k + 2]) >
+              60
+          )
+            n++;
+        }
+      if (n > all * 0.12) ink[j * nx + i] = 1;
+    }
+  const clear = (b: Box, by: number) => {
+    for (
+      let j = Math.max(0, Math.floor((b.y - by) / block));
+      j < Math.min(ny, Math.ceil((b.y + b.height + by) / block));
+      j++
+    )
+      for (
+        let i = Math.max(0, Math.floor((b.x - by) / block));
+        i < Math.min(nx, Math.ceil((b.x + b.width + by) / block));
+        i++
+      )
+        ink[j * nx + i] = 0;
+  };
+  for (const r of runs)
+    if ((r.confidence ?? 100) >= 55)
+      clear(
+        { x: r.x, y: r.y - r.inkHeight!, width: r.width, height: r.inkHeight! },
+        1.5,
+      );
+  for (const g of grids)
+    clear(
+      {
+        x: g.x[0],
+        y: g.y[0],
+        width: g.x.at(-1)! - g.x[0],
+        height: g.y.at(-1)! - g.y[0],
+      },
+      3,
+    );
+  for (const r of rules)
+    clear({ x: r.start, y: r.at, width: r.end - r.start, height: 0 }, 2);
+  for (const p of pictures) clear(p, 2);
+  const out: Box[] = [];
+  for (let start = 0; start < ink.length; start++) {
+    if (!ink[start]) continue;
+    const queue = [start];
+    ink[start] = 0;
+    let left = nx,
+      right = 0,
+      top = ny,
+      bottom = 0,
+      count = 0;
+    while (queue.length) {
+      const at = queue.pop()!,
+        i = at % nx,
+        j = (at - i) / nx;
+      count++;
+      left = Math.min(left, i);
+      right = Math.max(right, i);
+      top = Math.min(top, j);
+      bottom = Math.max(bottom, j);
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++) {
+          const x = i + dx,
+            y = j + dy;
+          if (x < 0 || y < 0 || x >= nx || y >= ny || !ink[y * nx + x])
+            continue;
+          ink[y * nx + x] = 0;
+          queue.push(y * nx + x);
+        }
+    }
+    const box = {
+      x: Math.max(0, left * block - 1),
+      y: Math.max(0, top * block - 1),
+      width: (right - left + 1) * block + 2,
+      height: (bottom - top + 1) * block + 2,
+    };
+    if (
+      count >= 14 &&
+      box.width > 17 &&
+      box.height > 17 &&
+      box.width * box.height < page.width * page.height * 0.7
+    )
+      out.push(box);
+  }
+  return out
+    .sort((a, b) => b.width * b.height - a.width * a.height)
+    .slice(0, 12);
 }
 export async function recognizeLayout(
   canvas: HTMLCanvasElement,
@@ -164,7 +370,31 @@ export async function recognizeLayout(
     pictures: Picture[] = [];
   const grayscale: number[] = [];
   let lineId = 0;
-  function collect(result: Page, ox = 0, oy = 0, cell?: Box) {
+  /** Share of a line that is really printed. Serifs in a row look like a line with gaps. */
+  function solidity(r: Rule) {
+    let hit = 0,
+      all = 0;
+    const middle = Math.round(r.at * sy);
+    for (let x = Math.ceil(r.start * sx); x < r.end * sx; x++) {
+      all++;
+      for (
+        let y = Math.max(0, middle - 2);
+        y <= Math.min(h - 1, middle + 2);
+        y++
+      )
+        if (data[4 * (y * w + x) + 1] < 200) {
+          hit++;
+          break;
+        }
+    }
+    return all ? hit / all : 0;
+  }
+  // Light text on a dark cell counts as ink too.
+  function collect(result: Page, ox = 0, oy = 0, cell?: Box, dark?: number) {
+    const isInk = (index: number) =>
+      dark === undefined
+        ? data[index + 1] < 125
+        : data[index + 1] > (dark + 255) / 2;
     for (const block of result.blocks ?? [])
       for (const para of block.paragraphs)
         for (const line of para.lines) {
@@ -202,8 +432,9 @@ export async function recognizeLayout(
                 (r) =>
                   r.start <= b.x + 2 &&
                   r.end >= b.x + b.width - 2 &&
-                  r.at >= baseline - 1 &&
-                  r.at <= baseline + 3,
+                  r.at >= baseline + 0.4 &&
+                  r.at <= baseline + 3 &&
+                  solidity(r) > 0.9,
               );
             let ink = 0,
               red = 0,
@@ -220,7 +451,7 @@ export async function recognizeLayout(
                 x += 2
               ) {
                 const index = 4 * (y * w + x);
-                if (data[index + 1] < 125) {
+                if (isInk(index)) {
                   ink++;
                   red += data[index];
                   green += data[index + 1];
@@ -230,11 +461,29 @@ export async function recognizeLayout(
             const channels = [red, green, blue].map((n) =>
               Math.round(n / Math.max(ink, 1)),
             );
+            const shape = strokesOf(
+              {
+                x0: Math.floor(b.x * sx),
+                x1: Math.min(w, Math.ceil((b.x + b.width) * sx)),
+                y0: Math.floor(b.y * sy),
+                y1: Math.min(h, Math.ceil((b.y + b.height) * sy)),
+              },
+              (x, y) => isInk(4 * (y * w + x)),
+            );
             const color =
-              Math.max(...channels) - Math.min(...channels) > 30
-                ? "#" +
-                  channels.map((n) => n.toString(16).padStart(2, "0")).join("")
-                : "#000000";
+              dark !== undefined
+                ? channels.every((n) => n > 185)
+                  ? "#ffffff"
+                  : "#" +
+                    channels
+                      .map((n) => n.toString(16).padStart(2, "0"))
+                      .join("")
+                : Math.max(...channels) - Math.min(...channels) > 30
+                  ? "#" +
+                    channels
+                      .map((n) => n.toString(16).padStart(2, "0"))
+                      .join("")
+                  : "#000000";
             const density = (ink * 4) / ((x1 - x0) * (y1 - y0));
             if (color === "#000000" && ink >= 16) grayscale.push(channels[1]);
             runs.push({
@@ -247,6 +496,12 @@ export async function recognizeLayout(
               family: "Times New Roman",
               bold: density > 0.305,
               density,
+              stem: shape.stem && shape.stem / sx,
+              slant: shape.slant,
+              gaps: shape.gaps.map(([a, z]): [number, number] => [
+                b.x + a / sx,
+                b.x + z / sx,
+              ]),
               rotation: 0,
               z: runs.length,
               underline,
@@ -262,6 +517,52 @@ export async function recognizeLayout(
     pictures.push({ ...box, bytes: await jpeg(tile) });
     tile.width = 1;
   }
+  /** Most common colour inside a box, ignoring its edges. */
+  function backdrop(b: Box): [number, number, number] {
+    const buckets = new Map<number, [number, number, number, number]>();
+    const x0 = Math.ceil((b.x + 1.5) * sx),
+      x1 = Math.floor((b.x + b.width - 1.5) * sx);
+    const y0 = Math.ceil((b.y + 1.5) * sy),
+      y1 = Math.floor((b.y + b.height - 1.5) * sy);
+    const step = Math.max(
+      1,
+      Math.floor(Math.sqrt(((x1 - x0) * (y1 - y0)) / 4000)),
+    );
+    for (let y = y0; y < y1; y += step)
+      for (let x = x0; x < x1; x += step) {
+        const i = 4 * (y * w + x);
+        const key =
+          ((data[i] >> 4) << 8) |
+          ((data[i + 1] >> 4) << 4) |
+          (data[i + 2] >> 4);
+        const sum = buckets.get(key) ?? [0, 0, 0, 0];
+        sum[0] += data[i];
+        sum[1] += data[i + 1];
+        sum[2] += data[i + 2];
+        sum[3]++;
+        buckets.set(key, sum);
+      }
+    const top = [...buckets.values()].sort((a, b) => b[3] - a[3])[0];
+    return top
+      ? [top[0] / top[3], top[1] / top[3], top[2] / top[3]]
+      : [255, 255, 255];
+  }
+  const hexOf = (rgb: number[]) =>
+    "#" +
+    rgb
+      .map((n) =>
+        Math.round(Math.max(0, Math.min(255, n)))
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("");
+  const paper = backdrop({
+    x: 0,
+    y: 0,
+    width: page.width,
+    height: page.height,
+  });
+  const fills: NonNullable<Scan["fills"]> = [];
   // A compact, nearly square graphic in a header cell is kept outside OCR.
   for (const g of grids) {
     let serialColumn = false;
@@ -269,10 +570,27 @@ export async function recognizeLayout(
       signal.throwIfAborted();
       const inset = Math.max(2, Math.round(sx * 1.25)),
         pad = 14;
+      const back = backdrop(b);
+      if (back.some((n, i) => Math.abs(n - paper[i]) > 9))
+        fills.push({ ...b, color: hexOf(back) });
+      const dark = back[1] < 140 ? back[1] : undefined;
       const tile = crop(sheet, b, page, create, inset, pad);
-      const pixels = tile
-        .getContext("2d")!
-        .getImageData(0, 0, tile.width, tile.height).data;
+      const face = tile.getContext("2d")!;
+      const image = face.getImageData(0, 0, tile.width, tile.height);
+      const pixels = image.data;
+      if (dark !== undefined || back[1] < 235) {
+        // Give the reader dark letters on white, whatever the cell looks like.
+        for (let y = pad; y < tile.height - pad; y++)
+          for (let x = pad; x < tile.width - pad; x++) {
+            const i = 4 * (y * tile.width + x);
+            const v =
+              dark !== undefined
+                ? 255 - Math.max(0, pixels[i + 1] - dark) * (255 / (255 - dark))
+                : pixels[i + 1] * (255 / back[1]);
+            pixels[i] = pixels[i + 1] = pixels[i + 2] = Math.min(255, v);
+          }
+        face.putImageData(image, 0, 0);
+      }
       let peak = 0,
         dense = 0;
       let left = tile.width,
@@ -347,7 +665,7 @@ export async function recognizeLayout(
             continue;
           }
         }
-        collect(result, ox, oy, b);
+        collect(result, ox, oy, b, dark);
       }
       tile.width = 1;
     }
@@ -454,24 +772,55 @@ export async function recognizeLayout(
     await picture({ x: l - 2, y: top, width, height });
     nearby.forEach((o) => rejected.add(o));
   }
+  for (const box of graphics(
+    data,
+    w,
+    h,
+    page,
+    runs.filter((r) => !rejected.has(r)),
+    grids,
+    rules,
+    pictures,
+  )) {
+    await picture(box);
+    for (const r of runs)
+      if (
+        r.x + r.width / 2 > box.x &&
+        r.x + r.width / 2 < box.x + box.width &&
+        r.y - r.inkHeight! / 2 > box.y &&
+        r.y - r.inkHeight! / 2 < box.y + box.height
+      )
+        rejected.add(r);
+  }
   sheet.width = 1;
   // Normalize neutral text by page, never by OCR confidence. Sampling
   // includes antialiased edges, so favor the darker quarter of the ink.
   if (grayscale.length >= 12) {
     grayscale.sort((a, b) => a - b);
-    const gray = Math.min(
-      85,
-      Math.max(0, grayscale[Math.floor(grayscale.length / 4)] - 12),
-    );
+    const seen = grayscale[Math.floor(grayscale.length / 4)] - 12;
+    // Black ink never scans as pure black. Only a clearly lighter grey is a colour choice.
+    const gray = seen < 62 ? 0 : Math.min(85, seen);
     const shade = "#" + gray.toString(16).padStart(2, "0").repeat(3);
     for (const r of runs) if (r.color === "#000000") r.color = shade;
   }
+  // A row of serifs along a baseline is not a line.
+  const lines = rules.filter(
+    (r) =>
+      !runs.some(
+        (t) =>
+          Math.abs(r.at - t.y) < 1.2 &&
+          t.x < r.end - 4 &&
+          t.x + t.width > r.start + 4,
+      ) || solidity(r) > 0.9,
+  );
   return {
     runs: runs.filter((r) => !rejected.has(r)),
     angle,
     grids,
     pictures,
-    rules,
+    rules: lines,
+    fills,
+    lineColor: lineColor(data, w, sx, sy, rules),
     dpi: Math.round(sx * 72),
   };
 }

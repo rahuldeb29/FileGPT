@@ -81,8 +81,19 @@ test("native form uses real grid cells, media, page coordinates and a background
     expect(xml).toContain('w:vMerge w:val="restart"');
     expect(xml).toContain('val="ebf2ff"');
     expect(xml).toContain("<wp:posOffset>" + emu(45) + "</wp:posOffset>");
-    expect(xml).toContain("<wp:posOffset>" + emu(335) + "</wp:posOffset>");
-    expect(xml.match(/<pic:pic>/g)).toHaveLength(2);
+    // The second picture stands in the text. Everything above it adds up to its place in the PDF.
+    const above = xml.slice(xml.indexOf("<w:body>"), xml.indexOf("<wp:inline"));
+    const flow = above
+      .replace(/<w:tbl>.*<\/w:tbl>/g, "")
+      .matchAll(/<w:spacing w:before="(\d+)" w:after="(\d+)" w:line="(\d+)"/g);
+    let top = Number(xml.match(/w:top="(\d+)"/)![1]) + 15;
+    for (const [, before, after, line] of flow)
+      top += Number(before) + Number(after) + Number(line);
+    for (const [, height] of above.matchAll(/<w:trHeight w:val="(\d+)"/g))
+      top += Number(height);
+    // The picture's own line is as high as the picture, not the 12 points its markup names.
+    expect((top - 240) / 20).toBeCloseTo(335, 0);
+    expect(xml.match(/<pic:pic[ >]/g)).toHaveLength(2);
     expect(xml).not.toContain("w:documentProtection");
     expect(xml).toContain("Department of Records");
     expect(xml).toContain("Approved");

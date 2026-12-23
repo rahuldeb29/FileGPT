@@ -1,0 +1,1 @@
+{ "extends": "./tsconfig.json", "compilerOptions": { "incremental": true, "tsBuildInfoFile": ".model-cache/word.tsbuildinfo", "noEmit": true }, "include": ["src/engines/word/*.ts", "src/engines/pdfWord.ts", "scripts/word-bench.ts"] }

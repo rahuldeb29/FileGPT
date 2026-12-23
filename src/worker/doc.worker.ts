@@ -7,6 +7,7 @@ import { toJobError } from "@/core/contracts/job";
 import { measureCompressLevel, runDocOp, type Platform } from "@/engines/run";
 import type { DocWorkerRequest, DocWorkerResponse } from "@/lib/docProtocol";
 import { encode } from "./codecs";
+import { ENCODERS, encodeShared } from "./encodePool";
 
 interface Scope {
   postMessage(message: DocWorkerResponse, transfer?: Transferable[]): void;
@@ -124,7 +125,7 @@ async function recode(
         quality === null ? undefined : "#ffffff",
       );
       output = new Uint8Array(
-        await encode(data, quality === null ? "png" : "jpeg", {
+        await encodeShared(data, quality === null ? "png" : "jpeg", {
           quality: quality ?? undefined,
           optimise: true,
         }),
@@ -145,6 +146,7 @@ async function recode(
 }
 const platform: Platform = {
   retainOfficeOutput: true,
+  parallel: ENCODERS,
   qpdf: browserQpdf(new AbortController().signal),
   async toPng(bytes, mime) {
     const bmp = await bitmap(bytes, mime);

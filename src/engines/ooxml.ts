@@ -50,13 +50,19 @@ export function writePkg(pkg: Pkg, opts: { level?: 6 | 9 } = {}): Uint8Array {
  * shrink, so they're stored. PNG, GIF and WAV often do (Office writes PNGs with weak internal
  * compression), so they're deflated when that saves at least 5%.
  */
+const deflatable = new WeakMap<Uint8Array, 0 | 6>();
 export function zipLevel(name: string, bytes: Uint8Array): 0 | 6 {
   if (/\.(jpe?g|webp|mp4|m4a|mp3|zip|gz|7z|docx|pptx|xlsx)$/i.test(name))
     return 0;
-  if (/\.(png|gif|wav)$/i.test(name))
-    return deflateSync(bytes, { level: 6 }).length < bytes.length * 0.95
-      ? 6
-      : 0;
+  if (/\.(png|gif|wav)$/i.test(name)) {
+    let level = deflatable.get(bytes);
+    if (level === undefined) {
+      level =
+        deflateSync(bytes, { level: 6 }).length < bytes.length * 0.95 ? 6 : 0;
+      deflatable.set(bytes, level);
+    }
+    return level;
+  }
   return 6;
 }
 

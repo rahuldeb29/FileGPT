@@ -24,6 +24,8 @@ import type {
 export interface Platform {
   /** The browser can present a validated file alongside an unmet Office target. */
   retainOfficeOutput?: boolean;
+  /** Pictures the platform can encode at the same time. */
+  parallel?: number;
   qpdf?: import("./security").Qpdf;
   toPng(bytes: Uint8Array, mime: string): Promise<Uint8Array>;
   recodeJpeg(
@@ -60,7 +62,9 @@ export async function measureCompressLevel(
     kind === "pdf"
       ? await (
           await import("./pdf")
-        ).compressOnce(input, level, platform.recodeJpeg, platform.qpdf)
+        ).compressOnce(input, level, platform.recodeJpeg, platform.qpdf, {
+          parallel: platform.parallel,
+        })
       : await (
           await import("./officeCompress")
         ).compressOfficeOnce(input, kind, level, platform);
@@ -220,6 +224,7 @@ async function execute(
             one,
             {
               qpdf: platform.qpdf,
+              parallel: platform.parallel,
               downsample: p.downsample !== false,
               effort: p.effort as import("@/core/compress/targetSize").Effort,
               targetBytes: Math.max(1, Math.floor(Number(p.targetKB) * 1024)),
@@ -231,6 +236,7 @@ async function execute(
             one,
             {
               qpdf: platform.qpdf,
+              parallel: platform.parallel,
               downsample: p.downsample !== false,
               level: compressLevel(p, pdf.PDF_PRESETS),
             },
