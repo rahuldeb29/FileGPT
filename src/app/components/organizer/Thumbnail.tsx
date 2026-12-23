@@ -302,7 +302,7 @@ export const SortableThumbnail = memo(function SortableThumbnail({
         <ItemFrame item={item} stage={stage} noun={noun} />
         <div className="flex min-w-0 items-center gap-1.5 text-xs">
           <span
-            className={`inline-flex h-5 min-w-6 shrink-0 items-center justify-center rounded-md px-1 font-semibold tabular-nums ${selected ? "bg-ember text-white" : "bg-paper-deep text-ink"}`}
+            className={`inline-flex h-5 min-w-6 shrink-0 items-center justify-center rounded-md px-1 font-semibold tabular-nums ${selected ? "bg-ember text-on-ember" : "bg-paper-deep text-ink"}`}
             data-testid="org-position"
           >
             {position}
@@ -346,7 +346,7 @@ export const SortableThumbnail = memo(function SortableThumbnail({
       {(selectMode || selected) && !isDragging && (
         <span
           aria-hidden
-          className={`pointer-events-none absolute top-3.5 left-3.5 flex size-6 items-center justify-center rounded-md border-2 ${selected ? "border-ember bg-ember text-white" : "border-line-strong bg-surface/95"}`}
+          className={`pointer-events-none absolute top-3.5 left-3.5 flex size-6 items-center justify-center rounded-md border-2 ${selected ? "border-ember bg-ember text-on-ember" : "border-line-strong bg-surface/95"}`}
         >
           {selected && (
             <svg
@@ -499,7 +499,7 @@ export function DragCard({
         <ItemFrame item={item} stage={stage} noun={adapter.noun.one} eager />
       </div>
       {count > 1 && (
-        <span className="absolute -top-2.5 -right-2.5 flex h-7 min-w-7 items-center justify-center rounded-full bg-ember px-2 text-sm font-bold text-white shadow-lift">
+        <span className="absolute -top-2.5 -right-2.5 flex h-7 min-w-7 items-center justify-center rounded-full bg-ember px-2 text-sm font-bold text-on-ember shadow-lift">
           {count}
         </span>
       )}

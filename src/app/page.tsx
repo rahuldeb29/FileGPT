@@ -5,9 +5,13 @@ import { ToolGrid } from "./components/ToolGrid";
 export default function Home() {
   return (
     <main id="main">
-      <section className="home-studio" aria-labelledby="hero-title">
+      <section className="studio home-studio" aria-labelledby="hero-title">
         <div className="home-heading">
           <h1 id="hero-title">Tell your files what to do.</h1>
+          <p>
+            Drop in a PDF, photo, document or video, then pick a tool or type
+            what you want in plain words.
+          </p>
         </div>
         <HomeWorkspace />
       </section>

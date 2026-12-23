@@ -69,7 +69,7 @@
     0 0 0 1px #21223518;
 }
 .page-rail button[aria-current] span {
-  outline: 2px solid #007aff;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .page-rail canvas {
@@ -95,7 +95,7 @@
 .transport button {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   box-shadow: 0 3px 6px #11112310;
   display: flex;
   align-items: center;
@@ -139,8 +139,8 @@
   border-radius: 5px;
 }
 [data-region] {
-  border: 2px dashed #007aff;
-  background: #007aff18;
+  border: 2px dashed var(--mark);
+  background: color-mix(in srgb, var(--mark) 10%, transparent);
   pointer-events: none;
 }
 .placed {
@@ -149,16 +149,16 @@
 }
 .placed[aria-pressed="true"],
 .placed:hover {
-  outline: 2px solid #007aff;
+  outline: 2px solid var(--mark);
   outline-offset: 1px;
-  background: #007aff0a;
+  background: color-mix(in srgb, var(--mark) 5%, transparent);
 }
 .placed[aria-pressed="true"] span {
   position: absolute;
   right: -7px;
   bottom: -7px;
   background: white;
-  border: 2px solid #007aff;
+  border: 2px solid var(--mark);
   border-radius: 4px;
   cursor: nwse-resize;
   width: 15px;
@@ -188,7 +188,7 @@
   padding: 6px 8px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   box-shadow: var(--shadow-card);
 }
 .workflow ol {
@@ -201,7 +201,7 @@
   font-size: 14px;
   font-weight: 500;
   padding: 11px;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   position: relative;
 }
 .workflow li:not(:last-child)::after {
@@ -227,12 +227,12 @@
   background: var(--ember-soft);
 }
 .workflow [data-active="true"] i {
-  border: 4px solid #007aff44;
-  border-top-color: #007aff;
+  border: 4px solid var(--line-strong);
+  border-top-color: var(--accent);
 }
 .workflow [data-done="true"] i {
-  background: #23846d;
-  color: white;
+  background: var(--ok);
+  color: var(--surface);
   border-color: transparent;
 }
 .workflow small {
@@ -251,7 +251,7 @@
 }
 .transport .download-result {
   background: var(--ember);
-  color: white;
+  color: var(--on-ember);
   box-shadow: 0 3px 7px #16181e22;
   min-height: 44px;
   width: auto;
@@ -306,8 +306,8 @@
   left: 0;
   top: 0;
   border: 3px solid white;
-  border-radius: 9px;
-  box-shadow: 0 10px 25px #00439435;
+  border-radius: var(--radius-control);
+  box-shadow: 0 10px 25px #0b2a2035;
 }
 [data-pointer][data-click="true"] svg {
   transform: scale(0.8);
@@ -320,7 +320,7 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #007aff28;
+  background: color-mix(in srgb, var(--mark) 24%, transparent);
 }
 @media (max-width: 920px) {
   .live-grid {
@@ -399,7 +399,7 @@
 
 .live-grid > [data-testid="pdf-comparison"] {
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-panel);
   background: var(--surface);
   padding: 14px;
   min-width: 0;
@@ -457,7 +457,7 @@
   font-size: 13px;
   background-color: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   height: 33px;
   padding-inline: 8px 24px;
 }
@@ -469,7 +469,7 @@
 .page-tools button {
   display: grid;
   place-items: center;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
 }
 .page-tools button:hover:not(:disabled),
 .transport button:hover:not(:disabled) {
@@ -477,7 +477,7 @@
 }
 .page-rail button {
   position: relative;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   transition: padding 0.32s ease;
 }
 .page-rail button[aria-current] {
@@ -500,7 +500,7 @@
   height: 92px;
   border: 2px dashed var(--ember-text);
   background: var(--ember-soft);
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   pointer-events: none;
 }
 [data-insert-after] [data-gap] {
@@ -527,7 +527,7 @@
   font-size: 12px;
   flex: 1;
   padding: 8px 4px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
 }
 .transport {
   padding: 5px 8px;
@@ -546,7 +546,7 @@
   padding-inline: 10px;
   min-height: 32px;
   font-size: 13px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   box-shadow: none;
 }
 .transport progress {

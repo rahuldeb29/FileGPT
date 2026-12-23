@@ -134,6 +134,11 @@ export function ToolGrid() {
             key={g.id}
             className="library-group"
             aria-labelledby={"tools-" + g.id}
+            style={
+              {
+                "--stock": `var(--color-cat-${g.id})`,
+              } as React.CSSProperties
+            }
           >
             <h3 id={"tools-" + g.id}>
               {g.label} <span>{g.tools.length}</span>

@@ -40,21 +40,19 @@ export default async function ToolPage({ params }: PageProps<"/tools/[slug]">) {
     <main id="main">
       <section
         aria-labelledby="tool-title"
-        className="tool-studio mx-auto max-w-[1600px] px-4 pt-6 pb-9 sm:px-6"
+        className="studio tool-studio"
+        style={
+          {
+            "--stock": `var(--color-cat-${tool.category})`,
+          } as React.CSSProperties
+        }
       >
-        <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
+        <div className="tool-heading">
           <ToolIcon tool={tool} size="lg" />
-          <h1
-            id="tool-title"
-            className="mt-3 text-2xl leading-tight font-semibold tracking-tight text-ink sm:text-3xl"
-          >
-            {tool.name}
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-pretty text-muted sm:text-base">
-            {tool.lead}
-          </p>
+          <h1 id="tool-title">{tool.name}</h1>
+          <p>{tool.lead}</p>
         </div>
-        <div className="mx-auto mt-5">
+        <div className="min-w-0">
           {tool.operation === "pdf-compose" ? (
             <HomeWorkspace />
           ) : tool.engine === "image" ? (
@@ -73,15 +71,10 @@ export default async function ToolPage({ params }: PageProps<"/tools/[slug]">) {
         </div>
       </section>
 
-      <section aria-labelledby="related-title" className="border-t border-line">
-        <div className="mx-auto max-w-[1600px] px-4 py-12 sm:px-6">
-          <h2
-            id="related-title"
-            className="mb-5 text-2xl font-bold tracking-tight text-ink"
-          >
-            More {categoryLabel(tool.category)} tools
-          </h2>
-          <ul className="grid gap-3 min-[480px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+      <section aria-labelledby="related-title" className="tool-library">
+        <div className="library-group">
+          <h2 id="related-title">More {categoryLabel(tool.category)} tools</h2>
+          <ul>
             {related.map((t) => (
               <li key={t.slug}>
                 <ToolCard tool={t} />

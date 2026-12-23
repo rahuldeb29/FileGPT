@@ -120,14 +120,14 @@ const GLYPHS: Record<Glyph, React.ReactNode> = {
 };
 
 const SIZES = {
-  sm: ["size-6 rounded-[6px]", 15],
-  md: ["size-9 rounded-[9px]", 21],
-  lg: ["size-12 rounded-[12px]", 28],
+  sm: ["size-6 rounded-[4px]", 15],
+  md: ["size-9 rounded-[5px]", 21],
+  lg: ["size-14 rounded-[7px]", 32],
 } as const;
 
 /**
- * A tool's icon: a solid tile in its file type's colour with a white drawing, or a white page
- * carrying the format name ("JPG", "PDF") for conversions. Original FileGPT artwork.
+ * A tool's icon: a sheet in its file type's paper with a white drawing, or with a turned corner
+ * and the format name ("JPG", "PDF") for conversions. Original FileGPT artwork.
  */
 export function ToolIcon({
   tool,
@@ -148,24 +148,21 @@ export function ToolIcon({
       }
     >
       {tool.letters ? (
-        <svg width={glyph + 5} height={glyph + 5} viewBox="0 0 26 26">
+        <svg width="100%" height="100%" viewBox="0 0 26 26">
           <path
-            d="M4 4.2A2.2 2.2 0 0 1 6.2 2H16l6 6v13.8a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 21.8z"
+            d="M18 0v6.4A1.6 1.6 0 0 0 19.6 8H26z"
             fill="#fff"
-          />
-          <path
-            d="M16 2v4.6A1.4 1.4 0 0 0 17.4 8H22z"
-            fill="var(--symbol)"
-            opacity=".42"
+            opacity=".5"
           />
           <text
             x="13"
-            y="18.6"
+            y="19.4"
             textAnchor="middle"
-            fill="var(--symbol)"
-            fontWeight="800"
-            fontSize={tool.letters.length > 3 ? 6.4 : 8}
-            letterSpacing="-.1"
+            fill="currentColor"
+            fontWeight="750"
+            style={{ fontStretch: "78%" }}
+            fontSize={tool.letters.length > 3 ? 9 : 11}
+            letterSpacing="-.2"
           >
             {tool.letters}
           </text>

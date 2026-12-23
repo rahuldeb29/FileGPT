@@ -702,7 +702,7 @@ export function DocWorkbench({
                         detecting ||
                         (op.id === "image-crop" && !formValues.width)
                       }
-                      className="sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-10 h-12 shrink-0 rounded-xl bg-ember text-base font-semibold text-white shadow-card transition-colors hover:bg-ember-hover disabled:cursor-not-allowed disabled:opacity-50"
+                      className="sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-10 h-12 shrink-0 rounded-xl bg-ember text-base font-semibold text-on-ember shadow-card transition-colors hover:bg-ember-hover disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {phase.s === "failed" ? "Try again" : op.name}
                     </button>
@@ -1155,7 +1155,7 @@ export function ResultPanel({
               className={
                 many
                   ? "inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line-strong text-ink-soft hover:border-ink/40 hover:text-ink"
-                  : "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-ember px-4 text-sm font-semibold text-white hover:bg-ember-hover"
+                  : "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-ember px-4 text-sm font-semibold text-on-ember hover:bg-ember-hover"
               }
             >
               <DownloadIcon size={16} />
@@ -1172,7 +1172,7 @@ export function ResultPanel({
           type="button"
           onClick={zipAll}
           data-testid="download-all"
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-ember text-base font-semibold text-white shadow-card hover:bg-ember-hover"
+          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-ember text-base font-semibold text-on-ember shadow-card hover:bg-ember-hover"
         >
           <DownloadIcon size={18} /> Download all as ZIP
         </button>
