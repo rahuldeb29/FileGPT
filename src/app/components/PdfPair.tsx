@@ -461,7 +461,7 @@ export function WordPair({
                   aria-pressed={option === mode}
                   disabled={!compatible && option !== "Side by side"}
                   onClick={() => choose(option)}
-                  className="rounded border border-line px-3 py-2 aria-pressed:bg-ember aria-pressed:text-white disabled:opacity-40"
+                  className="rounded border border-line px-3 py-2 aria-pressed:bg-ember aria-pressed:text-on-ember disabled:opacity-40"
                 >
                   {option}
                 </button>

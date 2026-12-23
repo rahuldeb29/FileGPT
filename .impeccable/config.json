@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "src/app/components/PdfPair.tsx"
+        ],
+        "createdAt": "2026-12-22T22:19:50.319Z",
+        "reason": "Claude decided: lazy PDF page thumbnail; IntersectionObserver sets src from a rendered blob, and the img is invisible until src exists"
+      }
+    ]
+  }
+}

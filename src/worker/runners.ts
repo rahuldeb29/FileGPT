@@ -3,6 +3,7 @@
  * registry's zod schema) and a decoded bitmap, and return encoded bytes.
  */
 import type { z } from "zod";
+import { mosaic } from "@/core/compress/estimate";
 import { searchTargetSize, searchBudget } from "@/core/compress/targetSize";
 import type { ImageFormat } from "@/core/contracts/file";
 import { JobFailure, jobError, type JobStage } from "@/core/contracts/job";
@@ -122,6 +123,9 @@ const resize: Runner<z.output<typeof resizeParams>> = async (
   };
 };
 
+/** Above this size, encoding samples first saves more time than it costs. */
+const SAMPLED_PIXELS = 1_500_000;
+
 const compressTarget: Runner<z.output<typeof compressTargetParams>> = async (
   bmp,
   p,
@@ -185,6 +189,17 @@ const compressTarget: Runner<z.output<typeof compressTargetParams>> = async (
         p.effort,
       ),
       lossy,
+      sampler: (scale) => {
+        const { width, height } = sizeAt(base * scale);
+        if (width * height < SAMPLED_PIXELS) return;
+        const part = mosaic(pixelsAt(base * scale), 450_000);
+        if (!part) return;
+        const image = new ImageData(part.data, part.width, part.height);
+        const share = (width * height) / (part.width * part.height);
+        return async (quality) =>
+          (await encode(image, output, { quality, effort: p.effort }))
+            .byteLength * share;
+      },
       allowResize: p.allowResize,
       minQuality: p.minQuality,
       maxQuality: Math.max(p.minQuality, 95),

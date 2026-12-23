@@ -68,18 +68,29 @@ export function detectRules(
     sy = (vertical ? page.width : page.height) / depth;
   const min = (vertical ? 20 : 42) / sx,
     skip = Math.ceil((vertical ? 4 : 3) / sx);
+  // A line stands out from both sides, or is the edge of a filled area. The inside of a dark
+  // table row is neither, but light borders can cross it.
+  const step = vertical ? 4 : w * 4;
+  const reach = Math.max(3, Math.round(3 / sy));
+  const isLine = (i: number, pos: number) => {
+    const at = (k: number) =>
+      data[pos + Math.max(-i, Math.min(depth - 1 - i, k)) * step];
+    const dark = Math.min(at(-1), at(0), at(1));
+    const a = at(-reach),
+      b = at(reach);
+    if (dark < 221 && a > dark + 26 && b > dark + 26) return true;
+    if (dark < 221 && Math.abs(at(-2) - at(2)) > 45) return true;
+    const light = Math.max(at(-1), at(0), at(1));
+    return a < 170 && b < 170 && light > Math.max(a, b) + 24;
+  };
   const found: Rule[] = [];
   for (let i = 1; i < depth - 1; i++) {
     let start = -1,
       last = 0,
       count = 0;
     for (let j = 0; j <= across; j++) {
-      const pos = (vertical ? j * w + i : i * w + j) * 4 + 1,
-        step = vertical ? 4 : w * 4;
-      if (
-        j < across &&
-        Math.min(data[pos], data[pos - step], data[pos + step]) < 221
-      ) {
+      const pos = (vertical ? j * w + i : i * w + j) * 4 + 1;
+      if (j < across && isLine(i, pos)) {
         if (start < 0) start = j;
         last = j;
         count++;

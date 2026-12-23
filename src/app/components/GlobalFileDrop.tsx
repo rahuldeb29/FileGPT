@@ -158,9 +158,9 @@ export function GlobalFileDrop() {
     <div
       aria-hidden
       data-testid="global-drop-overlay"
-      className="pointer-events-none fixed inset-3 z-[60] rounded-2xl border-2 border-blue-500"
+      className="pointer-events-none fixed inset-3 z-[60] rounded-2xl border-3 border-ember"
     >
-      <div className="mx-auto mt-4 flex w-fit items-center gap-2 rounded-full bg-ink px-5 py-2 text-sm text-surface shadow-lg">
+      <div className="mx-auto mt-4 flex w-fit items-center gap-2 rounded-lg bg-ember px-5 py-3 text-sm font-semibold text-on-ember shadow-lift">
         <UploadIcon size={18} />
         Drop to add files
       </div>

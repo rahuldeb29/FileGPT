@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useDeferredValue, useState, useSyncExternalStore } from "react";
+import { useToolHistory } from "@/lib/toolHistory";
 import { ALL_TOOLS, CATEGORIES, searchTools } from "../catalog";
 import { CategoryFilter, type CategoryValue } from "./CategoryFilter";
 import { SearchIcon } from "./icons";
+import { PinButton } from "./PinButton";
 import { ToolCard } from "./ToolCard";
 
 /** Navigation shortcuts land on /#merge, /#compress… and prefill the search. */
@@ -55,7 +57,14 @@ export function ToolGrid() {
   );
   const query =
     typed && typed.hash === hash ? typed.value : (HASH_QUERY[hash] ?? "");
-  const shown = searchTools(query, ALL_TOOLS);
+  const { pinned, recent } = useToolHistory();
+  const own = [...pinned, ...recent.filter((s) => !pinned.includes(s))]
+    .map((slug) =>
+      ALL_TOOLS.find((t) => t.slug === slug && t.status !== "planned"),
+    )
+    .filter((t) => t !== undefined);
+  // Typing stays responsive while the long list catches up.
+  const shown = searchTools(useDeferredValue(query), ALL_TOOLS);
   const groups = CATEGORIES.filter(
     (c) => category === "all" || c.id === category,
   )
@@ -102,12 +111,34 @@ export function ToolGrid() {
         {count} tools shown
       </span>
 
+      {category === "all" && !query && own.length > 0 && (
+        <section
+          className="library-group"
+          aria-labelledby="tools-own"
+          data-testid="tools-own"
+        >
+          <h3 id="tools-own">Favourite and recent</h3>
+          <ul>
+            {own.map((t) => (
+              <li key={t.slug}>
+                <ToolCard tool={t} />
+                <PinButton tool={t} pinned={pinned.includes(t.slug)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div data-testid="tools-available">
         {groups.map((g) => (
           <section
             key={g.id}
             className="library-group"
             aria-labelledby={"tools-" + g.id}
+            style={
+              {
+                "--stock": `var(--color-cat-${g.id})`,
+              } as React.CSSProperties
+            }
           >
             <h3 id={"tools-" + g.id}>
               {g.label} <span>{g.tools.length}</span>
@@ -116,6 +147,9 @@ export function ToolGrid() {
               {g.tools.map((t) => (
                 <li key={t.slug}>
                   <ToolCard tool={t} />
+                  {t.status !== "planned" && (
+                    <PinButton tool={t} pinned={pinned.includes(t.slug)} />
+                  )}
                 </li>
               ))}
             </ul>

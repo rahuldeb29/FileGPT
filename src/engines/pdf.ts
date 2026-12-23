@@ -25,6 +25,7 @@ import {
 import { JobFailure, jobError } from "@/core/contracts/job";
 import { parsePages, parseRanges } from "@/core/docs/pages";
 import { structural, geometry, loadPdf } from "./pdfStructure";
+import { inParallel } from "./parallel";
 import type { Qpdf } from "./security";
 import {
   pageImages,
@@ -616,6 +617,8 @@ export type JpegRecoder = (
   maxDim: number | null,
   raw?: { width: number; height: number; channels: 1 | 3 },
 ) => Promise<{ bytes: Uint8Array; width: number; height: number } | null>;
+/** Pixels being encoded at the same time. Keeps many large pictures from filling the memory. */
+const PIXELS_AT_ONCE = 24_000_000;
 
 export type { CompressLevel } from "@/core/compress/levels";
 
@@ -631,12 +634,25 @@ const RASTER_CACHE = 128 * 1024 * 1024;
 /** Above this, a picture is always sampled down so a phone can decode it. */
 const FULL_PIXELS = 16_000_000;
 
-async function openSession(input: EngineInput, qpdf?: Qpdf): Promise<Session> {
-  return {
-    base: await structural(input.bytes, qpdf),
+/**
+ * Estimates and the compression that follows them read the same document, so its structure and
+ * decoded pictures are kept as long as the caller keeps the file.
+ */
+const sessions = new WeakMap<
+  Uint8Array,
+  { qpdf?: Qpdf; session: Promise<Session> }
+>();
+function openSession(input: EngineInput, qpdf?: Qpdf): Promise<Session> {
+  const known = sessions.get(input.bytes);
+  if (known && known.qpdf === qpdf) return known.session;
+  const session = structural(input.bytes, qpdf).then((base): Session => ({
+    base,
     rasters: new Map(),
     held: 0,
-  };
+  }));
+  sessions.set(input.bytes, { qpdf, session });
+  session.catch(() => sessions.delete(input.bytes));
+  return session;
 }
 async function sessionDoc(session: Session, input: EngineInput) {
   const doc = (session.doc ??= await loadPdf({
@@ -658,12 +674,26 @@ function rasterFor(session: Session, ref: PDFRef, stream: PDFRawStream) {
   return read;
 }
 
+const sizeOf = (image: PDFRawStream, key: "Width" | "Height") => {
+  const v = image.dict.lookup(PDFName.of(key));
+  return v instanceof PDFNumber ? v.asNumber() : 0;
+};
+
 export async function compressOnce(
   input: EngineInput,
   level: CompressLevel,
   recode: JpegRecoder,
   qpdf?: Qpdf,
-  shared?: Session,
+  {
+    shared,
+    parallel = 1,
+    done,
+  }: {
+    shared?: Session;
+    /** Pictures encoded at the same time. */
+    parallel?: number;
+    done?: (share: number) => void;
+  } = {},
 ) {
   const session = shared ?? (await openSession(input, qpdf));
   const { base } = session;
@@ -674,7 +704,8 @@ export async function compressOnce(
     cmyk: 0,
     skipped: {} as Record<string, number>,
   };
-  if (level.quality === null || !base.info.sizes.images) return unchanged;
+  const { quality } = level;
+  if (quality === null || !base.info.sizes.images) return unchanged;
   const { doc, images: found } = await sessionDoc(session, input);
   // All trials start from the same native resources, never a previous lossy pass.
   const originals = new Map<PDFRef, PDFRawStream>();
@@ -687,11 +718,14 @@ export async function compressOnce(
     let images = 0,
       recoded = 0,
       cmyk = 0;
-    for (const [ref, obj] of found) {
+    let finished = 0;
+    const pixels = ([, obj]: (typeof found)[number]) =>
+      sizeOf(obj, "Width") * sizeOf(obj, "Height");
+    const encodeOne = async ([ref, obj]: (typeof found)[number]) => {
       const raster = rasterFor(session, ref, obj);
       if ("skip" in raster) {
         skipped[raster.skip] = (skipped[raster.skip] ?? 0) + 1;
-        continue;
+        return;
       }
       images++;
       const { width, height, channels, raw } = raster;
@@ -708,16 +742,15 @@ export async function compressOnce(
       try {
         result = await recode(
           raster.data,
-          level.quality,
+          quality,
           maxDim,
           raw ? { width, height, channels } : undefined,
         );
       } catch {
         skipped.unreadable = (skipped.unreadable ?? 0) + 1;
-        continue;
+        return;
       }
-      if (!result || result.bytes.length >= obj.contents.length * 0.95)
-        continue;
+      if (!result || result.bytes.length >= obj.contents.length * 0.95) return;
       const dict = obj.dict.clone(doc.context);
       dict.set(PDFName.of("Width"), PDFNumber.of(result.width));
       dict.set(PDFName.of("Height"), PDFNumber.of(result.height));
@@ -739,7 +772,15 @@ export async function compressOnce(
         );
         if (small) swap(maskRef, mask, small);
       }
-    }
+    };
+    await inParallel(
+      found,
+      { limit: parallel, capacity: PIXELS_AT_ONCE, weight: pixels },
+      async (item) => {
+        await encodeOne(item);
+        done?.(++finished / found.length);
+      },
+    );
     if (!recoded) return { ...unchanged, images, skipped };
     const bytes = await doc.save({
       useObjectStreams: true,
@@ -826,12 +867,13 @@ export async function compressPdf(
     qpdf?: Qpdf;
     downsample?: boolean;
     effort?: import("@/core/compress/targetSize").Effort;
+    parallel?: number;
   },
   recode: JpegRecoder,
   progress: Progress = noop,
 ): Promise<EngineResult> {
   const original = input.bytes.length;
-  progress(0, "Checking resources and optimising streams");
+  progress(0, "Preparing your PDF");
   const session = await openSession(input, opts.qpdf);
   const { base } = session;
   const start = Date.now();
@@ -845,16 +887,20 @@ export async function compressPdf(
   let attempts = 0;
   const trial = async (step: CompressLevel) => {
     const level = adjust(step);
-    progress(
-      attempts / 12,
-      level.quality === null
-        ? "Optimising structure"
-        : "Trying image quality " +
-            level.quality +
-            (level.maxDim ? " at up to " + level.maxDim + " px" : ""),
-    );
+    // Every pass covers part of what is left, by the pictures it has really finished.
+    const from = 1 - 0.6 ** attempts;
+    const report = (share: number) =>
+      progress(
+        from + 0.6 ** attempts * 0.4 * share,
+        level.quality === null ? "Compressing your PDF" : "Optimizing images",
+      );
+    report(0);
+    const r = await compressOnce(input, level, recode, opts.qpdf, {
+      shared: session,
+      parallel: opts.parallel,
+      done: report,
+    });
     attempts++;
-    const r = await compressOnce(input, level, recode, opts.qpdf, session);
     if (r.recoded) model?.learn(level, r.bytes.length);
     return {
       ...r,

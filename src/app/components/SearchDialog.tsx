@@ -1,7 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useToolHistory } from "@/lib/toolHistory";
 import {
   AVAILABLE_TOOLS,
   POPULAR_TOOLS,
@@ -84,10 +92,18 @@ export function SearchDialog() {
     () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"),
     () => "Ctrl K",
   );
-  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const { pinned, recent } = useToolHistory();
+  const own = [...new Set([...pinned, ...recent])]
+    .map((slug) => AVAILABLE_TOOLS.find((t) => t.slug === slug))
+    .filter((t) => t !== undefined)
+    .slice(0, 8);
+  // The field answers each key at once. The matches may follow a moment later.
+  const asked = useDeferredValue(query);
+  const waiting = useRef(false);
+  const words = asked.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const tools = words.length
-    ? searchTools(query, AVAILABLE_TOOLS)
-    : POPULAR_TOOLS;
+    ? searchTools(asked, AVAILABLE_TOOLS)
+    : [...own, ...POPULAR_TOOLS.filter((t) => !own.includes(t))];
   const actions = ACTIONS.filter((a) =>
     words.every((w) => (a.label + " " + a.words).toLowerCase().includes(w)),
   );
@@ -119,6 +135,20 @@ export function SearchDialog() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  const choose = () =>
+    // Follow the link through the same file-preserving handler as pointer selection.
+    ref.current
+      ?.querySelector<HTMLElement>(
+        `#match-${active} :is(a, button:not(:disabled))`,
+      )
+      ?.click();
+  useEffect(() => {
+    // Enter pressed before the matches caught up opens what was typed, not what was listed.
+    if (!waiting.current || asked !== query) return;
+    waiting.current = false;
+    choose();
+  });
 
   const option = (index: number) => ({
     id: "match-" + index,
@@ -153,12 +183,8 @@ export function SearchDialog() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            // Follow the link through the same file-preserving handler as pointer selection.
-            ref.current
-              ?.querySelector<HTMLElement>(
-                `#match-${active} :is(a, button:not(:disabled))`,
-              )
-              ?.click();
+            if (asked === query) choose();
+            else waiting.current = true;
           }}
         >
           <SearchIcon size={19} />
@@ -199,7 +225,9 @@ export function SearchDialog() {
         <p className="sr-only" role="status">
           {words.length
             ? `${total} ${total === 1 ? "match" : "matches"}`
-            : "Popular tools"}
+            : own.length
+              ? "Your tools and popular tools"
+              : "Popular tools"}
         </p>
         <ul id="search-results" role="listbox" aria-label="Results">
           {!total && (
@@ -209,14 +237,25 @@ export function SearchDialog() {
           )}
           {tools.length > 0 && (
             <li role="presentation" className="label">
-              {words.length ? "Tools" : "Popular tools"}
+              {words.length
+                ? "Tools"
+                : own.length
+                  ? "Favourite and recent"
+                  : "Popular tools"}
             </li>
           )}
           {tools.map((t, index) => (
-            <li key={t.slug} {...option(index)}>
-              <MenuTool tool={t} onNavigate={close} />
-              <small>{categoryLabel(t.category)}</small>
-            </li>
+            <Fragment key={t.slug}>
+              {!words.length && own.length > 0 && index === own.length && (
+                <li role="presentation" className="label">
+                  Popular tools
+                </li>
+              )}
+              <li {...option(index)}>
+                <MenuTool tool={t} onNavigate={close} />
+                <small>{categoryLabel(t.category)}</small>
+              </li>
+            </Fragment>
           ))}
           {actions.length > 0 && (
             <li role="presentation" className="label">

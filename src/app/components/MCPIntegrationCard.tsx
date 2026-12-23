@@ -11,11 +11,12 @@ export function MCPIntegrationCard({
 }) {
   const [copy, setCopy] = useState("Copy setup");
   return (
-    <article className="min-w-0 rounded-2xl border border-line bg-surface p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold text-ink">{name}</h2>
+    <article className="client">
+      <div className="min-w-0">
+        <h2>{name}</h2>
+        <p>{detail}</p>
         <button
-          className="rounded-lg bg-ember px-3 py-2 text-sm font-semibold text-white"
+          className="mac-btn min-h-9 px-3.5"
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(config);
@@ -28,8 +29,7 @@ export function MCPIntegrationCard({
           {copy}
         </button>
       </div>
-      <p className="mt-3 text-sm leading-relaxed text-muted">{detail}</p>
-      <pre className="mt-4 overflow-x-auto rounded-xl bg-paper p-4 text-sm text-ink">
+      <pre tabIndex={0} aria-label={`${name} setup`}>
         <code>{config}</code>
       </pre>
     </article>

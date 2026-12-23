@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { parsePages } from "@/core/docs/pages";
 import { validateOutputs, type RunInput } from "@/engines/run";
 import { stem, type EngineOutput } from "@/engines/types";
@@ -10,7 +12,12 @@ export async function readPdf(
 ) {
   if (input.kind !== "pdf") throw Error("UNSUPPORTED_FORMAT");
   const pdf = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const task = pdf.getDocument({ data: input.bytes.slice(), verbosity: 0 });
+  const task = pdf.getDocument({
+    data: input.bytes.slice(),
+    verbosity: 0,
+    // Word conversion measures and draws with the PDF's own fonts.
+    fontExtraProperties: id === "pdf-to-word",
+  });
   try {
     const doc = await task.promise;
     const indices = parsePages(pages, doc.numPages);
@@ -22,7 +29,12 @@ export async function readPdf(
         indices,
         () => {},
         new AbortController().signal,
-        { mode },
+        {
+          mode,
+          // The launcher starts in the project folder, where the bundled fonts live.
+          loadAsset: async (path) =>
+            new Uint8Array(await readFile(join(process.cwd(), "public", path))),
+        },
       );
     else {
       const lines = [];

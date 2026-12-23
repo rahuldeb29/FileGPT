@@ -1,5 +1,19 @@
 # FileGPT — tasks
 
+## 2026-12-22 · Premium product brief
+
+Resume here. Phases follow the order in the brief.
+
+- [x] Phase 1, existing work. Confirmed the branch, records and earlier model scores. Added `scripts/bench-web.ts` for page loads and interactions.
+- [ ] Phase 1, baseline. Two complete tables exist in `.model-cache/web.before.jsonl`, but other programs were using the computer. Repeat before and after on an idle machine.
+- [x] Phase 2, language. Remarks, corrections and partial undo. Reading a request takes 2.3 ms at the median, before 9.9 ms. First-run scores: 67.3% before the work and 73.1% on a new set after it. See [the evaluation](docs/LANGUAGE_EVALUATION.md). The 95% goal isn't met for new wording.
+- [ ] Phase 2, still open: everyday wording, 16 of 30 on its first run.
+- [ ] Phase 3, loading and workers. Started: the search list renders after the key press and no longer fetches every listed page. At a quarter of the CPU speed on a busy computer, opening search takes 530 to 640 ms of script and the first typed key 310 to 480 ms. Start there. Typing in search takes 70 to 220 ms in total.
+- [ ] Phase 4, Rust/WASM decision with measurements.
+- [ ] Phase 5, interface. Done: favourite and recent tools, stored on the device, with recent ones cleared in Settings. Search puts tools whose name matches first. The build, 33 layout and interface browser tests (one after a fix) and light, dark and phone screenshots passed. Next: fewer equal suggestions after upload, and plain wording in result notes such as "re-encoded at quality 85".
+- [ ] Phase 6, evaluation, full browser suite, MCP checks and file outputs.
+- [ ] Phase 7, documents, release and deployment. Deployment needs approval.
+
 ## Premium workspace release
 
 - [x] 1. Confirmed premium-workspace at 5e2b01f. Preserved the UI and media changes. Removed the temporary parser diagnostic after inspection.

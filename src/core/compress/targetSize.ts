@@ -7,6 +7,10 @@
  *      keeping the highest quality whose output fits.
  *   2. If even minQuality doesn't fit (or the format is lossless), shrink the scale by
  *      ≈ sqrt(target / smallest) × 0.95 and repeat, for at most `maxRounds` rounds.
+ *
+ * With `sampler`, small samples of the image choose the next quality, so a large image needs
+ * two or three full encodes instead of eight. Samples never decide the outcome: a result is
+ * always a full encode, and so is the size that rules a resolution out.
  */
 
 export interface EncodeAttempt {
@@ -32,6 +36,10 @@ export interface TargetSearchOptions {
   /** Smallest permitted scale (e.g. so the image keeps ≥ 16 px per side). */
   readonly minScale?: number;
   readonly onAttempt?: (attempt: number, estimatedTotal: number) => void;
+  /** Cheap size estimates at one scale, or nothing when a full encode is cheap enough. */
+  readonly sampler?: (
+    scale: number,
+  ) => ((quality: number) => Promise<number>) | undefined;
 }
 
 export type TargetSearchResult =
@@ -98,10 +106,66 @@ export async function searchTargetSize(
     return r;
   };
 
+  // Real size divided by sampled size. It carries over to smaller scales.
+  let bias = 1;
+  const guided = async (sample: (quality: number) => Promise<number>) => {
+    const known = new Map<number, number>();
+    const estimate = async (q: number) => {
+      const size = known.get(q) ?? (await sample(q));
+      known.set(q, size);
+      return size * bias;
+    };
+    let lo = minQ,
+      hi = maxQ,
+      smallest = Number.POSITIVE_INFINITY,
+      best: { r: EncodeAttempt; q: number } | undefined;
+    for (let n = 0; n < perRound && lo <= hi; n++) {
+      // The highest quality that should fit, or the lowest one left.
+      let q = lo;
+      for (let a = lo, b = hi; a <= b;) {
+        const mid = (a + b) >> 1;
+        if ((await estimate(mid)) <= opts.targetBytes) {
+          q = mid;
+          a = mid + 1;
+        } else b = mid - 1;
+      }
+      if (best && q === lo && (await estimate(q)) > opts.targetBytes * 1.004)
+        break;
+      const r = await tryEncode(q, scale);
+      bias *= r.size / (await estimate(q));
+      if (r.size <= opts.targetBytes) {
+        best = { r, q };
+        lo = q + 1;
+      } else {
+        if (q === minQ) smallest = r.size;
+        hi = q - 1;
+      }
+    }
+    if (!best && smallest === Number.POSITIVE_INFINITY) {
+      const r = await tryEncode(minQ, scale);
+      smallest = r.size;
+      if (r.size <= opts.targetBytes) best = { r, q: minQ };
+    }
+    return { best, smallest };
+  };
+
   for (let round = 0; round <= maxRounds; round++) {
     let smallestThisRound: number;
+    const sample = opts.lossy ? opts.sampler?.(scale) : undefined;
 
-    if (opts.lossy) {
+    if (sample) {
+      const { best, smallest } = await guided(sample);
+      if (best)
+        return {
+          ok: true,
+          bytes: best.r.bytes,
+          size: best.r.size,
+          quality: best.q,
+          scale,
+          attempts,
+        };
+      smallestThisRound = smallest;
+    } else if (opts.lossy) {
       let lo = minQ;
       let hi = maxQ;
       let best: { r: EncodeAttempt; q: number } | null = null;

@@ -9,6 +9,7 @@ import { detectBlob } from "@/core/detect/detect";
 import { opsForFiles, docOp } from "@/core/docs/ops";
 import { formatBytes, LIMITS } from "@/core/limits";
 import type { ParamValues } from "@/core/registry/defaults";
+import { rememberTool } from "@/lib/toolHistory";
 import { registry } from "@/core/registry/registry";
 import type { Outcome, WorkflowEvent } from "@/lib/assistant";
 import { COLORS } from "@/core/language/lexicon";
@@ -78,6 +79,10 @@ type Memory = {
   focus: readonly string[];
   placed: readonly Placed[];
   last?: Context["last"];
+  /** The files the last request started from, so a correction can start there again. */
+  base?: Entry[];
+  /** What that request left behind. A correction only applies while this is still the workspace. */
+  left?: string;
 };
 const blank: Memory = { focus: [], placed: [] };
 type Version = {
@@ -422,6 +427,8 @@ export function HomeWorkspace({
       return;
     }
     cancel();
+    const chosen = choices.find((c) => c.id === id);
+    if (chosen) rememberTool(chosen.tool.slug);
     const session = group.map((i) => i.id).join(",");
     let map = cache.current.get(session);
     if (!map) {
@@ -488,7 +495,11 @@ export function HomeWorkspace({
     files: workspace.map((i) => describe(i, seen.get(i.file))),
     focus: memory.focus.length ? memory.focus : ready.map(artifactId),
     placed: memory.placed,
-    last: memory.last,
+    last: memory.last && {
+      ...memory.last,
+      revisable:
+        !!memory.base && memory.left === workspace.map((i) => i.id).join(),
+    },
     unticked: selection.manual
       ? workspace.filter((i) => !ids.includes(i.id)).map(artifactId)
       : [],
@@ -524,9 +535,15 @@ export function HomeWorkspace({
   }, [colourful, typed]);
 
   /** Puts finished files into the workspace. Everything the plan didn't touch stays as it was. */
-  function adopt(outcome: Outcome, label: string, reading?: Ready) {
+  function adopt(
+    outcome: Outcome,
+    label: string,
+    reading?: Ready,
+    start: Entry[] = workspace,
+    edited = false,
+  ) {
     const changed = outcome.items.filter((i) => i.changed);
-    const kept = new Map(workspace.map((i) => [artifactId(i), i]));
+    const kept = new Map(start.map((i) => [artifactId(i), i]));
     const next = outcome.items.flatMap((result): Entry[] => {
       const old = kept.get(result.artifact.id);
       if (!result.changed) return old ? [old] : [];
@@ -542,7 +559,7 @@ export function HomeWorkspace({
         },
       ];
     });
-    const fresh = next.filter((i) => !items.includes(i));
+    const fresh = next.filter((i) => !start.includes(i));
     if (!fresh.length) return;
     history((h) =>
       [...h, { selection, memory, label, stamp: nextStamp() }].slice(-12),
@@ -567,6 +584,8 @@ export function HomeWorkspace({
       focus,
       placed: (reading?.next.placed ?? []).map((p) => ({ ...p, baked: true })),
       last: reading?.next.last,
+      // Edits made on the canvas aren't in these files, so such a request can't be planned again.
+      ...(edited ? {} : { base: start, left: next.map((i) => i.id).join() }),
     });
     select({
       items: [...next, ...items.filter((i) => !usable(i))],
@@ -584,6 +603,9 @@ export function HomeWorkspace({
     reading?: Ready,
     edited?: Edited,
   ) {
+    // A correction replaces the last change instead of adding to it.
+    const start = reading?.over ? memory.base : workspace;
+    if (!start) throw Error("Undo the last change first, then try again.");
     const id = ++generation.current;
     const controller = new AbortController();
     request.current = controller;
@@ -592,7 +614,7 @@ export function HomeWorkspace({
     try {
       const { runPlan } = await import("@/lib/assistant");
       const outcome = await runPlan(
-        workspace.map((i) => ({
+        start.map((i) => ({
           artifact: describe(i),
           file: edited?.artifact === artifactId(i) ? edited.file : i.file,
         })),
@@ -601,7 +623,7 @@ export function HomeWorkspace({
         observe(id),
       );
       if (generation.current !== id) return;
-      adopt(outcome, text, reading);
+      adopt(outcome, text, reading, start, !!edited);
       track(
         (now) =>
           now && {
@@ -1021,10 +1043,9 @@ export function HomeWorkspace({
           results={downloads.map((i) => ({
             id: i.id,
             file: i.file,
-            before: past
-              .at(-1)
-              ?.selection.items.find((o) => artifactId(o) === artifactId(i))
-              ?.file.size,
+            before: (memory.base ?? past.at(-1)?.selection.items)?.find(
+              (o) => artifactId(o) === artifactId(i),
+            )?.file.size,
           }))}
           actions={
             downloads.length > 1 && (

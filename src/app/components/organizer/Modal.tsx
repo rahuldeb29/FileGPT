@@ -69,6 +69,6 @@ export function Modal({
 }
 
 export const btnPrimary =
-  "inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-ember px-4 text-sm font-semibold text-white hover:bg-ember-hover disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-ember px-4 text-sm font-semibold text-on-ember hover:bg-ember-hover disabled:cursor-not-allowed disabled:opacity-50";
 export const btnSecondary =
   "inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-line-strong px-4 text-sm font-medium text-ink-soft hover:border-ink/40 hover:text-ink disabled:opacity-50";

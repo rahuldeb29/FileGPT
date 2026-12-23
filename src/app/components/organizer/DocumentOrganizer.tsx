@@ -1629,7 +1629,7 @@ export function DocumentOrganizer({
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    className="h-10 rounded-lg bg-ember px-4 text-sm font-semibold text-white hover:bg-ember-hover"
+                    className="h-10 rounded-lg bg-ember px-4 text-sm font-semibold text-on-ember hover:bg-ember-hover"
                     onClick={() => addInput.current?.click()}
                   >
                     Add files
@@ -1776,7 +1776,7 @@ export function DocumentOrganizer({
               }
               disabled={state.order.length === 0}
               data-testid="org-mobile-export"
-              className="h-11 shrink-0 rounded-xl bg-ember px-5 text-sm font-semibold text-white shadow-card hover:bg-ember-hover disabled:opacity-50"
+              className="h-11 shrink-0 rounded-xl bg-ember px-5 text-sm font-semibold text-on-ember shadow-card hover:bg-ember-hover disabled:opacity-50"
             >
               {phase.s === "done"
                 ? "View result"

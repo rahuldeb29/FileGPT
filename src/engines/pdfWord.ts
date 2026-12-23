@@ -4,11 +4,20 @@ import { txtToDocx } from "./office";
 import { getXml, readPkg, setXml, writePkg } from "./ooxml";
 import type { EngineInput, Progress } from "./types";
 import { analyzePage, pdfSource, type Run } from "./pdfAnalysis";
-import { reconstruct, type LayoutDocument } from "./wordLayout";
+import {
+  reconstruct,
+  type LayoutDocument,
+  type LayoutPage,
+} from "./wordLayout";
 import { sectionOf, writePage, spacer } from "./wordWriter";
+import { buildDocument, type Media, type Written } from "./word/document";
+import type { LoadAsset } from "./word/fonts";
+import type { Node as LayoutNode, Page, Para } from "./word/layout";
+import { readContent, type Image, type PageContent } from "./word/page";
+import { mergeScan, scanContent } from "./word/scan";
 import type { Picture, Scan, ScanInput } from "./wordScan";
 import { detectGrids } from "./scanGeometry";
-import { anchor, embedFaces } from "./wordObjects";
+import { anchor } from "./wordObjects";
 import type { Face } from "./pdfFaces";
 import { auditGeometry } from "./wordAudit";
 export interface Options {
@@ -23,6 +32,170 @@ export interface Options {
     page: number,
     operator: number,
   ) => Promise<Uint8Array | undefined>;
+  /** Reads a bundled file under public/, for fonts that travel inside the document. */
+  loadAsset?: LoadAsset;
+}
+type Analysis = Awaited<ReturnType<typeof analyzePage>>;
+/**
+ * Reads a page for the native converter, or returns nothing when its text only exists in a scan,
+ * lies hidden under one, or runs in a direction the native converter does not lay out.
+ */
+async function nativeContent(
+  reader: PDFDocumentProxy,
+  page: number,
+  a: Analysis,
+  scanner: boolean,
+): Promise<PageContent | undefined> {
+  if (a.kind === "scan" || a.kind === "unsupported") return;
+  const content = await readContent(reader, page, a.faces);
+  if (content.unsupported) return;
+  const { images, width, height } = content;
+  const covers = images.filter(
+    (i) => i.width * i.height > width * height * 0.45,
+  );
+  content.words = content.words.filter(
+    (w) =>
+      !covers.some(
+        (i) =>
+          i.z > w.z &&
+          w.x + w.width / 2 > i.x &&
+          w.x + w.width / 2 < i.x + i.width &&
+          w.y > i.y &&
+          w.y - w.size * 0.5 < i.y + i.height,
+      ),
+  );
+  const letters = content.words.reduce((n, w) => n + w.text.length, 0);
+  if (!letters || content.unreadable > Math.max(2, letters * 0.04)) return;
+  // A few typed words on a page-sized picture usually label a scan.
+  if (scanner && covers.length && content.words.length < 40) return;
+  return content;
+}
+/** The original JPEG behind a picture, when Word can show it as it is. */
+async function originalJpeg(
+  bytes: Uint8Array,
+  page: number,
+  image: Image,
+): Promise<Uint8Array | undefined> {
+  if (!image.upright || !image.pixels) return;
+  const name = PDFName.of;
+  const found: PDFRawStream[] = [];
+  const seen = new Set<unknown>();
+  const visit = (resources: PDFDict | undefined, depth: number) => {
+    const objects = resources?.lookupMaybe(name("XObject"), PDFDict);
+    if (!objects || seen.has(objects) || depth > 4) return;
+    seen.add(objects);
+    for (const key of objects.keys()) {
+      const o = objects.lookup(key);
+      if (!(o instanceof PDFRawStream) || seen.has(o)) continue;
+      seen.add(o);
+      if (o.dict.get(name("Subtype")) === name("Form"))
+        visit(o.dict.lookupMaybe(name("Resources"), PDFDict), depth + 1);
+      else if (
+        Number(o.dict.lookup(name("Width"))) === image.pixels!.width &&
+        Number(o.dict.lookup(name("Height"))) === image.pixels!.height
+      )
+        found.push(o);
+    }
+  };
+  visit((await pdfSource(bytes)).getPage(page).node.Resources(), 0);
+  if (found.length !== 1) return;
+  const { dict } = found[0];
+  if (["SMask", "Mask", "Decode"].some((k) => dict.has(name(k)))) return;
+  const filter = dict.lookup(name("Filter"))?.toString();
+  if (filter !== "/DCTDecode" && filter !== "[ /DCTDecode ]") return;
+  const data = found[0].getContents();
+  // The frame header states the components. Four means CMYK, which Word shows wrongly.
+  for (let i = 2; i + 9 < data.length && data[i] === 0xff;) {
+    const mark = data[i + 1];
+    if (mark >= 0xc0 && mark <= 0xc2)
+      return data[i + 9] === 4 ? undefined : data;
+    i += 2 + (data[i + 2] << 8) + data[i + 3];
+  }
+}
+/** Describes a native page in the shape the geometry checks understand. */
+function outline(page: Page): LayoutPage {
+  const blocks: LayoutPage["blocks"] = [];
+  const paragraph = (p: Para) => {
+    const x = Math.min(...p.lines.map((l) => l.x0)),
+      y = p.lines[0].top;
+    return {
+      kind: p.heading
+        ? ("heading" as const)
+        : p.marker
+          ? ("list" as const)
+          : ("paragraph" as const),
+      page: page.index,
+      confidence: 100,
+      align: p.align,
+      pitch: p.pitch,
+      size: p.size,
+      x,
+      y,
+      width: Math.max(...p.lines.map((l) => l.x1)) - x,
+      height: p.lines.at(-1)!.bottom - y,
+      lines: p.lines.map((l) => ({
+        x: l.x0,
+        y: l.top,
+        width: l.x1 - l.x0,
+        height: l.bottom - l.top,
+        baseline: l.y,
+        size: l.size,
+        runs: [],
+      })),
+    };
+  };
+  const picture = (i: Image) =>
+    blocks.push({
+      kind: "picture",
+      page: page.index,
+      confidence: 100,
+      x: i.x,
+      y: i.y,
+      width: i.width,
+      height: i.height,
+      picture: { ...i, bytes: new Uint8Array() },
+    });
+  const add = (nodes: LayoutNode[]) => {
+    for (const n of nodes)
+      if (n.kind === "para") blocks.push(paragraph(n));
+      else if (n.kind === "picture") picture(n.image);
+      else if (n.kind === "columns") n.cols.forEach((c) => add(c.nodes));
+      else
+        blocks.push({
+          kind: "table",
+          page: page.index,
+          confidence: 100,
+          border: n.cells.some((c) => c.cell.top ?? c.cell.left),
+          x: n.x0,
+          y: n.top,
+          width: n.x1 - n.x0,
+          height: n.bottom - n.top,
+          grid: { x: n.grid.xs, y: n.grid.ys, cells: [] },
+          cells: n.cells.map(({ cell, nodes }) => ({
+            row: cell.row,
+            col: cell.col,
+            rows: cell.rows,
+            cols: cell.cols,
+            x: n.grid.xs[cell.col],
+            y: n.grid.ys[cell.row],
+            width: n.grid.xs[cell.col + cell.cols] - n.grid.xs[cell.col],
+            height: n.grid.ys[cell.row + cell.rows] - n.grid.ys[cell.row],
+            paragraphs: nodes.flatMap((c) =>
+              c.kind === "para" ? [paragraph(c)] : [],
+            ),
+          })),
+        });
+  };
+  add(page.nodes);
+  page.images.forEach(picture);
+  return {
+    page: page.index,
+    width: page.width,
+    height: page.height,
+    blocks,
+    margin: page.x0,
+    angle: 0,
+  };
 }
 /** The original bytes of a page's only picture, when Word can show them as they are. */
 async function onlyJpeg(bytes: Uint8Array, page: number, shown: number) {
@@ -65,109 +238,28 @@ export async function pdfWord(
     .outputs[0];
   const pkg = readPkg(output.bytes, output.name);
   const relationships: string[] = [];
-  const body: string[] = [];
   let pictureCount = 0,
-    section = "",
     ocrPages = 0,
     count = 0,
     mediaSize = 0;
-  // Promote only identical, unlinked running text on every selected page.
-  const running = new Set<string>();
-  const signature = (r: Run) =>
-    [
-      r.text,
-      Math.round(r.x),
-      Math.round(r.y),
-      r.family,
-      r.size,
-      r.bold,
-      r.italic,
-      r.color,
-      r.underline,
-    ].join("|");
-  let references = "";
-  if (
-    pages.length > 1 &&
-    pages.length <= 40 &&
-    options.mode !== "ocr" &&
-    options.mode !== "visual"
-  ) {
-    const first = await analyzePage(input.bytes, reader, pages[0]);
-    let candidates = first.runs.filter(
-      (r) =>
-        !r.url && (r.y < first.height * 0.065 || r.y > first.height * 0.94),
-    );
-    for (const i of pages.slice(1)) {
-      if (!candidates.length) break;
-      signal.throwIfAborted();
-      const page = await analyzePage(input.bytes, reader, i);
-      if (
-        page.height !== first.height ||
-        page.width !== first.width ||
-        page.kind !== "native"
-      ) {
-        candidates = [];
-        break;
-      }
-      const present = new Set(page.runs.filter((r) => !r.url).map(signature));
-      candidates = candidates.filter((r) => present.has(signature(r)));
-    }
-    if (candidates.length < first.runs.length && first.kind === "native")
-      for (const part of ["header", "footer"]) {
-        const rows = candidates.filter(
-          (r) => r.y < first.height / 2 === (part === "header"),
-        );
-        if (!rows.length || rows.length > 10) continue;
-        const tag = part === "header" ? "hdr" : "ftr";
-        const xml = writePage(
-          reconstruct(pages[0], first.width, first.height, rows),
-          true,
-          [],
-          () => "",
-          () => {},
-        ).xml;
-        if (xml.includes("numPr")) continue;
-        for (const r of rows) running.add(signature(r));
-        setXml(
-          pkg,
-          "word/" + part + ".xml",
-          "<w:" +
-            tag +
-            ' xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-            xml +
-            "</w:" +
-            tag +
-            ">",
-        );
-        setXml(
-          pkg,
-          "[Content_Types].xml",
-          getXml(pkg, "[Content_Types].xml")!.replace(
-            "</Types>",
-            '<Override PartName="/word/' +
-              part +
-              '.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.' +
-              part +
-              '+xml"/></Types>',
-          ),
-        );
-        relationships.push(
-          '<Relationship Id="' +
-            part +
-            '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/' +
-            part +
-            '" Target="' +
-            part +
-            '.xml"/>',
-        );
-        references +=
-          "<w:" + part + 'Reference w:type="default" r:id="' + part + '"/>';
-      }
-  }
   const model: LayoutDocument = { pages: [] };
   const fonts = new Map<string, Face>();
+  /** Pages in order: read natively, or an index into the pages kept by the scan converter. */
+  const parts: (PageContent | number)[] = [];
+  const scanned = (page: LayoutPage) => parts.push(model.pages.push(page) - 1);
   const warnings = new Set<string>();
   const warn = (s: string) => warnings.add(s);
+  const checkConfidence = (runs: Run[], page: number) => {
+    if (
+      runs.length &&
+      runs.filter((w) => (w.confidence ?? 100) < 50).length > runs.length * 0.15
+    )
+      warn(
+        "Low OCR confidence on page " +
+          (page + 1) +
+          ". Check names and numbers.",
+      );
+  };
   for (const [index, i] of pages.entries()) {
     signal.throwIfAborted();
     progress(index / pages.length, "Reading page " + (i + 1));
@@ -176,12 +268,45 @@ export async function pdfWord(
       signal.throwIfAborted();
       if ((mediaSize += pic.bytes.length) > 80000000)
         throw Error("Visual Copy exceeds 80 MB. Select fewer pages.");
-      model.pages.push(reconstruct(i, pic.width, pic.height, [], [], [pic]));
+      scanned(reconstruct(i, pic.width, pic.height, [], [], [pic]));
       continue;
     }
     const a = await analyzePage(input.bytes, reader, i);
+    if (options.mode !== "ocr") {
+      const content = await nativeContent(reader, i, a, !!options.scan);
+      if (content) {
+        if (a.kind === "mixed" && a.scans.length && options.scan) {
+          if (++ocrPages > 40)
+            throw Error("Choose up to 40 pages requiring OCR.");
+          const { width, height, scans } = a;
+          const scan = await options.scan(i, { width, height, regions: scans });
+          signal.throwIfAborted();
+          if (
+            mergeScan(
+              content,
+              scanContent(i, width, height, scan),
+              new Set(scans.map((s) => s.z)),
+            )
+          )
+            checkConfidence(scan.runs, i);
+        }
+        if ((count += content.words.length) > 200000)
+          throw Error("Too many text runs.");
+        if (content.unreadable)
+          warn(
+            content.unreadable +
+              " symbols on page " +
+              (i + 1) +
+              " could not be read.",
+          );
+        if (content.gradients)
+          warn("Colour gradients on page " + (i + 1) + " were left out.");
+        parts.push(content);
+        continue;
+      }
+    }
     for (const f of a.faces.values()) fonts.set(f.fontId, f);
-    let words = a.runs.filter((r) => !running.has(signature(r)));
+    let words = a.runs;
     let pictures: Picture[] = [];
     let grids = detectGrids(
       a.rules.map((r) => ({ at: r.y, start: r.x, end: r.x + r.width })),
@@ -197,6 +322,14 @@ export async function pdfWord(
         regions: a.kind === "mixed" ? a.scans : [],
       });
       signal.throwIfAborted();
+      if (scan.runs.length && a.kind !== "unsupported") {
+        checkConfidence(scan.runs, i);
+        const content = scanContent(i, a.width, a.height, scan);
+        if ((count += content.words.length) > 200000)
+          throw Error("Too many text runs.");
+        parts.push(content);
+        continue;
+      }
       if (force && scan.runs.length) words = [];
       const extra = scan.runs.filter(
         (w) =>
@@ -207,16 +340,7 @@ export async function pdfWord(
               w.x + w.width / 2 <= r.x + r.width + 2,
           ),
       );
-      if (
-        extra.length &&
-        extra.filter((w) => (w.confidence ?? 100) < 50).length >
-          extra.length * 0.15
-      )
-        warn(
-          "Low OCR confidence on page " +
-            (i + 1) +
-            ". Check names and numbers.",
-        );
+      checkConfidence(extra, i);
       words = words.concat(extra);
       angle = scan.angle;
       // A rendered page may contain the same rules as the native PDF paths.
@@ -377,10 +501,8 @@ export async function pdfWord(
           audit.overlaps +
           " potentially overlapping regions.",
       );
-    model.pages.push(page);
+    scanned(page);
   }
-  options.diagnostics?.(model);
-  embedFaces(pkg, [...fonts.values()], relationships, warn);
   function image(
     pic: Picture,
     maxWidth: number,
@@ -437,7 +559,7 @@ export async function pdfWord(
     }
     return xml;
   }
-  for (const [index, page] of model.pages.entries()) {
+  const written = model.pages.map((page): Written => {
     const part = visual
       ? {
           top: 0,
@@ -448,28 +570,48 @@ export async function pdfWord(
           ),
         }
       : writePage(page, flow, relationships, image, warn);
-    const next = sectionOf(
-      page.width,
-      page.height,
-      visual ? 0 : page.margin,
-      part.top,
-      references,
-      visual ? 0 : page.right,
-      visual ? 0 : page.bottom,
-    );
-    if (index) {
-      const boundary =
-        section === next ? '<w:r><w:br w:type="page"/></w:r>' : "";
-      body.push(
-        '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/>' +
-          (boundary ? "" : section) +
-          "</w:pPr>" +
-          boundary +
-          "</w:p>",
-      );
-    }
-    section = next;
-    body.push(part.xml || spacer(1));
+    return {
+      xml: part.xml || spacer(1),
+      section: sectionOf(
+        page.width,
+        page.height,
+        visual ? 0 : page.margin,
+        part.top,
+        "",
+        visual ? 0 : page.right,
+        visual ? 0 : page.bottom,
+      ),
+    };
+  });
+  progress(0.95, "Preserving layout");
+  const built = await buildDocument(
+    pkg,
+    parts.map((p) => (typeof p === "number" ? written[p] : p)),
+    {
+      flow,
+      load: options.loadAsset,
+      relationships,
+      warn,
+      signal,
+      faces: [...fonts.values()],
+      picture: async (page, picture): Promise<Media | undefined> => {
+        if (picture.data) return picture.data;
+        const jpeg = await originalJpeg(input.bytes, page, picture).catch(
+          () => undefined,
+        );
+        if (jpeg) return { bytes: jpeg, ext: "jpg" };
+        const png = await options.decodeImage?.(page, picture.z);
+        return png && { bytes: png, ext: "png" };
+      },
+    },
+  );
+  if (options.diagnostics) {
+    let next = 0;
+    options.diagnostics({
+      pages: parts.map((p) =>
+        typeof p === "number" ? model.pages[p] : outline(built.pages[next++]),
+      ),
+    });
   }
   if (!visual && !count)
     throw Error("No readable words. Check OCR language and page orientation.");
@@ -480,57 +622,6 @@ export async function pdfWord(
         ? "Local OCR used on " + ocrPages + " page(s). Typography is estimated."
         : "Native text extraction.",
     ...warnings,
-  );
-  if (body.join("").includes("<w:numPr>")) {
-    relationships.push(
-      '<Relationship Id="lists" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>',
-    );
-    setXml(
-      pkg,
-      "[Content_Types].xml",
-      getXml(pkg, "[Content_Types].xml")!.replace(
-        "</Types>",
-        '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>',
-      ),
-    );
-    setXml(
-      pkg,
-      "word/numbering.xml",
-      '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-        '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/>' +
-        '<w:lvlText w:val="&#8226;"/><w:pPr><w:ind w:left="360" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>' +
-        '<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>' +
-        "</w:numbering>",
-    );
-  }
-  relationships.push(
-    '<Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>',
-  );
-  setXml(
-    pkg,
-    "[Content_Types].xml",
-    getXml(pkg, "[Content_Types].xml")!.replace(
-      "</Types>",
-      '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>',
-    ),
-  );
-  setXml(
-    pkg,
-    "word/styles.xml",
-    '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-      [1, 2]
-        .map(
-          (level) =>
-            '<w:style w:type="paragraph" w:styleId="Heading' +
-            level +
-            '"><w:name w:val="heading ' +
-            level +
-            '"/><w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val="' +
-            (level - 1) +
-            '"/></w:pPr></w:style>',
-        )
-        .join("") +
-      "</w:styles>",
   );
   if (relationships.length) {
     setXml(
@@ -549,14 +640,6 @@ export async function pdfWord(
         "</Relationships>",
     );
   }
-  setXml(
-    pkg,
-    "word/document.xml",
-    getXml(pkg, "word/document.xml")!.replace(
-      /<w:p\/><w:sectPr>[\s\S]*?<\/w:sectPr>/,
-      () => body.join("") + section,
-    ),
-  );
   if (
     !visual &&
     !/<w:t [^>]*>[^<]*\S[^<]*<\/w:t>/.test(getXml(pkg, "word/document.xml")!)

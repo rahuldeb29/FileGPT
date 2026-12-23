@@ -139,7 +139,7 @@ export function ConfigurationPanel(props: ConfigurationPanelProps) {
           type="submit"
           disabled={disabled}
           data-testid="run"
-          className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-ember px-6 text-lg font-semibold text-white shadow-card transition-colors hover:bg-ember-hover disabled:opacity-60"
+          className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-ember px-6 text-lg font-semibold text-on-ember shadow-card transition-colors hover:bg-ember-hover disabled:opacity-60"
         >
           {tool.name}
         </button>

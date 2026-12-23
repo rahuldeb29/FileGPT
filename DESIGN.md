@@ -10,25 +10,47 @@ This file describes the interface as it ships. Tokens live in `src/app/globals.c
 - **No fabricated numbers.** Every size, percentage, dimension and check in a result comes from the actual output bytes, after validation.
 - **Files stay local.** Explain when work happens in the browser and when a separately configured MCP client can access its dedicated folder.
 
+## Look
+
+FileGPT looks like a paper-stock swatch book. Each file type has its own saturated paper, and work
+happens on a white sheet laid on top of it.
+
+- **Field.** While the drop zone is showing, the top of the page is one flat colour: deep pine on the home page and the assistant, the file type's paper on a tool page (`--stock`). Once files are loaded the field gives way to the neutral workspace, so colour never competes with a document.
+- **Sheet.** The drop zone, the request line and the quick actions share one white sheet with one soft shadow.
+- **Swatches.** The category filter is a row of papers standing in the lower edge of the field. A swatch rises on hover and stays raised when chosen. It is cut to height with `clip-path`, never moved, so the strip cannot scroll vertically.
+- **File fan.** Five sheets above "Drop files here". It opens on hover and while files are dragged over the page. On a tool page it is that type's paper in lighter weights.
+- **Tool index.** Unboxed rows beside a sticky group label, separated by one line per group.
+
+Do not add gradients, glass, glows, coloured side bars or a small label above a heading. Pine is the only
+action colour; file-type colours identify files and tools, never buttons.
+
 ## Tokens
 
-The source of truth is [globals.css](src/app/globals.css). [workspace.css](src/app/workspace.css) sets layout rules for the composer, attachments, toolbar and directory. The original token name `ember` remains in use for the blue brand accent.
+The source of truth is [globals.css](src/app/globals.css). [studio.css](src/app/studio.css) holds the field, sheet, swatches, tool index and guide pages; [workspace.css](src/app/workspace.css) holds the composer, attachments and loaded workspace. The token name `ember` is historical: it is the pine action colour.
 
 | Purpose | Light | Dark |
 | --- | --- | --- |
-| Page | `#f8f8f6` | `#191b20` |
-| Surface | `#ffffff` | `#23262d` |
-| Text | `#191d26` | `#f3f4f6` |
-| Supporting text | `#596477` | `#afb6c4` |
-| Primary action | `#165ee0` | `#2963d9` |
-| Accent text | `#1556c2` | `#91baff` |
-| Focus | `#155ee2` | `#90bbff` |
+| Page | `#f3f5f3` | `#0f1613` |
+| Surface | `#ffffff` | `#18211d` |
+| Text | `#12201b` | `#eef4f0` |
+| Supporting text | `#586a62` | `#94a59c` |
+| Primary action | `#123f33` | `#cfe9dd` |
+| Text on primary action | `#ffffff` | `#0d2a21` |
+| Accent text | `#17594a` | `#9bdcc5` |
+| Home field | `#113c31` | `#0d2c23` |
+| Focus | `#1c6b55` | `#9bdcc5` |
 
-Apply the saved or system theme before first paint via the class on the root element. Use red for PDF, blue for Word, green for Excel, coral for PowerPoint, violet for images, teal for media and blue-grey for archives. Include the file type or task name alongside each icon. Use explicit status text with the success, warning and error colours.
+Apply the saved or system theme before first paint via the class on the root element. The nine file-type
+colours are `--color-cat-*` in an `@theme static` block, because some are only used by name at run time.
+White text on each of them passes 4.5:1. Include the file type or task name alongside each icon. Use explicit
+status text with the success, warning and error colours.
 
 ## Typography and movement
 
-Use the platform system font and 14–16px controls. Align sizes and percentages with tabular numerals. Keep a 4px spacing scale, 9px control and 16px panel radii, and a visible 2px focus indicator. Use 135ms for controls and 190ms for panel transitions. Respect reduced motion. The live cursor follows actual operations.
+Mona Sans (variable, self-hosted in `src/app/fonts`, OFL) sets everything; page headings use its wide cut at
+112%. Controls are 14–16px. Align sizes and percentages with tabular numerals. Keep a 4px spacing scale, radii
+of 6px for controls, 8px for cards and 10px for panels, and a visible 2px focus indicator. Respect reduced
+motion. The live cursor follows actual operations.
 
 ## Workspace
 

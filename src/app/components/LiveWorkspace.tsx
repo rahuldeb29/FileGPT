@@ -274,6 +274,11 @@ export function LiveWorkspace({
         : props.run(plan, text, reading);
     if (plan.length === 1 && only.op === "redo")
       return history[at + 1] ? travel(at + 1) : props.run(plan, text, reading);
+    // A correction starts from files this canvas no longer shows.
+    if (reading.over) {
+      end();
+      return props.run(plan, text, reading);
+    }
     const [edits, rest] = split(plan, base.id);
     let bytes = state.bytes;
     if (edits.length) {
