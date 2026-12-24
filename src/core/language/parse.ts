@@ -4,11 +4,19 @@
  * the half that was understood would change files in a way nobody asked for.
  */
 import type { Position } from "../plan";
-import { CANNOT, IMAGE_KINDS, NOUNS, type Format } from "./lexicon";
+import {
+  CANNOT,
+  COLORS,
+  FORMATS,
+  IMAGE_KINDS,
+  NOUNS,
+  type Format,
+} from "./lexicon";
 import {
   Reader,
   Trouble,
   VERB_LIKE,
+  singular,
   type Noun,
   type Pages,
   type Range,
@@ -23,6 +31,8 @@ export interface Spot {
   /** One position for each of several things. */
   pages?: Position[];
   rel?: "before" | "after";
+  /** Pages forward (or back, when negative) from where it is now. */
+  by?: number;
   anchor?: string;
   doc?: Noun;
   every?: boolean;
@@ -638,6 +648,38 @@ function constraint(r: Reader): Body | null {
   });
 }
 
+/** Where a finished file goes. None of these is a part of a file. */
+const PLACES = new Set(
+  (
+    "website websites site blog portal form application admission exam submission assignment homework class " +
+    "school college university office work job client clients customer boss manager teacher professor hr recruiter " +
+    "interview meeting presentation bank visa passport court government upload uploading printing printer print " +
+    "sharing email emailing mail whatsapp instagram facebook linkedin newsletter shop store phone mobile friend family"
+  ).split(" "),
+);
+/** "for the exam portal", "for our client meeting": nothing in it names a file, page or value. */
+const destination = (r: Reader) =>
+  r.try(() => {
+    if (!r.eat("for")) return null;
+    r.eat("the", "my", "our", "a", "an", "their", "his", "her", "this");
+    let last = "";
+    for (let n = 0; n < 4 && !ends(r) && !JOINS.has(r.word); n++) {
+      const w = r.word;
+      if (
+        !/^[a-z]+$/.test(w) ||
+        singular(w) in NOUNS ||
+        w in FORMATS ||
+        COLORS.includes(w) ||
+        r.vocabulary.has(w)
+      )
+        return null;
+      last = w;
+      r.i++;
+    }
+    return PLACES.has(last);
+  });
+const JOINS = new Set(["and", "but", "with", "without", "then", "so", "or"]);
+
 /** "so I can email it", "for my website": the reason, not the request. */
 function reason(r: Reader): boolean {
   // "I have two images." sets the scene.
@@ -704,7 +746,7 @@ function reason(r: Reader): boolean {
         "for social media",
         "for the portal",
       );
-    if (use) return true;
+    if (use || (!purpose && destination(r))) return true;
     if (!purpose) return null;
     while (!r.done && !/^(?:[,;.]|then)$/.test(r.word)) {
       if (/^(?:size|dim|px|file|pct):/.test(r.word)) return null;
@@ -1624,6 +1666,11 @@ const things = (r: Reader, inherit?: string) => r.nouns(inherit);
 /** The files named in "of the pdf", "from both images", or nothing. */
 const from = (r: Reader, ...with_: string[]): Noun[] =>
   r.try(() => {
+    const start = r.i;
+    if (destination(r)) {
+      r.i = start;
+      return null;
+    }
     if (
       !r.eat("from", "of", "in", "on", "for", "to", "out of", "off", ...with_)
     )
@@ -2815,6 +2862,15 @@ function move(r: Reader, verb: string): Body | Body[] | null {
     );
   if (pages) {
     then();
+    const step = steps(r);
+    if (step) {
+      const at = pages.ranges[0]?.[0];
+      if (typeof at !== "number" || at < 1 || pages.ranges.length > 1)
+        throw new Trouble("Which position should it move to?");
+      if (at + step < 1)
+        throw new Trouble(`Page ${at} can’t move that far towards the start.`);
+      return { do: "move", pages, spot: { as: "to", page: at + step } };
+    }
     const way = r.eat("up", "down");
     if (way) {
       r.eat(
@@ -2858,6 +2914,8 @@ function move(r: Reader, verb: string): Body | Body[] | null {
     return way && ends(r) ? (way as "left" | "right") : null;
   });
   if (nudge) return { do: "nudge", things: list, way: nudge };
+  const step = steps(r);
+  if (step) return { do: "move", things: list, spot: { as: "to", by: step } };
   const s = spot(r, list.length > 1) ?? bareSpot(r) ?? edge(r);
   if (!s)
     throw new Trouble(
@@ -2865,6 +2923,45 @@ function move(r: Reader, verb: string): Body | Body[] | null {
     );
   return { do: "move", things: list, spot: s };
 }
+/** "one page forward", "2 slides back", "to the next page": later pages count up. */
+const steps = (r: Reader): number | null =>
+  r.try(() => {
+    const way = (w: string) =>
+      /^(?:forward|forwards|ahead|later|further|next|after)$/.test(w)
+        ? 1
+        : /^(?:back|backward|backwards|earlier|previous|before)$/.test(w)
+          ? -1
+          : 0;
+    if (r.eat("to the", "onto the", "on to the", "to")) {
+      const sign = way(r.word);
+      if (!sign || !/^(?:next|previous)$/.test(r.word)) return null;
+      r.i++;
+      return r.eat("page", "slide") && ends(r) ? sign : null;
+    }
+    // "forward by one page"
+    let sign = way(r.word);
+    if (sign) r.i++;
+    r.eat("by");
+    // "the image one page forward": the noun may have taken "one" along.
+    const taken =
+      !sign && /^(?:page|slide)$/.test(r.word) && r.words[r.i - 1] === "one";
+    const n =
+      taken || /^(?:one|a|an)$/.test(r.word)
+        ? 1
+        : /^\d{1,3}$/.test(r.word)
+          ? Number(r.word)
+          : 0;
+    if (!n) return null;
+    if (!taken) r.i++;
+    if (!r.eat("page", "pages", "slide", "slides", "position", "positions"))
+      return null;
+    if (!sign) {
+      sign = way(r.word);
+      if (!sign) return null;
+      r.i++;
+    }
+    return ends(r) ? sign * n : null;
+  });
 const edgeAhead = (r: Reader) => /^(?:1th|last)$/.test(r.word);
 
 function swap(r: Reader): Body | null {
@@ -2951,10 +3048,11 @@ function compress(r: Reader): Body | Body[] | null {
   if (wide) return wide;
   r.eat("until it is", "until it's", "till it is", "so");
   const a = { ...early, ...amount(r) };
-  const trailing = r.try(() => (r.eat("from", "in", "for") ? r.nouns() : null));
+  // "for the exam portal" is where the file goes, not which file it is.
+  const trailing = r.at("from", "in", "for") ? from(r) : [];
   return {
     do: "compress",
-    things: list.length ? list : (trailing ?? []),
+    things: list.length ? list : trailing,
     ...a,
   };
 }

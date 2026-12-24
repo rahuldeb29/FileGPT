@@ -10,123 +10,104 @@
 /*
  * Tokens. Every surface, control and tool reads from here.
  *
- * `--accent` (#007aff / #0a84ff) marks selection, focus and progress. White text on it measures only
- * 4.0:1 and 3.7:1, so filled buttons use `--ember`, the same blue one step deeper (5.0:1 and 4.9:1).
- * `ember` is the original name of the brand accent and stays so utilities keep working.
+ * The look is a swatch book of paper stock. Work happens on neutral sheets, each file type has one
+ * saturated paper (`--color-cat-*`), and near-black pine (`--ember`) is kept for things that can be
+ * pressed. In dark mode the action colour turns pale, so text on it uses `--on-ember`.
+ * `ember` is the original name of the action colour and stays so utilities keep working.
  */
 :root {
-  --paper: #f6f7f9;
-  --paper-deep: #eceef1;
-  --canvas: #e9ebef;
+  --paper: #f3f5f3;
+  --paper-deep: #e8ece9;
+  --canvas: #e1e7e3;
   --surface: #ffffff;
   --elevated: #ffffff;
-  --ink: #1c1c1e;
-  --ink-soft: #3a3a3f;
-  --muted: #636368;
-  --line: #e3e5e8;
-  --line-strong: #c6c9cf;
-  --fill: rgb(60 66 78 / 0.07);
-  --fill-strong: rgb(60 66 78 / 0.13);
-  --accent: #007aff;
-  --ember: #006be0;
-  --ember-hover: #005fc8;
-  --ember-text: #0060c9;
-  --ember-soft: #e6f1ff;
-  --focus: #007aff;
+  --ink: #12201b;
+  --ink-soft: #33443d;
+  --muted: #586a62;
+  --line: #dce2de;
+  --line-strong: #b5c1bb;
+  --fill: rgb(18 48 38 / 0.06);
+  --fill-strong: rgb(18 48 38 / 0.11);
+  --accent: #1c6b55;
+  --ember: #123f33;
+  --ember-hover: #1b5747;
+  --on-ember: #ffffff;
+  --ember-text: #17594a;
+  --ember-soft: #e1eee8;
+  --focus: #1c6b55;
+  /* The home field, and marks drawn on top of a white document page in either theme. */
+  --field: #113c31;
+  --mark: #0b7a5e;
   --ok: #1a7336;
-  --ok-soft: #e8f5ec;
-  --bad: #c4281c;
-  --bad-soft: #fdeceb;
-  --warn: #8a5a00;
-  --warn-soft: #fdf4dd;
-  --checker: #efeff1;
-  --shade: rgb(20 24 32 / 0.05);
+  --ok-soft: #e6f4ea;
+  --bad: #b3261b;
+  --bad-soft: #fcebe9;
+  --warn: #805300;
+  --warn-soft: #fbf2d9;
+  --checker: #ecefed;
+  --shade: rgb(15 34 27 / 0.05);
+  --sheet:
+    0 1px 1px rgb(8 24 18 / 0.1), 0 10px 20px -6px rgb(8 24 18 / 0.22),
+    0 32px 56px -20px rgb(8 24 18 / 0.4);
   --pop:
-    0 0 0 0.5px rgb(20 24 32 / 0.1), 0 4px 10px rgb(20 24 32 / 0.06),
-    0 16px 40px -8px rgb(20 24 32 / 0.22);
+    0 0 0 0.5px rgb(15 34 27 / 0.12), 0 4px 10px rgb(15 34 27 / 0.06),
+    0 18px 44px -10px rgb(15 34 27 / 0.26);
 
-  --radius-control: 8px;
-  --radius-card: 10px;
-  --radius-panel: 14px;
-  --gutter: clamp(14px, 2.5vw, 32px);
-  --page-width: 1280px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-panel: 10px;
+  --gutter: clamp(16px, 2.5vw, 32px);
+  --page-width: 1400px;
   --composer-width: 960px;
   --space: 4px;
   --icon-size: 18px;
   --text-caption: 0.8125rem;
   --text-control: 0.875rem;
   --motion-fast: 140ms;
-  --motion-panel: 200ms;
-  --ease-out: cubic-bezier(0.2, 0.7, 0.25, 1);
+  --motion-panel: 220ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --disabled: 0.45;
-  --chevrons: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' fill='none' stroke='%238a8a90' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 5 3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
+  --chevrons: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' fill='none' stroke='%237b8d85' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 5 3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
   accent-color: var(--accent);
   color-scheme: light;
 }
 
 .dark {
-  --paper: #17181b;
-  --paper-deep: #111214;
-  --canvas: #121316;
-  --surface: #212226;
-  --elevated: #2a2c30;
-  --ink: #f5f5f7;
-  --ink-soft: #d1d1d6;
-  --muted: #a1a1a8;
-  --line: #34363b;
-  --line-strong: #52545b;
-  --fill: rgb(255 255 255 / 0.07);
-  --fill-strong: rgb(255 255 255 / 0.13);
-  --accent: #0a84ff;
-  --ember: #0a6fd8;
-  --ember-hover: #1672d6;
-  --ember-text: #6cb4ff;
-  --ember-soft: #1c3250;
-  --focus: #3d9dff;
-  --ok: #5fd38a;
+  --paper: #0f1613;
+  --paper-deep: #0a100d;
+  --canvas: #0b110e;
+  --surface: #18211d;
+  --elevated: #1f2a25;
+  --ink: #eef4f0;
+  --ink-soft: #c8d4cd;
+  --muted: #94a59c;
+  --line: #29342f;
+  --line-strong: #485850;
+  --fill: rgb(222 245 234 / 0.06);
+  --fill-strong: rgb(222 245 234 / 0.12);
+  --accent: #6fc7a9;
+  --ember: #cfe9dd;
+  --ember-hover: #e4f5ed;
+  --on-ember: #0d2a21;
+  --ember-text: #9bdcc5;
+  --ember-soft: #1c3a30;
+  --focus: #9bdcc5;
+  --field: #0d2c23;
+  --ok: #6fd695;
   --ok-soft: #16301f;
-  --bad: #ff8a80;
-  --bad-soft: #3a1a1b;
-  --warn: #f2c55c;
-  --warn-soft: #332a14;
-  --checker: #2b2d31;
+  --bad: #ff9a8f;
+  --bad-soft: #3b1c19;
+  --warn: #eec566;
+  --warn-soft: #322a14;
+  --checker: #222c27;
   --shade: rgb(0 0 0 / 0.28);
+  --sheet:
+    0 0 0 1px rgb(222 245 234 / 0.07), 0 12px 24px -6px rgb(0 0 0 / 0.4),
+    0 32px 56px -20px rgb(0 0 0 / 0.6);
   --pop:
-    0 0 0 0.5px rgb(255 255 255 / 0.12), 0 4px 10px rgb(0 0 0 / 0.3),
+    0 0 0 0.5px rgb(222 245 234 / 0.14), 0 4px 10px rgb(0 0 0 / 0.3),
     0 18px 44px -8px rgb(0 0 0 / 0.6);
   color-scheme: dark;
-}
-
-/*
- * The main drop zone keeps the look people already know. It carries its own colours and shape, so a
- * change to the shared tokens never redraws it.
- */
-.forge-drop {
-  --surface: #ffffff;
-  --ink: #191d26;
-  --ink-soft: #374051;
-  --muted: #596477;
-  --line-strong: #bfc6d1;
-  --ember: #165ee0;
-  --ember-hover: #104dc0;
-  --ember-text: #1556c2;
-  --ember-soft: #e5efff;
-  --drop: #edf5ff;
-  --radius-panel: 16px;
-  --motion-fast: 135ms;
-  --motion-panel: 190ms;
-}
-.dark .forge-drop {
-  --surface: #23262d;
-  --ink: #f3f4f6;
-  --ink-soft: #d3d5db;
-  --muted: #afb6c4;
-  --line-strong: #565660;
-  --ember: #2963d9;
-  --ember-hover: #376ad7;
-  --ember-text: #91baff;
-  --ember-soft: #1e3554;
-  --drop: #1c2b42;
 }
 
 @theme inline {
@@ -145,6 +126,7 @@
   --color-accent: var(--accent);
   --color-ember: var(--ember);
   --color-ember-hover: var(--ember-hover);
+  --color-on-ember: var(--on-ember);
   --color-ember-text: var(--ember-text);
   --color-ember-soft: var(--ember-soft);
   --color-ok: var(--ok);
@@ -155,29 +137,31 @@
   --color-warn-soft: var(--warn-soft);
 
   --font-sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui,
-    sans-serif;
+    var(--font-mona), -apple-system, BlinkMacSystemFont, "Segoe UI",
+    ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
 }
 
-@theme {
-  /* File-type colours. Solid icon tiles behind white glyphs; every one is at least 3.7:1. */
-  --color-cat-pdf: #e5372c;
-  --color-cat-word: #2b6fe3;
-  --color-cat-powerpoint: #e0593a;
-  --color-cat-excel: #1f9150;
-  --color-cat-images: #8550e0;
-  --color-cat-video: #0c8f94;
-  --color-cat-audio: #0a8a7f;
-  --color-cat-archives: #64788f;
-  --color-cat-data: #96690f;
+/* `static` keeps every colour in the stylesheet: tools look them up by category name at run time. */
+@theme static {
+  /* Paper stocks, one per file type. White text on each measures at least 4.9:1. */
+  --color-cat-pdf: #c62f22;
+  --color-cat-word: #2456c4;
+  --color-cat-powerpoint: #b9500a;
+  --color-cat-excel: #1b7345;
+  --color-cat-images: #6a40c4;
+  --color-cat-video: #0c6c78;
+  --color-cat-audio: #a8336f;
+  --color-cat-archives: #4c5a6b;
+  --color-cat-data: #806009;
 
-  --radius-xl: 10px;
-  --radius-2xl: 14px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
 
-  --shadow-card: 0 1px 2px rgb(20 24 32 / 0.05);
+  --shadow-card: 0 1px 2px rgb(15 34 27 / 0.06);
   --shadow-lift:
-    0 2px 4px rgb(20 24 32 / 0.05), 0 12px 28px -8px rgb(20 24 32 / 0.18);
+    0 2px 4px rgb(15 34 27 / 0.05), 0 12px 28px -8px rgb(15 34 27 / 0.2);
 
   --animate-fade: fade var(--motion-panel) var(--ease-out) both;
 }
@@ -210,6 +194,15 @@ body {
   color: var(--ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Headings use the wide cut of the same family. */
+h1,
+.wide {
+  font-stretch: 112%;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
 }
 
 ::selection {
@@ -260,12 +253,9 @@ textarea {
     padding-inline: 16px;
     border-radius: var(--radius-control);
     background: var(--ember);
-    color: #fff;
+    color: var(--on-ember);
     font-size: var(--text-control);
     font-weight: 600;
-    box-shadow:
-      0 1px 2px var(--shade),
-      inset 0 0.5px rgb(255 255 255 / 0.22);
   }
   .btn-primary:hover:not(:disabled) {
     background: var(--ember-hover);
@@ -296,7 +286,7 @@ textarea {
     flex: 1;
     min-height: 30px;
     padding: 3px 10px;
-    border-radius: 6px;
+    border-radius: 4px;
     text-align: center;
     color: var(--ink-soft);
   }
@@ -309,7 +299,7 @@ textarea {
   .dark
     .segmented
     > :is([aria-pressed="true"], [aria-checked="true"], [data-on="true"]) {
-    background: #5b5d64;
+    background: var(--line-strong);
   }
   kbd {
     display: inline-grid;
@@ -398,7 +388,7 @@ summary::-webkit-details-marker {
 }
 
 dialog::backdrop {
-  background: rgb(16 18 24 / 0.34);
+  background: rgb(8 24 18 / 0.42);
 }
 .dark dialog::backdrop {
   background: rgb(0 0 0 / 0.55);

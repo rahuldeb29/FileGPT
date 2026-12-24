@@ -12,6 +12,7 @@
  * except for removed duplicates. Slides and pages are never flattened into pictures.
  */
 import { JobFailure, jobError } from "@/core/contracts/job";
+import { inParallel } from "./parallel";
 import { formatBytes } from "@/core/limits";
 import {
   readContentTypes,
@@ -38,7 +39,12 @@ import {
 
 export type OfficeKind = "pptx" | "docx" | "xlsx";
 
+/** Picture bytes being encoded at the same time. Keeps memory in check on photo-heavy files. */
+const BYTES_AT_ONCE = 12_000_000;
+
 export interface OfficeImageCodec {
+  /** Pictures the codec can encode at the same time. */
+  readonly parallel?: number;
   recodeJpeg(
     bytes: Uint8Array,
     quality: number,
@@ -132,8 +138,18 @@ export interface OfficeCompressStats {
   readonly bytes: Uint8Array;
   readonly images: number;
   readonly recoded: number;
+  /** Pictures that now have exactly the level's largest side. */
+  readonly resized: number;
   readonly deduped: number;
   readonly level: CompressLevel;
+}
+
+/** Estimates and the compression after them unpack the same file, so its parts are kept with it. */
+const packages = new WeakMap<Uint8Array, Pkg>();
+function unpacked(input: EngineInput): Pkg {
+  let pkg = packages.get(input.bytes);
+  if (!pkg) packages.set(input.bytes, (pkg = readPkg(input.bytes, input.name)));
+  return pkg;
 }
 
 /** One compression pass at a fixed level. */
@@ -142,34 +158,51 @@ export async function compressOfficeOnce(
   kind: OfficeKind,
   level: CompressLevel,
   codec: OfficeImageCodec,
-  source = readPkg(input.bytes, input.name),
+  done?: (share: number) => void,
 ): Promise<OfficeCompressStats> {
-  const pkg = new Map(source);
+  const pkg = new Map(unpacked(input));
   const dir = MEDIA_DIR[kind];
   let images = 0;
   let recoded = 0;
-  for (const [name, bytes] of [...pkg]) {
-    if (!name.startsWith(dir)) continue;
-    let out: { bytes: Uint8Array } | null = null;
+  let resized = 0;
+  const media = [...pkg].filter(([name]) => name.startsWith(dir));
+  const encodeOne = async ([name, bytes]: [string, Uint8Array]) => {
+    let out: { bytes: Uint8Array; width?: number; height?: number } | null =
+      null;
     if (isJpeg(bytes)) {
       images++;
-      if (level.quality === null) continue; // lossless: JPEG data is never re-encoded
+      if (level.quality === null) return; // lossless: JPEG data is never re-encoded
       out = await codec.recodeJpeg(bytes, level.quality, level.maxDim);
     } else if (isPng(bytes)) {
       images++;
       out = await codec.optimisePng(bytes, level.maxDim);
-    } else continue; // EMF, WMF, GIF, TIFF, SVG, video and audio are copied as they are
+    } else return; // EMF, WMF, GIF, TIFF, SVG, video and audio are copied as they are
     // Keep the original unless the new bytes are meaningfully smaller.
     if (out && out.bytes.length < bytes.length * 0.97) {
       pkg.set(name, out.bytes);
       recoded++;
+      if (Math.max(out.width ?? 0, out.height ?? 0) === level.maxDim) resized++;
     }
-  }
+  };
+  let finished = 0;
+  await inParallel(
+    media,
+    {
+      limit: codec.parallel ?? 1,
+      capacity: BYTES_AT_ONCE,
+      weight: ([, bytes]) => bytes.length,
+    },
+    async (item) => {
+      await encodeOne(item);
+      done?.(++finished / media.length);
+    },
+  );
   const deduped = dedupeMedia(pkg, dir);
   return {
     bytes: writePkg(pkg, { level: 9 }),
     images,
     recoded,
+    resized,
     deduped,
     level,
   };
@@ -188,18 +221,20 @@ export async function compressOffice(
   progress: Progress = () => {},
 ): Promise<EngineResult> {
   const original = input.bytes.length;
-  const source = readPkg(input.bytes, input.name);
   const { best, index } = await searchLevels(
     opts.targetBytes,
     opts.level ?? OFFICE_PRESETS.balanced,
     async (level, pass) => {
-      progress(
-        pass / 6,
-        level.quality === null
-          ? "Optimising the package"
-          : "Re-encoding images at quality " + level.quality,
-      );
-      return compressOfficeOnce(input, kind, level, codec, source);
+      // Every pass covers part of what is left, by the pictures it has really finished.
+      const report = (share: number) =>
+        progress(
+          0.9 * (1 - 0.6 ** pass + 0.6 ** pass * 0.4 * share),
+          level.quality === null
+            ? "Compressing your file"
+            : "Optimizing images",
+        );
+      report(0);
+      return compressOfficeOnce(input, kind, level, codec, report);
     },
     { effort: opts.effort },
   );
@@ -216,13 +251,12 @@ export async function compressOffice(
     let high = DOC_LADDER[index - 1]!.quality!;
     for (let n = 0; n < 3 && high - low > 1; n++) {
       const quality = Math.floor((low + high) / 2);
-      progress(0.85 + n * 0.04, "Fine-tuning image quality");
+      progress(0.9 + n * 0.03, "Optimizing images");
       const trial = await compressOfficeOnce(
         input,
         kind,
         { quality, maxDim: b.level.maxDim },
         codec,
-        source,
       );
       if (trial.bytes.length <= opts.targetBytes) {
         b = trial;
@@ -250,10 +284,10 @@ export async function compressOffice(
     );
   notes.push(
     useOriginal
-      ? "The tested settings did not reduce the package size."
+      ? "None of the settings tried made this file smaller."
       : b.level.quality === null
-        ? `Lossless: ${b.recoded} of ${b.images} image${b.images === 1 ? "" : "s"} optimised without changing a pixel; JPEG data kept as is.`
-        : `${b.recoded} of ${b.images} image${b.images === 1 ? "" : "s"} re-encoded (JPEG quality ${b.level.quality}${b.level.maxDim ? `, longest side at most ${b.level.maxDim}px` : ""}; PNG kept lossless${b.level.maxDim ? " and capped to the same size" : ""}).`,
+        ? `${b.recoded} of ${b.images} picture${b.images === 1 ? "" : "s"} packed tighter without changing a pixel.`
+        : `${b.recoded} of ${b.images} picture${b.images === 1 ? "" : "s"} compressed again, photos at quality ${b.level.quality} of 100${b.resized && b.level.maxDim ? ` and at most ${b.level.maxDim.toLocaleString("en-US")} pixels on the long side` : ""}. PNG pictures stay lossless.`,
   );
   if (!useOriginal && b.deduped)
     notes.push(

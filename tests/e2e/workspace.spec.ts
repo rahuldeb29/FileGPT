@@ -1,3 +1,4 @@
+import { offered } from "./helpers";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import sharp from "sharp";
@@ -78,7 +79,7 @@ test("home PNG to WebP, compression and lossless metadata removal", async ({
     "images-to-pdf",
     "image-remove-metadata",
   ])
-    await expect(page.getByTestId("tool-" + id)).toBeVisible();
+    await offered(page, id);
   await shot(page, "desktop-image");
   await page.getByTestId("theme-toggle").first().click();
   await shot(page, "desktop-dark");
@@ -97,7 +98,7 @@ test("home PNG to WebP, compression and lossless metadata removal", async ({
   expect(image.length).toBeLessThan(converted.length);
   expect(image.length).toBeLessThanOrEqual(2048);
   await page.getByTestId("continue").click();
-  await page.getByTestId("tool-image-remove-metadata").click();
+  await (await offered(page, "image-remove-metadata")).click();
   await run(page);
   const final = await save(page);
   console.log(
@@ -139,7 +140,7 @@ test("mobile drop and paste preserve selections and settings", async ({
     page.getByTestId("document-preview").locator(".rendered-page canvas"),
   ).toBeVisible();
   await shot(page, "mobile-pdf");
-  await page.getByTestId("tool-pdf-protect").click();
+  await (await offered(page, "pdf-protect")).click();
   await expect(page.getByTestId("run")).toBeVisible();
   await expect(
     page.getByTestId("document-preview").locator("img").first(),
@@ -257,7 +258,7 @@ test("retains organizer changes when switching tools", async ({ page }) => {
   await org.getByTestId("command-run").click();
   await expect(page.getByTestId("org-item")).toHaveCount(2);
   await page.getByRole("button", { name: /All actions/ }).click();
-  await page.getByTestId("tool-pdf-split").click();
+  await (await offered(page, "pdf-split")).click();
   await page.getByRole("button", { name: /All actions/ }).click();
   await page.getByTestId("tool-pdf-organize").click();
   await expect(page.getByTestId("org-item")).toHaveCount(2);
@@ -315,7 +316,7 @@ test("keeps the native PDF edit and undo history across tools", async ({
   await text.press("Enter");
   await expect(edit("Tripura")).toBeVisible();
   await back.click();
-  await page.getByTestId("tool-pdf-protect").click();
+  await (await offered(page, "pdf-protect")).click();
   await expect(
     page.getByTestId("document-preview").locator("img").first(),
   ).toBeVisible();

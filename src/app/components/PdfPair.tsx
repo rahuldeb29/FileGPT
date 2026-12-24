@@ -57,6 +57,8 @@ function Tile({ doc, n }: { doc: OpenPdf; n: number }) {
     />
   );
 }
+const tool =
+  "min-h-9 rounded-lg border border-line bg-surface px-3 hover:bg-paper";
 export function PdfPair({
   before,
   after,
@@ -202,7 +204,7 @@ export function WordPair({
     [split, divide] = useState(50),
     [compatible, match] = useState(false),
     [overflow, setOverflow] = useState(false),
-    [summary, describe] = useState("Analyzing pages..."),
+    [summary, describe] = useState("Checking pages…"),
     [zoom, scale] = useState(1),
     [error, fail] = useState("");
   const root = useRef<HTMLDivElement>(null),
@@ -235,26 +237,21 @@ export function WordPair({
       opened = d;
       set(d);
       const { analyzePage } = await import("@/engines/pdfAnalysis");
-      const kinds = new Set<string>();
+      let scans = 0;
       for (let i = 0; live && i < Math.min(d.doc.numPages, 150); i++) {
         const a = await analyzePage(before, d.doc, i);
-        kinds.add(a.kind);
+        if (a.kind !== "native" && a.kind !== "unsupported") scans++;
+        const count = (n: number) => `${n} ${n === 1 ? "page" : "pages"}`;
         if (live)
           describe(
-            [...kinds].join(", ") +
-              " | " +
-              (i + 1) +
-              " analyzed | " +
-              (kinds.has("scan") ||
-              kinds.has("unreliable") ||
-              kinds.has("mixed")
-                ? "OCR recommended for affected pages (automatic)"
-                : "Preserve layout recommended"),
+            `${count(i + 1)} checked. ` +
+              (scans
+                ? `${count(scans)} may need text recognition, which runs on this device.`
+                : "The text can be used as it is."),
           );
       }
     })().catch(() => {
-      if (live)
-        describe("Analysis incomplete. Check the file or try a page range.");
+      if (live) describe("Some pages could not be checked. Try a page range.");
     });
     return () => {
       live = false;
@@ -285,12 +282,14 @@ export function WordPair({
     let live = true;
     void Promise.all([import("docx-preview"), import("@/lib/wordPreview")])
       .then(async ([m, preview]) => {
-        await m.renderAsync(after.slice().buffer, container, undefined, {
+        const copy = preview.markPageFields(after).slice().buffer;
+        await m.renderAsync(copy, container, undefined, {
           useBase64URL: true,
           experimental: true,
           ignoreLastRenderedPageBreak: true,
           renderAltChunks: false,
         });
+        preview.numberPages(container);
         if (live) preview.positionWordPreview(after, container);
       })
       .then(() => {
@@ -419,8 +418,8 @@ export function WordPair({
               aria-pressed={n === i}
               onClick={() => select(i)}
               className={
-                "shrink-0 rounded border p-1 text-xs " +
-                (i === n ? "border-ember" : "border-line")
+                "shrink-0 rounded-lg border bg-surface p-1 text-xs " +
+                (i === n ? "border-ember ring-1 ring-ember" : "border-line")
               }
             >
               <Tile doc={reader} n={i} />
@@ -429,8 +428,10 @@ export function WordPair({
           ))}
         </div>
       )}
-      <div className="flex flex-wrap gap-3 py-2 text-sm">
-        <button onClick={() => scale(1)}>Fit width</button>
+      <div className="flex flex-wrap items-center gap-2 py-2 text-sm">
+        <button type="button" className={tool} onClick={() => scale(1)}>
+          Fit width
+        </button>
         <input
           aria-label="Zoom"
           type="range"
@@ -441,6 +442,8 @@ export function WordPair({
           onChange={(e) => scale(+e.target.value)}
         />
         <button
+          type="button"
+          className={tool}
           onClick={() =>
             document.fullscreenElement
               ? document.exitFullscreen()
@@ -461,7 +464,7 @@ export function WordPair({
                   aria-pressed={option === mode}
                   disabled={!compatible && option !== "Side by side"}
                   onClick={() => choose(option)}
-                  className="rounded border border-line px-3 py-2 aria-pressed:bg-ember aria-pressed:text-white disabled:opacity-40"
+                  className="rounded border border-line px-3 py-2 aria-pressed:bg-ember aria-pressed:text-on-ember disabled:opacity-40"
                 >
                   {option}
                 </button>
@@ -498,7 +501,8 @@ export function WordPair({
       {error && <p>{error}</p>}
       <div
         className={
-          "relative isolate grid min-w-0 gap-2 " +
+          // The shade around the pages shows where the paper ends.
+          "relative isolate grid min-w-0 gap-3 rounded-lg bg-canvas p-3 " +
           (stacked
             ? "overflow-auto max-h-[75vh]"
             : after

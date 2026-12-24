@@ -1,11 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { readFile,writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { pdfCase } from "../pdfCases";
 import { unzipSync, strFromU8 } from "fflate";
 import { PDFDocument } from "pdf-lib";
 test("local twelve-page advertisement keeps editable recruitment and serial tables", async ({
   page,
-},info) => {
+}, info) => {
   const file = process.env.FILEFORGE_TEST_ADVERTISEMENT;
   test.skip(
     !file,
@@ -14,16 +14,19 @@ test("local twelve-page advertisement keeps editable recruitment and serial tabl
   test.setTimeout(600000);
   await page.goto("/tools/pdf-to-word");
   await page.getByTestId("file-input").setInputFiles(file!);
-  await expect(page.getByTestId("word-pair")).toContainText("12 analyzed", {
-    timeout: 90000,
-  });
+  await expect(page.getByTestId("word-pair")).toContainText(
+    "12 pages checked",
+    {
+      timeout: 90000,
+    },
+  );
   await expect(page.getByLabel("Conversion mode")).toHaveValue("layout");
   await page.getByTestId("run").click();
   await expect(page.getByTestId("download").first()).toBeVisible({
     timeout: 420000,
   });
-  const downloaded=await download(page);
-  await writeFile(info.outputPath("converted.docx"),downloaded);
+  const downloaded = await download(page);
+  await writeFile(info.outputPath("converted.docx"), downloaded);
   const parts = unzipSync(downloaded);
   const xml = strFromU8(parts["word/document.xml"]);
   const tables = xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>/g) ?? [];
@@ -76,7 +79,7 @@ for (const kind of ["latex", "rotated", "resume", "mixed", "scan"] as const)
     if (kind === "mixed")
       await page.setViewportSize({ width: 390, height: 844 });
     await load(page, "/tools/pdf-to-word", kind);
-    await expect(page.getByTestId("word-pair")).toContainText("analyzed");
+    await expect(page.getByTestId("word-pair")).toContainText("checked");
     if (kind === "resume")
       await page.getByLabel("Conversion mode").selectOption("flow");
     if (kind === "scan")
@@ -155,7 +158,9 @@ for (const kind of ["structure", "photos", "latex"] as const)
       await page.getByTestId("allow-raster").check();
     } else {
       await page.getByTestId("doc-preset-custom").check();
-      await page.getByLabel("Target size", { exact: true }).fill(kind === "latex" ? "1" : "49");
+      await page
+        .getByLabel("Target size", { exact: true })
+        .fill(kind === "latex" ? "1" : "49");
       await expect(page.getByTestId("min-achievable")).toBeVisible();
     }
     await page.getByTestId("run").click();

@@ -25,11 +25,12 @@ export const VARIANTS = new Map(
   thx:thanks wanna:want gimme:give lemme:let aswell:also smol:small dont:don't doesnt:don't
   cant:can't lighten:compress stack:merge squash:compress crush:compress crunch:compress slim:compress downsize:compress
   decrease:reduce lessen:reduce diminish:reduce minimize:compress minimise:compress minify:compress condense:compress optimized:compressed
-  glue:merge fuse:merge unite:merge staple:merge unify:merge amalgamate:merge
+  club:merge interchange:swap glue:merge fuse:merge unite:merge staple:merge unify:merge amalgamate:merge
   slot:insert slip:insert slap:insert tack:insert shove:insert embed:insert
   eliminate:remove scrap:remove omit:remove axe:remove chuck:remove ditch:remove wipe:remove
   divide:split chop:cut slice:cut shorten:trim versions:version duplicates:duplicates
-  enlarge:enlarge photograph's:image's`).map(
+  enlarge:enlarge photograph's:image's shud:should shuld:should shoud:should
+  resumes:resumes selfie:image selfies:images`).map(
     (pair) => pair.split(":") as [string, string],
   ),
 );
@@ -47,7 +48,8 @@ const VOCABULARY = new Set(
   quality smaller larger under below original everything except without preserve searchable
   editable replace transparent corner bottom right center result previous version consolidate
   organize unzip pixels percent kilobytes megabytes converted compressed selected current
-  email nothing everyone needed together single quarter empty excel whatsapp opposite finished resulting horizontally vertically degrees unchanged landscape portrait another`),
+  email nothing everyone needed together single quarter empty excel whatsapp opposite finished resulting horizontally vertically degrees unchanged landscape portrait another resume invoice
+  certificate receipt assignment brochure transcript dissertation signature`),
 );
 
 /** Everyday words that are one slip away from the vocabulary. Never corrected. */
@@ -144,7 +146,17 @@ const slip = (a: string, b: string) =>
   once(a) === once(b) ||
   (a.length === b.length && letters(a) === letters(b) && near(a, b));
 
+const SPELLED = new Map<string, string>();
+/** The same words are read again on every key press, so each is only looked up once. */
 export function spell(word: string): string {
+  let is = SPELLED.get(word);
+  if (is === undefined) {
+    if (SPELLED.size > 2000) SPELLED.clear();
+    SPELLED.set(word, (is = correct(word)));
+  }
+  return is;
+}
+function correct(word: string): string {
   const fixed = VARIANTS.get(word);
   if (fixed) return fixed;
   if (word.length < 4 || known(word)) return word;

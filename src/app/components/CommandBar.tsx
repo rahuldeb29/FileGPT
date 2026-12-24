@@ -169,7 +169,7 @@ export function CommandBar({
     if (!typed.trim() || !context.files.length) return [];
     const reading = interpret(typed, context);
     return reading.status === "ready"
-      ? describePlan(reading.plan, context.files)
+      ? describePlan(reading.plan, reading.over ?? context.files)
       : [];
   }, [typed, context]);
   let plan: Plan = [];

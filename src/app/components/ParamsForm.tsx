@@ -86,7 +86,7 @@ function Field({
             />
             <span
               aria-hidden
-              className="relative h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors peer-checked:bg-ember peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ember after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4"
+              className="relative h-6 w-10 shrink-0 rounded-full bg-line-strong transition-colors peer-checked:bg-ember peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ember after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4 peer-checked:after:bg-on-ember"
             />
             <span className="text-sm font-medium text-ink">{field.label}</span>
           </label>

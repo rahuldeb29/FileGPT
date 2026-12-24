@@ -12,7 +12,7 @@ const Slide = dynamic(() => import("./DocumentPreview").then((m) => m.Pages));
 const Preview = dynamic(() =>
   import("./DocumentPreview").then((m) => m.DocumentPreview),
 );
-import { formatBytes } from "@/core/limits";
+import { countLabel, formatBytes } from "@/core/limits";
 import { CrossIcon } from "./icons";
 import type { Entry, Selection } from "./HomeWorkspace";
 
@@ -68,9 +68,9 @@ function FileThumbnail({ item }: { item: Entry }) {
     }
     if (item.pages)
       void import("@/lib/pdfRender")
-        .then(async ({ openPdf, renderPage }) => {
+        .then(async ({ sharePdf, renderPage }) => {
           if (!live) return;
-          const pdf = await openPdf(item.bytes!);
+          const pdf = await sharePdf(item.bytes!);
           try {
             if (live) {
               const page = await pdf.doc.getPage(1);
@@ -231,12 +231,9 @@ export function Attachments({
                   }
                   data-testid="doc-file-kind"
                 >
-                  {i.error ?? i.label ?? "Checking…"}
-                  {i.pages
-                    ? " · " + i.pages + (i.pages === 1 ? " page" : " pages")
-                    : i.count
-                      ? ` · ${i.count} ${i.kind === "pptx" ? "slide" : "sheet"}${i.count === 1 ? "" : "s"}`
-                      : ""}{" "}
+                  {[i.error ?? i.label ?? "Checking…", countLabel(i)]
+                    .filter(Boolean)
+                    .join(" · ")}{" "}
                   · {formatBytes(i.file.size)}
                 </span>
               </span>

@@ -722,7 +722,7 @@ export const DOC_OPS: readonly DocOp[] = [
     mcp: "convert",
     description:
       "Convert native and scanned PDFs into editable Word documents.",
-    lead: "Use native text where possible and local OCR for scans. OCR loads about 4 MB of engine files plus 2 to 3 MB of language data from this app. Review fonts and reading order.",
+    lead: "Text stays editable. Scanned pages are read on this device, which loads about 7 MB the first time. Check fonts and tables in Word afterwards.",
     accepts: PDF,
     outputs: ["docx"],
     runtime: "main",

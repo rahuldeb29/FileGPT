@@ -9,23 +9,18 @@ const command = 'node "' + args.join('" "') + '"';
 const config = { command: "node", args };
 export default function McpPage() {
   return (
-    <main id="main" className="mx-auto max-w-5xl space-y-6 px-4 py-8 text-ink">
-      <header className="max-w-3xl">
-        <p className="mb-2 text-sm font-medium text-ember-text">
-          MCP Integrations
-        </p>
-        <h1 className="mb-3 text-3xl font-semibold tracking-tight">
-          Your files. Your favorite AI assistant.
-        </h1>
-        <p className="leading-relaxed text-muted">
+    <main id="main" className="guide">
+      <header>
+        <h1>Your files. Your favorite AI assistant.</h1>
+        <p>
           Give your assistant access to a dedicated folder. FileGPT processes
           files on your machine and returns file names, sizes and relative
           output paths to the client.
         </p>
       </header>
-      <section className="rounded-2xl border border-line bg-surface p-5">
-        <h2 className="text-xl font-semibold">Prepare your workspace</h2>
-        <ol className="mt-3 list-decimal space-y-2 pl-5 text-muted">
+      <section>
+        <h2>Prepare your workspace</h2>
+        <ol>
           <li>
             Install Node.js 22.18 or newer and run <code>npm ci</code> in the
             FileGPT repository, including development dependencies.
@@ -42,7 +37,7 @@ export default function McpPage() {
           </li>
         </ol>
       </section>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grouped mt-6">
         <MCPIntegrationCard
           name="Codex"
           detail="Run in your terminal. Check registration with codex mcp get filegpt."
@@ -64,8 +59,8 @@ export default function McpPage() {
           config={JSON.stringify(config, null, 2)}
         />
       </div>
-      <section className="space-y-3">
-        <h2 className="text-2xl font-bold">Try a local job</h2>
+      <section>
+        <h2>Try a local job</h2>
         <p>
           “Inspect photo.jpg, then use compress-target to save a copy under 200
           KB.”
@@ -74,8 +69,10 @@ export default function McpPage() {
           “Merge first.pdf and second.pdf in that order and give me the result
           path.”
         </p>
-        <McpManifest />
-        <p className="text-sm text-muted">
+        <div className="mt-4">
+          <McpManifest />
+        </div>
+        <p>
           Call capabilities with an operation ID for settings. Use convert,
           compress, merge, organize, split, resize, extract, remove_background,
           protect_pdf or unlock_pdf with relative filenames. Supply the
@@ -84,9 +81,9 @@ export default function McpPage() {
           use status or cancel with the returned ID.
         </p>
       </section>
-      <section className="rounded-2xl border border-line p-6">
-        <h2 className="text-xl font-bold">ChatGPT · In development</h2>
-        <p className="mt-2 leading-relaxed text-muted">
+      <section>
+        <h2>ChatGPT · In development</h2>
+        <p>
           Run <code>npm run mcp:widget</code> to serve the image picker at{" "}
           <code>http://127.0.0.1:8788/mcp</code>. Connect through a configured
           Secure MCP Tunnel or HTTPS endpoint in developer mode. Ask to open
@@ -95,15 +92,15 @@ export default function McpPage() {
           distribution requires review.
         </p>
         <a
-          className="mt-3 inline-block font-semibold text-ember-text underline"
+          className="mt-3 inline-block"
           href="https://developers.openai.com/apps-sdk/deploy/connect-chatgpt/"
         >
           Read the ChatGPT connection guide
         </a>
       </section>
       <section>
-        <h2 className="text-xl font-bold">Connection troubleshooting</h2>
-        <p className="mt-2 leading-relaxed text-muted">
+        <h2>Connection troubleshooting</h2>
+        <p>
           If startup fails, use the full path to Node and check that both paths
           exist. For file errors, supply a plain file name and check the 50 MiB
           total limit. Results appear in a new FileGPT folder inside the inbox.

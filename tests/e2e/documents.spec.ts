@@ -1,3 +1,4 @@
+import { offered } from "./helpers";
 import { readFile, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -103,8 +104,9 @@ function bottleFixture() {
     .toBuffer();
 }
 
-
-test("Assistant removes background, resizes, converts and archives real WebP pixels", async ({ page }) => {
+test("Assistant removes background, resizes, converts and archives real WebP pixels", async ({
+  page,
+}) => {
   test.setTimeout(180000);
   await page.goto("/");
   await page.getByTestId("file-input").setInputFiles({
@@ -113,9 +115,11 @@ test("Assistant removes background, resizes, converts and archives real WebP pix
     buffer: await bottleFixture(),
   });
   await expect(page.getByTestId("doc-file-kind")).toContainText("PNG");
-  await page.getByTestId("command").fill(
-    "remove bacground from all photos nd resize them to 300px and convert to webp then create a zip",
-  );
+  await page
+    .getByTestId("command")
+    .fill(
+      "remove bacground from all photos nd resize them to 300px and convert to webp then create a zip",
+    );
   await page.getByTestId("command-run").click();
   const [saved] = await Promise.all([
     page.waitForEvent("download", { timeout: 120000 }),
@@ -127,7 +131,10 @@ test("Assistant removes background, resizes, converts and archives real WebP pix
   expect(names[0]).toMatch(/\.webp$/i);
   const image = sharp(archive[names[0]]);
   expect(await image.metadata()).toMatchObject({
-    format: "webp", width: 300, height: 250, hasAlpha: true,
+    format: "webp",
+    width: 300,
+    height: 250,
+    hasAlpha: true,
   });
   const pixels = await image.raw().toBuffer();
   expect(pixels[3]).toBeLessThan(30);
@@ -313,14 +320,19 @@ test("home page suggests tools that fit the dropped files", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByTestId("file-input").setInputFiles([doc("text-3p.pdf"),doc("text-5p.pdf")]);
+  await page
+    .getByTestId("file-input")
+    .setInputFiles([doc("text-3p.pdf"), doc("text-5p.pdf")]);
   await expect(page.getByTestId("suggestions")).toBeVisible();
   await expect(page.getByTestId("run")).toHaveCount(0);
   await expect(page.getByTestId("tool-pdf-merge")).toBeVisible();
   await expect(page.getByTestId("tool-pdf-organize")).toBeVisible();
   await expect(page.getByTestId("tool-pdf-split")).toHaveCount(0); // one PDF at a time
   await page.getByRole("button", { name: "Remove text-5p.pdf" }).click();
-  await expect(page.getByTestId("tool-pdf-split")).toBeVisible();
+  // The first few tools, with the rest one press away.
+  await expect(page.getByTestId("tool-pdf-compress")).toBeVisible();
+  await expect(page.getByTestId("tool-pdf-split")).toHaveCount(0);
+  await offered(page, "pdf-split");
 });
 
 test("Merge PDF with one file opens the organizer ready for more files", async ({
@@ -358,7 +370,9 @@ test("Compress PDF really shrinks a photo PDF and keeps every page", async ({
   const out = await download(page, info);
   expect(out.bytes.length).toBeLessThan(before * 0.6);
   expect(await pageCount(out.bytes)).toBe(2);
-  await expect(page.getByTestId("result-notes")).toContainText("re-encoded");
+  await expect(page.getByTestId("result-notes")).toContainText(
+    "2 pictures compressed again",
+  );
 });
 
 test("Organize PDF: thumbnails, rotate, delete, duplicate", async ({

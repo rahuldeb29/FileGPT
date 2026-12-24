@@ -6,7 +6,14 @@
 import { toJobError } from "@/core/contracts/job";
 import { measureCompressLevel, runDocOp, type Platform } from "@/engines/run";
 import type { DocWorkerRequest, DocWorkerResponse } from "@/lib/docProtocol";
+import {
+  extrapolateFromTiles,
+  mosaicSquares,
+  sampleCell,
+  SAMPLE_SIDE,
+} from "@/core/compress/estimate";
 import { encode } from "./codecs";
+import { ENCODERS, encodeShared } from "./encodePool";
 
 interface Scope {
   postMessage(message: DocWorkerResponse, transfer?: Transferable[]): void;
@@ -53,6 +60,10 @@ interface Entry {
   format: string;
   bmp: ImageBitmap;
   results: Map<string, Uint8Array>;
+  /** A part of the picture that stands for the whole. Null = the picture is small. */
+  sample?: OffscreenCanvas | null;
+  /** Sizes already predicted from that part, so a repeated request doesn't sample again. */
+  sizes: Map<string, number>;
   cost: number;
 }
 const media: Entry[] = [];
@@ -67,12 +78,13 @@ function same(a: Uint8Array, b: Uint8Array) {
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }
-async function recode(
+type Raw = Parameters<Platform["recodeJpeg"]>[3];
+/** The decoded picture, from memory when it was decoded before. Null = can't be decoded. */
+async function decoded(
   bytes: Uint8Array,
   quality: number | null,
-  maxDim: number | null,
-  raw?: Parameters<Platform["recodeJpeg"]>[3],
-) {
+  raw: Raw,
+): Promise<Entry | null> {
   const format = raw ? JSON.stringify(raw) : quality === null ? "png" : "jpeg";
   let entry =
     media.find((m) => m.format === format && m.ref === bytes) ??
@@ -103,17 +115,124 @@ async function recode(
       format,
       bmp,
       results: new Map(),
+      sizes: new Map(),
       cost: bytes.length + 4 * bmp.width * bmp.height,
     };
   } else media.splice(media.indexOf(entry), 1);
   media.push(entry);
-  const { bmp } = entry;
+  return entry;
+}
+function sizeAt(bmp: ImageBitmap, maxDim: number | null) {
   const scale = maxDim
     ? Math.min(1, maxDim / Math.max(bmp.width, bmp.height))
     : 1;
   const width = Math.max(1, Math.round(bmp.width * scale));
   const height = Math.max(1, Math.round(bmp.height * scale));
-  const key = [width, height, quality].join("/");
+  return { width, height };
+}
+function trimMedia() {
+  let size = media.reduce((sum, m) => sum + m.cost, 0);
+  // The picture in use stays, however large it is, or every attempt would decode it again.
+  while (media.length > 1 && (size > BUDGET || media.length > 24)) {
+    const old = media.shift()!;
+    old.bmp.close();
+    size -= old.cost;
+  }
+}
+
+/** Measured size of an empty JPEG from the same encoder: headers and tables. */
+const JPEG_OVERHEAD = 620;
+/** Squares from all over the picture, side by side. Null = small enough to use whole. */
+function sampleOf(entry: Entry, budget: number): OffscreenCanvas | null {
+  if (entry.sample !== undefined) return entry.sample;
+  const { bmp } = entry;
+  const plan = mosaicSquares(bmp.width, bmp.height, budget, SAMPLE_SIDE);
+  if (!plan) return (entry.sample = null);
+  const side = SAMPLE_SIDE;
+  const canvas = new OffscreenCanvas(plan.width, plan.height);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  for (const { from, to } of plan.squares)
+    ctx.drawImage(bmp, ...from, side, side, ...to, side, side);
+  entry.cost += 4 * plan.width * plan.height;
+  return (entry.sample = canvas);
+}
+/** The sample at another scale, with every square still on whole codec blocks. */
+function sampleAt(sample: OffscreenCanvas, scale: number): ImageData {
+  const cell = sampleCell(scale);
+  if (!cell || cell.from === SAMPLE_SIDE)
+    return pixels(
+      sample,
+      Math.max(1, Math.round(sample.width * scale)),
+      Math.max(1, Math.round(sample.height * scale)),
+      "#ffffff",
+    );
+  const { from, to } = cell;
+  const across = sample.width / SAMPLE_SIDE,
+    down = sample.height / SAMPLE_SIDE,
+    inset = Math.floor((SAMPLE_SIDE - from) / 2);
+  const trimmed = new OffscreenCanvas(across * from, down * from);
+  const ctx = trimmed.getContext("2d", { willReadFrequently: true })!;
+  for (let j = 0; j < down; j++)
+    for (let i = 0; i < across; i++)
+      ctx.drawImage(
+        sample,
+        i * SAMPLE_SIDE + inset,
+        j * SAMPLE_SIDE + inset,
+        from,
+        from,
+        i * from,
+        j * from,
+        from,
+        from,
+      );
+  return pixels(trimmed, across * to, down * to, "#ffffff");
+}
+async function sampleJpeg(
+  bytes: Uint8Array,
+  quality: number,
+  maxDim: number | null,
+  raw: Raw,
+  budget: number,
+): Promise<number | null> {
+  const entry = await decoded(bytes, quality, raw);
+  if (!entry) return null;
+  const { bmp } = entry;
+  const { width, height } = sizeAt(bmp, maxDim);
+  // Every level looks at the same squares, so their sizes can be compared.
+  const sample = sampleOf(entry, budget);
+  if (!sample)
+    return (await recode(bytes, quality, maxDim, raw, true))!.bytes.length;
+  const key = [width, height, quality, budget].join("/");
+  const seen = entry.sizes.get(key);
+  if (seen !== undefined) return seen;
+  const part = sampleAt(sample, width / bmp.width);
+  const encoded = await encodeShared(part, "jpeg", {
+    quality,
+    sequential: true,
+  });
+  trimMedia();
+  const size = extrapolateFromTiles(
+    encoded.byteLength,
+    part.width * part.height,
+    width * height,
+    JPEG_OVERHEAD,
+  );
+  entry.sizes.set(key, size);
+  return size;
+}
+
+async function recode(
+  bytes: Uint8Array,
+  quality: number | null,
+  maxDim: number | null,
+  raw?: Raw,
+  sequential = false,
+) {
+  const entry = await decoded(bytes, quality, raw);
+  if (!entry) return null;
+  const { bmp } = entry;
+  const { width, height } = sizeAt(bmp, maxDim);
+  const key = [width, height, quality, sequential].join("/");
   try {
     let output = entry.results.get(key);
     if (!output) {
@@ -124,9 +243,10 @@ async function recode(
         quality === null ? undefined : "#ffffff",
       );
       output = new Uint8Array(
-        await encode(data, quality === null ? "png" : "jpeg", {
+        await encodeShared(data, quality === null ? "png" : "jpeg", {
           quality: quality ?? undefined,
           optimise: true,
+          sequential,
         }),
       );
       entry.results.set(key, output);
@@ -134,17 +254,12 @@ async function recode(
     }
     return { bytes: output, width, height };
   } finally {
-    let size = media.reduce((sum, m) => sum + m.cost, 0);
-    // The picture in use stays, however large it is, or every attempt would decode it again.
-    while (media.length > 1 && (size > BUDGET || media.length > 24)) {
-      const old = media.shift()!;
-      old.bmp.close();
-      size -= old.cost;
-    }
+    trimMedia();
   }
 }
 const platform: Platform = {
   retainOfficeOutput: true,
+  parallel: ENCODERS,
   qpdf: browserQpdf(new AbortController().signal),
   async toPng(bytes, mime) {
     const bmp = await bitmap(bytes, mime);
@@ -156,6 +271,7 @@ const platform: Platform = {
     );
   },
   recodeJpeg: recode,
+  sampleJpeg,
   optimisePng: (bytes, maxDim) => recode(bytes, null, maxDim),
   async transformImage(bytes, kind, rotate, flip, crop) {
     const bmp = await bitmap(bytes, MIME[kind]);

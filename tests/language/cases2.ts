@@ -226,7 +226,11 @@ export const MORE: readonly Case[] = [
     "move thesis.pdf from=10 to=20 ; remove thesis.pdf pages=1",
   ],
   ["pdf", "flip the order of the pages", "reverse thesis.pdf"],
-  ["pdf", "Page 3 is sideways, rotate it to the right", "ask"],
+  [
+    "pdf",
+    "Page 3 is sideways, rotate it to the right",
+    "rotate thesis.pdf angle=90 pages=3",
+  ],
   ["pdf", "rotate pages 2 and 4 left", "rotate thesis.pdf angle=270 pages=2,4"],
   [
     "pdf",

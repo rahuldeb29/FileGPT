@@ -25,6 +25,10 @@ Measured on the typed plan, not on exported files.
 | Batch 2 (115) | first run, unseen | 66.1% | 31.3% | 6.1% |
 | Batch 3 (88) | first run, unseen | 63.6% | 38.9% | 4.5% |
 | Holdout (108) | first run, frozen | 87.0% (94) | 14.9% | 0% |
+| `unseen4` (107) | first run, before the 2026-12-22 changes | 67.3% (72) | see the evaluation | 0.9% (1) |
+| `unseen5` (67) | first run, after them | 73.1% (49) | see the evaluation | 6.0% (4, of which 3 are label or scoring disputes) |
+
+Details and later regression scores are in [docs/LANGUAGE_EVALUATION.md](docs/LANGUAGE_EVALUATION.md).
 
 The development batches now pass completely because they were used for fixing. The holdout was used for fixes after its first run as well, so later scores don't measure new phrases. The first scorer gave the holdout 84.3% exact and 2.8% wrong. Three scoring errors were corrected with the engine unchanged. One author wrote both the engine and the holdout, so expect lower accuracy from real users. Batches 2 and 3 are the more cautious estimate.
 

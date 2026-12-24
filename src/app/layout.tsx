@@ -1,10 +1,21 @@
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 import { Footer } from "./components/Footer";
 import { GlobalFileDrop } from "./components/GlobalFileDrop";
 import { Navbar } from "./components/Navbar";
 import "./globals.css";
 import "./workspace.css";
 import "./live.css";
+import "./studio.css";
+
+/** Self-hosted, so opening the page makes no request to a font service. Licence: fonts/OFL.txt. */
+const mona = localFont({
+  src: "./fonts/mona-sans-latin.woff2",
+  weight: "200 900",
+  declarations: [{ prop: "font-stretch", value: "75% 125%" }],
+  variable: "--font-mona",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "FileGPT — Local file workspace",
@@ -15,7 +26,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#1b1c21" },
+    { media: "(prefers-color-scheme: dark)", color: "#18211d" },
   ],
 };
 
@@ -24,7 +35,11 @@ const THEME_SCRIPT = `try{var t=localStorage.getItem("ff-theme");if(t==="dark"||
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" suppressHydrationWarning className="antialiased">
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${mona.variable} antialiased`}
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>

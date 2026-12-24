@@ -71,7 +71,14 @@ const NOISE = new Set([
   "own",
 ]);
 const PAGE = /^(?:page|slide)(s?)$/;
-const singular = (w: string) =>
+const PARTS = new Map<string, readonly string[]>();
+/** The words of one of the phrases below. They are fixed, so each is split once. */
+const partsOf = (phrase: string) => {
+  let parts = PARTS.get(phrase);
+  if (!parts) PARTS.set(phrase, (parts = phrase.split(" ")));
+  return parts;
+};
+export const singular = (w: string) =>
   w.endsWith("s") && NOUNS[w.slice(0, -1)] ? w.slice(0, -1) : w;
 
 /** Words for what a document contains. They name a document without saying which one. */
@@ -104,20 +111,26 @@ export class Reader {
   }
   /** The longest of these phrases at the cursor, without consuming it. */
   at(...phrases: string[]): string | undefined {
-    let best: string | undefined;
+    let best: string | undefined,
+      length = 0;
+    const word = this.words[this.i];
+    if (word === undefined) return;
     for (const phrase of phrases) {
-      const parts = phrase.split(" ");
-      if (
-        parts.every((p, n) => this.words[this.i + n] === p) &&
-        (!best || best.split(" ").length < parts.length)
-      )
-        best = phrase;
+      // Nearly every phrase fails on its first letters, so nothing is split before that.
+      if (!phrase.startsWith(word)) continue;
+      const parts = partsOf(phrase);
+      if (parts.length <= length) continue;
+      let n = 0;
+      while (n < parts.length && this.words[this.i + n] === parts[n]) n++;
+      if (n < parts.length) continue;
+      best = phrase;
+      length = n;
     }
     return best;
   }
   eat(...phrases: string[]): string | undefined {
     const hit = this.at(...phrases);
-    if (hit) this.i += hit.split(" ").length;
+    if (hit) this.i += partsOf(hit).length;
     return hit;
   }
   /** Runs a reader and rewinds if it finds nothing. */
@@ -608,8 +621,10 @@ export class Reader {
         }
         if (
           /^\d+$/.test(w) &&
-          singular(this.peek()) in NOUNS &&
-          (this.peek().endsWith("s") ||
+          // "2 images", "2 pdf files", "2 sales files"
+          (singular(this.peek()) in NOUNS ||
+            this.vocabulary.has(this.peek())) &&
+          ((this.peek().endsWith("s") && singular(this.peek()) in NOUNS) ||
             (this.peek(2).endsWith("s") && singular(this.peek(2)) in NOUNS))
         ) {
           n.count = this.number()!;

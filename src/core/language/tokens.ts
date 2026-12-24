@@ -144,7 +144,8 @@ const RULES: Rule[] = [
     },
   ],
   [
-    /^(\d+)\s*(?:x|×|by)\s*(\d+)(?:\s*(?:px|pixels?))?(?![\p{L}\d])/iu,
+    // "page 6 by 180 degrees" is a page and an angle.
+    /^(\d+)\s*(?:x|×|by)\s*(\d+)(?!\d|\s*(?:°|deg))(?:\s*(?:px|pixels?))?(?![\p{L}\d])/iu,
     (m) => `dim:${m[1]}x${m[2]}`,
   ],
   [/^(\d{1,2})\s*:\s*(\d{1,2})(?!\d)/, (m) => `ratio:${m[1]}/${m[2]}`],
@@ -279,6 +280,43 @@ export function lex(text: string, files: readonly Named[]): Lexed {
       words.push(missing(like[0]));
       at += like[0].length;
       continue;
+    }
+    // "with password tiger42": letters and digits together can only be the password itself.
+    if (
+      fresh &&
+      (words.at(-1) === "password" ||
+        (/^(?:is|as|to)$/.test(words.at(-1) ?? "") &&
+          words.at(-2) === "password"))
+    ) {
+      const secret = /^[^\s"'“”‘’`]+/.exec(rest)?.[0].replace(/[.,;]+$/, "");
+      if (
+        secret &&
+        secret.length > 3 &&
+        /\p{L}/u.test(secret) &&
+        /\d/.test(secret) &&
+        // "tiger42!" could end the sentence or the password, so that still needs quotes.
+        !/[!?)]$/.test(secret) &&
+        !/^\d+(?:\p{L}{1,3}|pixels?|percent|x\d+)$/iu.test(secret)
+      ) {
+        words.push("str:" + (strings.push(secret) - 1));
+        at += secret.length;
+        continue;
+      }
+    }
+    // "lock it with pass 7788": after a lock and "pass" or "pin", digits alone are enough.
+    if (
+      fresh &&
+      /^(?:pass|passcode|pin|password)$/.test(words.at(-1) ?? "") &&
+      words.at(-2) === "with" &&
+      words.some((w) => /^(?:lock|protect|encrypt|secure)$/.test(w))
+    ) {
+      const pin = /^\d{4,}(?=\s*(?:$|[,;.]?\s|[.!]$))/.exec(rest)?.[0];
+      if (pin) {
+        words[words.length - 1] = "password";
+        words.push("str:" + (strings.push(pin) - 1));
+        at += pin.length;
+        continue;
+      }
     }
     for (const [re, make] of RULES) {
       const m = re.exec(rest);

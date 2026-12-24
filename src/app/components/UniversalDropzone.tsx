@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useId, useRef } from "react";
 import { ingestFiles } from "@/lib/ingest";
 
@@ -10,6 +9,9 @@ interface UniversalDropzoneProps {
   hint?: string;
   onChoose?: () => void;
 }
+
+/** Sheets in the file-type papers. They open further while files are dragged over the page. */
+const SHEETS = ["excel", "images", "pdf", "word", "powerpoint"] as const;
 
 /**
  * The universal drop zone: drop, choose or paste one or more files. Detection decides which
@@ -33,51 +35,49 @@ export function UniversalDropzone({
       }}
       data-testid="dropzone"
       aria-busy={busy || undefined}
-      className={[
-        "forge-drop group relative flex cursor-pointer flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-line-strong bg-surface px-4 py-7 text-center transition-colors hover:border-ember sm:py-9",
-      ].join(" ")}
+      className="forge-drop"
     >
-      <Image
-        className="file-fan"
-        draggable={false}
-        src="/filegpt-files.webp"
-        width={180}
-        height={90}
-        alt=""
-        loading="eager"
-      />
-      <h2 className="font-semibold tracking-tight">
-        {busy ? "Reading files…" : title}
-      </h2>
-      <p id={hintId} className={onChoose ? "sr-only" : "text-sm text-muted"}>
+      <span className="file-fan" aria-hidden>
+        {SHEETS.map((category, i) => (
+          <span
+            key={category}
+            style={
+              {
+                "--i": i - 2,
+                "--type": `var(--color-cat-${category})`,
+              } as React.CSSProperties
+            }
+          />
+        ))}
+      </span>
+      <h2>{busy ? "Reading files…" : title}</h2>
+      <p id={hintId} className={onChoose ? "sr-only" : "drop-hint"}>
         {hint}
       </p>
-      <div className="flex flex-col items-center gap-3">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={choose}
-          aria-describedby={hintId}
-          data-testid="select-files"
-          className="inline-flex h-12 min-w-44 items-center justify-center rounded-lg bg-ember px-7 text-base font-semibold text-white transition-colors hover:bg-ember-hover disabled:opacity-60"
+      <button
+        type="button"
+        disabled={busy}
+        onClick={choose}
+        aria-describedby={hintId}
+        data-testid="select-files"
+        className="btn-primary"
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+          aria-hidden
         >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            <path d="M2 5h7l2 3h11v12H2z" />
-          </svg>{" "}
-          Choose files
-        </button>
-      </div>
+          <path d="M2 5h7l2 3h11v12H2z" />
+        </svg>{" "}
+        Choose files
+      </button>
 
-      <p className="inline-flex items-center gap-1.5 text-muted">
+      <p className="drop-private">
         <svg
           width="15"
           height="15"

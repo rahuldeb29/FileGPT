@@ -103,7 +103,7 @@ export function CompareSlider({
             disabled={
               (!after && m !== "Before") || (!allowOverlay && m === "Compare")
             }
-            className="rounded-lg border border-line px-3 py-2 aria-pressed:bg-ember aria-pressed:text-white disabled:opacity-40"
+            className="rounded-lg border border-line px-3 py-2 aria-pressed:bg-ember aria-pressed:text-on-ember disabled:opacity-40"
             onClick={() => {
               fit();
               choose(m);
@@ -165,7 +165,7 @@ export function CompareSlider({
               style={{ left: split + "%" }}
               className="pointer-events-none absolute inset-y-0 w-0.5 bg-white shadow ring-1 ring-black/25"
             >
-              <span className="absolute top-1/2 -translate-x-1/2 rounded-full bg-ember p-3 text-white">
+              <span className="absolute top-1/2 -translate-x-1/2 rounded-full bg-ember p-3 text-on-ember">
                 ↔
               </span>
             </div>

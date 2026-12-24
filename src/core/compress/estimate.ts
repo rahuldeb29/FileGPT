@@ -107,6 +107,137 @@ export function sampleTiles(
   ];
 }
 
+/**
+ * Small squares from all over an image, packed into one smaller image. Encoding it shows how
+ * the size changes with quality at a fraction of the cost. The squares start and end on codec
+ * block borders, so packing them adds almost nothing.
+ */
+export function mosaic(
+  image: {
+    data: Uint8Array | Uint8ClampedArray;
+    width: number;
+    height: number;
+  },
+  budgetPixels: number,
+  /** Side of a square. A multiple of 16 keeps to codec blocks when nothing is resized after. */
+  side = 128,
+): {
+  data: Uint8ClampedArray<ArrayBuffer>;
+  width: number;
+  height: number;
+} | null {
+  const { width } = image;
+  const plan = mosaicSquares(width, image.height, budgetPixels, side);
+  if (!plan) return null;
+  const { width: w, height: h } = plan;
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (const { from, to } of plan.squares)
+    for (let y = 0; y < side; y++) {
+      const at = ((from[1] + y) * width + from[0]) * 4;
+      data.set(
+        image.data.subarray(at, at + side * 4),
+        ((to[1] + y) * w + to[0]) * 4,
+      );
+    }
+  return { data, width: w, height: h };
+}
+
+/**
+ * Side of the squares cut from a picture to predict its size in a PDF. Many small squares find the
+ * detailed parts better than a few large ones: on the photo fixture the error at quality 85 fell
+ * from 12% with 128 pixels to 1.3% with 64.
+ */
+export const SAMPLE_SIDE = 64;
+
+/**
+ * Where `mosaic` would cut its squares from a picture of this size, for callers that can draw
+ * just those squares instead of holding every pixel. Null = small enough to encode whole.
+ */
+export function mosaicSquares(
+  width: number,
+  height: number,
+  budgetPixels: number,
+  side = 128,
+): {
+  width: number;
+  height: number;
+  squares: { from: [number, number]; to: [number, number] }[];
+} | null {
+  const columns = Math.floor(width / side),
+    rows = Math.floor(height / side);
+  if (columns < 2 || rows < 2) return null;
+  const share = Math.sqrt(budgetPixels / (width * height));
+  if (share >= 0.7) return null;
+  const across = Math.max(2, Math.min(columns, Math.round(columns * share))),
+    down = Math.max(2, Math.min(rows, Math.round(rows * share)));
+  const squares = Array.from({ length: across * down }, (_, n) => {
+    const i = n % across,
+      j = Math.floor(n / across);
+    // Shift every other row, so regular patterns are not hit in the same place.
+    const at = (i + (j % 2 ? 0.75 : 0.25)) / across;
+    return {
+      from: [
+        Math.floor(at * columns) * side,
+        Math.floor(((j + 0.5) * rows) / down) * side,
+      ] as [number, number],
+      to: [i * side, j * side] as [number, number],
+    };
+  });
+  return { width: across * side, height: down * side, squares };
+}
+
+/**
+ * How much of each square to use when the picture is made smaller, so that the squares still end
+ * on codec blocks afterwards. Joins that fall inside a block look like detail and made samples of
+ * resized photos up to 39% too large. Null = the squares would end up smaller than one block.
+ */
+export function sampleCell(
+  scale: number,
+  side = SAMPLE_SIDE,
+): { from: number; to: number } | null {
+  if (scale >= 1) return { from: side, to: side };
+  // Whole 16-pixel blocks when possible, because colour is stored at half the resolution.
+  for (const block of [16, 8])
+    for (
+      let to = Math.floor((side * scale) / block) * block;
+      to >= block;
+      to -= block
+    ) {
+      const from = Math.round(to / scale);
+      if (from <= side) return { from, to };
+    }
+  return null;
+}
+
+/** The middle `from` pixels of every square in a mosaic, packed again without gaps. */
+export function trimSquares(
+  image: {
+    data: Uint8Array | Uint8ClampedArray;
+    width: number;
+    height: number;
+  },
+  from: number,
+  side = SAMPLE_SIDE,
+) {
+  const across = image.width / side,
+    down = image.height / side,
+    inset = Math.floor((side - from) / 2);
+  const width = across * from,
+    height = down * from;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const row = Math.floor(y / from) * side + inset + (y % from);
+    for (let i = 0; i < across; i++) {
+      const at = (row * image.width + i * side + inset) * 4;
+      data.set(
+        image.data.subarray(at, at + from * 4),
+        (y * width + i * from) * 4,
+      );
+    }
+  }
+  return { data, width, height };
+}
+
 export type SizeUnit = "KB" | "MB";
 
 /** User input → bytes. Rejects zero, negatives and non-numbers. 1 KB = 1024 bytes. */

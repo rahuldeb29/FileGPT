@@ -100,7 +100,7 @@ export function ExportSettings({
           onClick={onExport}
           disabled={busy || state.order.length === 0}
           data-testid="org-export"
-          className="h-11 rounded-lg bg-ember text-sm font-semibold text-white shadow-card transition-colors hover:bg-ember-hover disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-11 rounded-lg bg-ember text-sm font-semibold text-on-ember shadow-card transition-colors hover:bg-ember-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {used > 1 ? "Merge & export" : "Export"}{" "}
           {adapter.kind === "pdf" ? "PDF" : "PowerPoint"}
@@ -162,7 +162,7 @@ export function ExportStatus({
           <button
             type="button"
             onClick={onRetry}
-            className="h-10 flex-1 rounded-lg bg-ember text-sm font-semibold text-white hover:bg-ember-hover"
+            className="h-10 flex-1 rounded-lg bg-ember text-sm font-semibold text-on-ember hover:bg-ember-hover"
           >
             Try again
           </button>

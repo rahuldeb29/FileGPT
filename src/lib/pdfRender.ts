@@ -29,6 +29,54 @@ export interface OpenPdf {
   close(): void;
 }
 
+const startWorker = () =>
+  new Worker(new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url), {
+    type: "module",
+  });
+/** One worker that has already loaded PDF.js, for whichever document opens next. */
+let spare: Worker | undefined;
+
+/** Loads PDF.js before it is needed, so a page appears sooner once the file is read. */
+export function warmPdf(): void {
+  void pdfjs().catch(() => {});
+  spare ??= startWorker();
+}
+
+const shared = new Map<
+  Uint8Array,
+  { pdf: Promise<OpenPdf>; users: number; timer?: number }
+>();
+
+/**
+ * Opens a document once for everything that shows it, such as its thumbnail and its pages. It
+ * closes shortly after the last of them lets go. The bytes must not change meanwhile.
+ */
+export async function sharePdf(bytes: Uint8Array): Promise<OpenPdf> {
+  let entry = shared.get(bytes);
+  if (!entry) {
+    entry = { pdf: openPdf(bytes), users: 0 };
+    shared.set(bytes, entry);
+    entry.pdf.catch(() => shared.delete(bytes));
+  }
+  const held = entry;
+  window.clearTimeout(held.timer);
+  held.users++;
+  const { doc } = await held.pdf;
+  let open = true;
+  return {
+    doc,
+    close() {
+      if (!open) return;
+      open = false;
+      if (--held.users) return;
+      held.timer = window.setTimeout(() => {
+        shared.delete(bytes);
+        void held.pdf.then((pdf) => pdf.close());
+      }, 1500);
+    },
+  };
+}
+
 /**
  * Each document gets its own PDF.js worker. With one shared worker port, destroying any
  * document tears the port down and documents opened after it fail to load.
@@ -36,12 +84,12 @@ export interface OpenPdf {
 export async function openPdf(
   bytes: Uint8Array,
   password?: string,
+  /** Keeps each font's program readable, which Word conversion needs. */
+  keepFonts = false,
 ): Promise<OpenPdf> {
   const m = await pdfjs();
-  const port = new Worker(
-    new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url),
-    { type: "module" },
-  );
+  const port = spare ?? startWorker();
+  spare = undefined;
   const worker = m.PDFWorker.create({ port });
   // A copy: PDF.js transfers the buffer to its worker, and the original must stay intact.
   const task = m.getDocument({
@@ -49,6 +97,7 @@ export async function openPdf(
     worker,
     password,
     verbosity: 0,
+    fontExtraProperties: keepFonts,
   });
   const close = () => {
     void task.destroy().finally(() => {
@@ -186,7 +235,11 @@ export async function runMainOp(
   };
   const started = Date.now();
   progress(0.02, "Opening the PDF");
-  const { doc, close } = await openPdf(input.bytes);
+  const { doc, close } = await openPdf(
+    input.bytes,
+    undefined,
+    id === "pdf-to-word",
+  );
   try {
     const pages = parsePages(p.pages, doc.numPages);
     const base = stem(input.name);
@@ -212,6 +265,7 @@ export async function runMainOp(
       facts = { Pages: pages.length };
     } else if (id === "pdf-to-word") {
       const { pdfWord } = await import("@/engines/pdfWord");
+      const { localFont } = await import("@/engines/pdfFaces");
       const { wordRecognition } = await import("./wordRecognition");
       const settings = parsed.data as { mode: string; language: string };
       const session = wordRecognition(
@@ -230,6 +284,7 @@ export async function runMainOp(
             decodeImage: session.decodeImage,
             visual: session.visual,
             notes,
+            loadAsset: (path) => localFont("/" + path),
           }),
         );
       } finally {
@@ -237,7 +292,10 @@ export async function runMainOp(
       }
       if (settings.mode !== "visual")
         notes.push(
-          "Review small print, tables, fonts and pagination in Word. OCR can misread characters.",
+          "Check tables, fonts and page breaks in Word." +
+            (notes.some((n) => n.includes("read from a scan"))
+              ? " Text read from a scan can contain mistakes."
+              : ""),
         );
       facts = {
         "Source pages": pages.length,

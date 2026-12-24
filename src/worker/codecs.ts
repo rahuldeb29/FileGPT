@@ -78,6 +78,8 @@ export interface EncodeOptions {
   readonly effort?: import("@/core/compress/targetSize").Effort;
   /** 1..100, lossy formats only. */
   readonly quality?: number;
+  /** JPEG only: about twice as fast, for a slightly larger file. */
+  readonly sequential?: boolean;
   /** WebP only. */
   readonly lossless?: boolean;
   /** PNG only: run OxiPNG. */
@@ -104,6 +106,8 @@ export async function encode(
         const { default: encodeJpeg } = await import("@jsquash/jpeg/encode");
         return await encodeJpeg(image, {
           quality: opts.quality ?? 85,
+          // Searching for the best progressive scans doubles the time for files 0 to 4% smaller.
+          ...(opts.sequential ? { progressive: false, baseline: true } : {}),
           ...(opts.effort === "maximum"
             ? { trellis_multipass: true, trellis_loops: 2 }
             : {}),

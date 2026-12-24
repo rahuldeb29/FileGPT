@@ -7,6 +7,8 @@ import { CASES } from "../language/cases";
 import { MORE } from "../language/cases2";
 import { THIRD } from "../language/cases3";
 import { FOURTH } from "../language/cases4";
+import { FIFTH } from "../language/cases5";
+import { SIXTH } from "../language/cases6";
 import { HOLDOUT } from "../language/holdout";
 import { WORKSPACES, type Case, type Workspace } from "../language/workspaces";
 
@@ -37,6 +39,22 @@ describe("instructions", () => {
       "unseen3",
       "3277367bba1ceb1a0acd04db05eb478af6a1a22a44c3b24ee549cd000f05eb3a",
     ],
+    [
+      "unseen7",
+      "adc184bd391ed6a9aa110e08d0b12ad76f5104dca56312ea62bf4ec5ed830ff1",
+    ],
+    [
+      "unseen6",
+      "49f290c04b39be8f191a022e43d148e3309c41ab5d2548be50f91b88a4e819ee",
+    ],
+    [
+      "unseen5",
+      "d7bf0737aaf02021594f1ec6a856ddb4777fade8910ea5d025d8eef0f670c4df",
+    ],
+    [
+      "unseen4",
+      "800935b6d6d4c75ae1b277492720dee216b031d443b92ca9ba003e5de8c4a448",
+    ],
   ])("keeps the %s evaluation set as it was frozen", (name, hash) => {
     const text = readFileSync(`tests/language/${name}.json`, "utf8");
     expect(
@@ -44,7 +62,9 @@ describe("instructions", () => {
     ).toBe(hash);
   });
   it("reads every development phrase exactly", () => {
-    expect(misses([...CASES, ...MORE, ...THIRD, ...FOURTH])).toEqual([]);
+    expect(
+      misses([...CASES, ...MORE, ...THIRD, ...FOURTH, ...FIFTH, ...SIXTH]),
+    ).toEqual([]);
   }, 30_000);
   it("keeps the holdout as it was written", () => {
     const text = readFileSync("tests/language/holdout.ts", "utf8");

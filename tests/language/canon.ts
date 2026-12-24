@@ -378,7 +378,8 @@ export function score(c: Case): Score {
   // Names of files as the person first added them.
   const named = {
     ...context,
-    files: context.files.map((f) => ({
+    // A correction is planned from the files as they were before the request it corrects.
+    files: (reading.over ?? context.files).map((f) => ({
       ...f,
       name: originals.find((o) => o.id === f.id)?.name ?? "*",
     })),

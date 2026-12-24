@@ -1,3 +1,4 @@
+import { offered } from "./helpers";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -53,8 +54,13 @@ test("homepage renders the drop zone and the registry-driven tool grid", async (
   await expect(
     page.locator("[data-testid=tools-available] a[href='/tools/merge-pdf']"),
   ).toHaveCount(1);
-  await expect(page.getByTestId("card-word-to-pdf")).toHaveAttribute("href","/tools/word-to-pdf");
-  await expect(page.locator("[data-testid=tools-available] a[href='/tools/pdf-to-word']")).toHaveCount(1);
+  await expect(page.getByTestId("card-word-to-pdf")).toHaveAttribute(
+    "href",
+    "/tools/word-to-pdf",
+  );
+  await expect(
+    page.locator("[data-testid=tools-available] a[href='/tools/pdf-to-word']"),
+  ).toHaveCount(1);
 });
 
 test("category filter and search narrow the tool grid", async ({ page }) => {
@@ -176,7 +182,7 @@ test("MCP navigation exposes local setups and distinguishes ChatGPT development"
   await expect(page.locator("main article")).toHaveCount(4);
   await expect(page.getByText(/codex mcp add filegpt/)).toBeVisible();
   await expect(page.getByText(/ChatGPT · In development/)).toBeVisible();
-  await page.locator("main summary").click();
+  await page.getByText(/^Explore \d+ local operations$/).click();
   await expect(page.getByTestId("mcp-manifest")).toContainText("pdf-merge");
 });
 
@@ -187,7 +193,7 @@ for (const [inFmt, input] of Object.entries(INPUTS)) {
       await expect(page.getByTestId("file-format")).toHaveText(
         inFmt === "jpeg" ? "JPEG" : inFmt === "png" ? "PNG" : "WebP",
       );
-      await page.getByTestId(`tool-convert-${outFmt}`).click();
+      await (await offered(page, `convert-${outFmt}`)).click();
       const r = await runAndDownload(page, testInfo);
       expect(r.name).toBe(`${path.parse(input.file).name}.${EXT[outFmt]}`);
       expect(r.meta.format).toBe(SHARP_FORMAT[outFmt]);
@@ -351,11 +357,11 @@ test("adjust settings returns to the form and a second run works", async ({
   page,
 }, testInfo) => {
   await open(page, "alpha.png");
-  await page.getByTestId("tool-convert-jpeg").click();
+  await (await offered(page, "convert-jpeg")).click();
   await runAndDownload(page, testInfo);
   await page.getByTestId("adjust").click();
-  await page.getByRole("button",{name:/All actions/}).click();
-  await page.getByTestId("tool-convert-png").click();
+  await page.getByRole("button", { name: /All actions/ }).click();
+  await (await offered(page, "convert-png")).click();
   const r = await runAndDownload(page, testInfo);
   expect(r.meta.format).toBe("png");
 });

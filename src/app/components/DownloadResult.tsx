@@ -154,7 +154,7 @@ export function DownloadResult({
           href={url}
           download={downloadName}
           data-testid="download"
-          className="inline-flex h-14 items-center justify-center gap-2 rounded-xl bg-ember px-6 text-lg font-semibold text-white shadow-card transition-colors hover:bg-ember-hover"
+          className="inline-flex h-14 items-center justify-center gap-2 rounded-xl bg-ember px-6 text-lg font-semibold text-on-ember shadow-card transition-colors hover:bg-ember-hover"
         >
           <DownloadIcon size={20} className="shrink-0" />
           Download file

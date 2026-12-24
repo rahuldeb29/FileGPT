@@ -144,6 +144,12 @@ export type Run = {
   z?: number;
   weight?: number;
   density?: number;
+  /** Usual thickness of the printed strokes, in points. */
+  stem?: number;
+  /** How far the letters lean to the right, as a ratio of their height. */
+  slant?: number;
+  /** Empty stretches inside the word, from left to right. */
+  gaps?: [number, number][];
   sourceFont?: string;
   url?: string;
   underline?: boolean;

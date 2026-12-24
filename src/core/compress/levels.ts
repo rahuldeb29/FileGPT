@@ -38,7 +38,10 @@ export const DOC_STRONGEST = DOC_LADDER[DOC_LADDER.length - 1]!;
  * the shared ladder before it counts as missed.
  */
 export const PDF_LADDER: readonly CompressLevel[] = [
-  ...DOC_LADDER,
+  DOC_LADDER[0]!,
+  // A generous limit is worth using: 85 would leave much of it empty.
+  { quality: 93, maxDim: null },
+  ...DOC_LADDER.slice(1),
   { quality: 22, maxDim: 640 },
   { quality: 20, maxDim: 480 },
   { quality: 18, maxDim: 360 },

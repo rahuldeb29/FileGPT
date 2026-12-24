@@ -78,12 +78,13 @@ export function ruleShape(box: Box & { color?: string }, id: number) {
 // A subset is insufficient for editing new characters. Never repack one.
 export function embedFaces(
   pkg: Pkg,
-  faces: Face[],
+  faces: (Face & { alt?: string })[],
   relationships: string[],
   warn: (s: string) => void,
 ) {
   const entries = new Map<string, Map<string, string>>();
   const links: string[] = [];
+  const alternates = new Map<string, string>();
   let total = 0;
   for (const face of faces) {
     const family = familyName(face.family);
@@ -142,6 +143,7 @@ export function embedFaces(
         '}" w:subsetted="0"/>',
     );
     entries.set(family, map);
+    if (face.alt) alternates.set(family, face.alt);
   }
   if (!links.length) return;
   relationships.push(
@@ -163,6 +165,11 @@ export function embedFaces(
             '<w:font w:name="' +
             encodeXml(family) +
             '">' +
+            (alternates.has(family)
+              ? '<w:altName w:val="' +
+                encodeXml(alternates.get(family)!) +
+                '"/>'
+              : "") +
             ["Regular", "Bold", "Italic", "BoldItalic"]
               .map((k) => map.get(k) ?? "")
               .join("") +

@@ -13,6 +13,7 @@ import {
   PlugIcon,
   SettingsIcon,
 } from "./icons";
+import { forgetRecent, rememberTool } from "@/lib/toolHistory";
 import { MegaMenu, MenuTool } from "./MegaMenu";
 import { SearchDialog } from "./SearchDialog";
 import { ThemeToggle } from "./ThemeToggle";
@@ -49,6 +50,11 @@ export function Navbar() {
       document.removeEventListener("mousedown", onDown);
     };
   }, [menu]);
+
+  useEffect(() => {
+    const slug = /^\/tools\/([\w-]+)$/.exec(path)?.[1];
+    if (slug) rememberTool(slug);
+  }, [path]);
 
   const trigger = (id: Exclude<MenuId, null>, label: string) => (
     <button
@@ -199,6 +205,21 @@ export function Navbar() {
                   <option>Instant</option>
                 </select>
               </label>
+              <div>
+                <span>
+                  Recent tools
+                  <small>
+                    Tool names are kept on this device. Your files aren’t.
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  className="mac-btn h-8 px-3"
+                  onClick={forgetRecent}
+                >
+                  Clear
+                </button>
+              </div>
             </div>
           </dialog>
           <button
