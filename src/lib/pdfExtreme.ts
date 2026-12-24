@@ -1,5 +1,5 @@
 import { PDFDocument } from "pdf-lib";
-import { openPdf, renderPage } from "./pdfRender";
+import { missesPicture, openPdf, renderPage } from "./pdfRender";
 import { inventory, pdfSource } from "@/engines/pdfAnalysis";
 import { validateOutputs, type RunInput } from "@/engines/run";
 import type { Progress, ValidatedResult } from "@/engines/types";
@@ -66,6 +66,15 @@ export async function extreme(
           Math.min(dpi / 72, Math.sqrt(9000000 / (v.width * v.height))),
         );
         try {
+          // A page image without its picture would lose content that the original still has.
+          if (missesPicture(canvas))
+            return {
+              ...original,
+              notes: [
+                ...original.notes,
+                "The pages were not turned into images, because a picture in this PDF can't be decoded here.",
+              ],
+            };
           if (s.grayscale) {
             const ctx = canvas.getContext("2d")!,
               image = ctx.getImageData(0, 0, canvas.width, canvas.height),

@@ -272,6 +272,14 @@ const platform: Platform = {
   },
   recodeJpeg: recode,
   sampleJpeg,
+  async readPixels(bytes) {
+    const entry = await decoded(bytes, 100, undefined);
+    if (!entry) return null;
+    const { width, height } = entry.bmp;
+    const { data } = pixels(entry.bmp, width, height, "#ffffff");
+    trimMedia();
+    return { width, height, channels: 4, data };
+  },
   optimisePng: (bytes, maxDim) => recode(bytes, null, maxDim),
   async transformImage(bytes, kind, rotate, flip, crop) {
     const bmp = await bitmap(bytes, MIME[kind]);

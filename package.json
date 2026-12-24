@@ -14,7 +14,7 @@
     "test:ocr": "tsx scripts/test-ocr.ts",
     "test:media": "tsx scripts/test-media.ts",
     "fixtures:media": "node scripts/make-media-fixtures.mjs",
-    "assets": "node scripts/qpdf-assets.mjs && node scripts/ocr-assets.mjs && node scripts/media-assets.mjs && node scripts/mask-assets.mjs && node scripts/office-assets.mjs",
+    "assets": "node scripts/qpdf-assets.mjs && node scripts/ocr-assets.mjs && node scripts/media-assets.mjs && node scripts/mask-assets.mjs && node scripts/office-assets.mjs && node scripts/pdf-assets.mjs",
     "test:background": "tsx scripts/test-background.ts",
     "office:pdf": "tsx scripts/office-pdf.ts",
     "test:office-pdf": "tsx scripts/test-office-pdf.ts",

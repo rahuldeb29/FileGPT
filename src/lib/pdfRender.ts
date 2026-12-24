@@ -7,6 +7,7 @@ import { JobFailure, jobError } from "@/core/contracts/job";
 import { docOp } from "@/core/docs/ops";
 import { parsePages } from "@/core/docs/pages";
 import { validateOutputs, type RunInput } from "@/engines/run";
+import { pdfSupport } from "./pdfSupport";
 import {
   stem,
   type EngineOutput,
@@ -98,6 +99,7 @@ export async function openPdf(
     password,
     verbosity: 0,
     fontExtraProperties: keepFonts,
+    ...pdfSupport(location.origin + "/pdf-core/"),
   });
   const close = () => {
     void task.destroy().finally(() => {
@@ -123,6 +125,14 @@ export async function openPdf(
   }
 }
 
+const incomplete = new WeakSet<HTMLCanvasElement>();
+/**
+ * True when PDF.js could not decode a picture and left it out. It draws the rest of the page
+ * without an error, so whoever keeps the pixels has to ask.
+ */
+export const missesPicture = (canvas: HTMLCanvasElement) =>
+  incomplete.has(canvas);
+
 /** Largest canvas we paint, in pixels: browsers fail silently above roughly 16k × 16k or 268 MP. */
 const MAX_PIXELS = 40_000_000;
 
@@ -144,6 +154,8 @@ export async function renderPage(
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+  for (const objects of [page.objs, page.commonObjs])
+    for (const [, value] of objects) if (value === null) incomplete.add(canvas);
   page.cleanup();
   return canvas;
 }
@@ -350,6 +362,7 @@ export async function runMainOp(
         fmt.mime === "image/png" ? undefined : (p.quality ?? 85) / 100;
       let w = 0;
       let h = 0;
+      let missing = false;
       for (const [n, i] of pages.entries()) {
         checkCancel();
         progress(
@@ -357,6 +370,7 @@ export async function runMainOp(
           `Rendering page ${i + 1} of ${doc.numPages}`,
         );
         const canvas = await renderPage(doc, i, dpi / 72);
+        missing ||= missesPicture(canvas);
         w = canvas.width;
         h = canvas.height;
         const bytes = await toBytes(canvas, fmt.mime, quality);
@@ -373,6 +387,10 @@ export async function runMainOp(
       notes.push(
         `Rendered with PDF.js at ${dpi} DPI${quality ? `, quality ${Math.round(quality * 100)}` : ""}. Transparent areas are white.`,
       );
+      if (missing)
+        notes.push(
+          "A picture in this PDF couldn't be decoded, so it is missing from the exported pages.",
+        );
       facts = { Pages: pages.length, "Last page size": `${w} × ${h} px` };
     }
     checkCancel();

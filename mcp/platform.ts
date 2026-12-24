@@ -109,6 +109,19 @@ export const nodePlatform: Platform = {
       JPEG_OVERHEAD,
     );
   },
+  readPixels: async (bytes) => {
+    const { data, info } = await sharp(bytes, { limitInputPixels: 40000000 })
+      .toColourspace("srgb")
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return {
+      width: info.width,
+      height: info.height,
+      channels: info.channels === 1 ? 1 : 3,
+      data,
+    };
+  },
   optimisePng: async (bytes, maxDim) => {
     let img = sharp(bytes, { limitInputPixels: 40000000 });
     if (maxDim)

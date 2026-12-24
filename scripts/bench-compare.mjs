@@ -2,11 +2,13 @@
 //   node scripts/bench-compare.mjs <folder with the earlier src> [name filter] [rounds]
 // Both versions take turns, so other work on the computer slows them equally. Requests are
 // answered from memory. Results are written to .model-cache/bench-compare.json.
+// Cases that start with "doc-" need the files made by scripts/pdf-bench-fixtures.py.
 import { build } from "esbuild";
+import { execFileSync } from "node:child_process";
 import { chromium } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 const [before, filter, rounds = "2"] = process.argv.slice(2);
@@ -87,8 +89,24 @@ const cases = {
     make: async () => readFileSync("tests/fixtures-resume.pdf"),
   },
 };
-const chosen = Object.entries(cases).filter(
-  ([name]) => !filter || name.match(filter),
+/** Documents as real programs write them: the presets, and a size that takes some work to reach. */
+for (const [name, target] of Object.entries({
+  "scan-colour": 700,
+  "scan-1bit": 120,
+  certificate: 500,
+  "photo-report": 1500,
+  newsletter: 600,
+  screens: 250,
+  "large-plan": 700,
+}))
+  for (const preset of ["lossless", "high", "balanced", "max", "custom"])
+    cases[`doc-${name}-${preset}.pdf`] = {
+      target,
+      params: { preset, ...(preset === "custom" ? { targetKB: target } : {}) },
+      make: async () => readFileSync(`.model-cache/pdf-bench/${name}.pdf`),
+    };
+const chosen = Object.entries(cases).filter(([name]) =>
+  filter ? name.match(filter) : !name.startsWith("doc-"),
 );
 for (const [name, c] of chosen) files.set(name, await c.make());
 for (const path of [
@@ -166,6 +184,12 @@ async function ssim(a, b) {
 const outputs = new Map();
 const browser = await chromium.launch();
 const table = [];
+// Seconds of processor time say more than the clock when the computer is busy with other work.
+const system = await browser.newBrowserCDPSession();
+const used = async () =>
+  (await system.send("SystemInfo.getProcessInfo")).processInfo
+    .filter((p) => p.type === "renderer")
+    .reduce((n, p) => n + p.cpuTime, 0);
 try {
   const page = await browser.newPage();
   await page.route("**/*", (route) => {
@@ -193,72 +217,73 @@ try {
     });
   });
   await page.goto("http://localhost/");
-  for (const [name, { target }] of chosen) {
+  for (const [name, { target, params }] of chosen) {
     const runs = { before: [], after: [] };
     for (let round = 0; round < Number(rounds); round++)
       for (const version of round % 2
         ? ["after", "before"]
-        : ["before", "after"])
-        runs[version].push(
-          await page.evaluate(
-            async ({ name, target, version }) => {
-              const kind = name.split(".")[1];
-              const image = kind !== "pdf";
-              const bytes = await (await fetch("/" + name)).arrayBuffer();
-              const start = performance.now();
-              const worker = new Worker(
-                `/${version}/${image ? "processing" : "doc"}.js`,
-                { type: "module" },
-              );
-              const message = image
-                ? {
-                    type: "run",
-                    v: 1,
-                    id: "bench",
-                    job: {
-                      operation: "compress-target",
-                      input: { format: kind, bytes, name },
-                      params: { targetKB: target },
-                    },
-                  }
-                : {
-                    id: 1,
-                    type: "run",
-                    op: "pdf-compress",
-                    params: { preset: "custom", targetKB: target },
-                    inputs: [{ kind, bytes: new Uint8Array(bytes), name }],
-                  };
-              try {
-                const result = await new Promise((resolve, reject) => {
-                  worker.onerror = (e) => reject(Error(e.message));
-                  worker.onmessage = ({ data }) => {
-                    if (data.type === "progress") return;
-                    if (data.type === "error")
-                      reject(Error(JSON.stringify(data.error)));
-                    else resolve(data.result);
-                  };
-                  worker.postMessage(message, [bytes]);
-                });
-                const ms = performance.now() - start;
-                const out = image ? result.bytes : result.outputs[0].bytes;
-                await fetch(`/out/${version}/${name}`, {
-                  method: "POST",
-                  body: out,
-                });
-                return {
-                  ms,
-                  size: out.byteLength,
-                  quality: result.stats?.quality ?? result.facts?.Quality,
-                  encodes: result.stats?.attempts ?? result.facts?.Attempts,
-                  width: result.width,
+        : ["before", "after"]) {
+        const from = await used();
+        const run = await page.evaluate(
+          async ({ name, target, params, version }) => {
+            const kind = name.split(".")[1];
+            const image = kind !== "pdf";
+            const bytes = await (await fetch("/" + name)).arrayBuffer();
+            const start = performance.now();
+            const worker = new Worker(
+              `/${version}/${image ? "processing" : "doc"}.js`,
+              { type: "module" },
+            );
+            const message = image
+              ? {
+                  type: "run",
+                  v: 1,
+                  id: "bench",
+                  job: {
+                    operation: "compress-target",
+                    input: { format: kind, bytes, name },
+                    params: { targetKB: target },
+                  },
+                }
+              : {
+                  id: 1,
+                  type: "run",
+                  op: "pdf-compress",
+                  params: params ?? { preset: "custom", targetKB: target },
+                  inputs: [{ kind, bytes: new Uint8Array(bytes), name }],
                 };
-              } finally {
-                worker.terminate();
-              }
-            },
-            { name, target, version },
-          ),
+            try {
+              const result = await new Promise((resolve, reject) => {
+                worker.onerror = (e) => reject(Error(e.message));
+                worker.onmessage = ({ data }) => {
+                  if (data.type === "progress") return;
+                  if (data.type === "error")
+                    reject(Error(JSON.stringify(data.error)));
+                  else resolve(data.result);
+                };
+                worker.postMessage(message, [bytes]);
+              });
+              const ms = performance.now() - start;
+              const out = image ? result.bytes : result.outputs[0].bytes;
+              await fetch(`/out/${version}/${name}`, {
+                method: "POST",
+                body: out,
+              });
+              return {
+                ms,
+                size: out.byteLength,
+                quality: result.stats?.quality ?? result.facts?.Quality,
+                encodes: result.stats?.attempts ?? result.facts?.Attempts,
+                width: result.width,
+              };
+            } finally {
+              worker.terminate();
+            }
+          },
+          { name, target, params, version },
         );
+        runs[version].push({ ...run, cpu: (await used()) - from });
+      }
     const row = { name, target: target * 1024, input: files.get(name).length };
     for (const version of ["before", "after"]) {
       const times = runs[version].map((r) => r.ms).sort((a, b) => a - b);
@@ -266,6 +291,7 @@ try {
       row[version] = {
         ...last,
         ms: Math.round(times[Math.floor((times.length - 1) / 2)]),
+        cpu: Math.round(1000 * Math.min(...runs[version].map((r) => r.cpu))),
         ssim: name.endsWith(".pdf")
           ? undefined
           : Number(
@@ -274,6 +300,26 @@ try {
               ).toFixed(4),
             ),
       };
+    }
+    if (name.endsWith(".pdf")) {
+      const saved = (folder, bytes) => {
+        const path = join(".model-cache/bench-compare", folder, name);
+        mkdirSync(join(path, ".."), { recursive: true });
+        writeFileSync(path, bytes);
+        return path;
+      };
+      const scores = execFileSync("python", [
+        "scripts/pdf-quality.py",
+        saved("original", files.get(name)),
+        ...["before", "after"].map((v) =>
+          saved(v, outputs.get(v + "/" + name)),
+        ),
+      ])
+        .toString()
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      for (const { from, ...score } of scores) row[from].looks = score;
     }
     table.push(row);
     console.log(JSON.stringify(row));

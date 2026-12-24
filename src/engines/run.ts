@@ -49,6 +49,10 @@ export interface Platform {
     /** How many of the picture's own pixels to look at. */
     pixels: number,
   ): Promise<number | null>;
+  /** The picture's own pixels, for work that looks at them. Null = can't be decoded. */
+  readPixels?(
+    bytes: Uint8Array,
+  ): Promise<import("./scanLayers").Samples | null>;
   transformImage(
     bytes: Uint8Array,
     kind: "jpeg" | "png" | "webp",
@@ -79,6 +83,7 @@ export async function measureCompressLevel(
           await import("./pdf")
         ).compressOnce(input, level, platform.recodeJpeg, platform.qpdf, {
           parallel: platform.parallel,
+          pixels: platform.readPixels,
         })
       : await (
           await import("./officeCompress")
@@ -255,6 +260,7 @@ async function execute(
               effort: p.effort as import("@/core/compress/targetSize").Effort,
               targetBytes: Math.max(1, Math.floor(Number(p.targetKB) * 1024)),
               sample: platform.sampleJpeg,
+              pixels: platform.readPixels,
             },
             search,
             progress,
@@ -266,6 +272,7 @@ async function execute(
               parallel: platform.parallel,
               downsample: p.downsample !== false,
               level: compressLevel(p, pdf.PDF_PRESETS),
+              pixels: platform.readPixels,
             },
             platform.recodeJpeg,
             progress,

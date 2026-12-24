@@ -8,6 +8,7 @@ import {
   type PDFObject,
 } from "pdf-lib";
 import { inventory } from "./pdfAnalysis";
+import { packOneBit } from "./pdfImages";
 import type { Qpdf } from "./security";
 import { JobFailure, jobError } from "@/core/contracts/job";
 
@@ -101,6 +102,16 @@ async function optimize(bytes: Uint8Array, qpdf?: Qpdf) {
   }
   if (info.duplicates.size)
     for (const [, o] of doc.context.enumerateIndirectObjects()) replace(o);
+  let repacked = info.duplicates.size > 0;
+  for (const [ref, o] of doc.context.enumerateIndirectObjects()) {
+    const small =
+      o instanceof PDFRawStream && !info.duplicates.has(ref)
+        ? packOneBit(o)
+        : null;
+    if (!small) continue;
+    doc.context.assign(ref, small);
+    repacked = true;
+  }
   let packed = bytes;
   try {
     const candidate = await doc.save({
@@ -114,7 +125,7 @@ async function optimize(bytes: Uint8Array, qpdf?: Qpdf) {
   let failed = false;
   if (qpdf)
     try {
-      const input = info.duplicates.size ? packed : bytes;
+      const input = repacked ? packed : bytes;
       const data = await qpdf(
         [
           "--object-streams=generate",
