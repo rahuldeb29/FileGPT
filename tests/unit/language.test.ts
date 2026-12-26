@@ -40,6 +40,10 @@ describe("instructions", () => {
       "3277367bba1ceb1a0acd04db05eb478af6a1a22a44c3b24ee549cd000f05eb3a",
     ],
     [
+      "unseen8",
+      "4dcfc16d1be613f8ae89d4f59165b463ede6b4950a7c6863e303ad610d4efb50",
+    ],
+    [
       "unseen7",
       "adc184bd391ed6a9aa110e08d0b12ad76f5104dca56312ea62bf4ec5ed830ff1",
     ],

@@ -413,6 +413,8 @@ async function execute(
       return (await import("./office")).cleanOffice(one, "xlsx", {
         comments: false,
       });
+    case "xlsx-remove-rows":
+      return (await import("./sheetRows")).removeRows(one, p as never);
     case "xlsx-merge":
       return (await import("./sheet")).mergeWorkbooks(inputs, progress);
     case "xlsx-consolidate":

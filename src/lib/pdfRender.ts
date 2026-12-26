@@ -320,6 +320,18 @@ export async function runMainOp(
                 ? "OCR conversion"
                 : "Preserve layout",
       };
+    } else if (id === "pdf-to-excel") {
+      const { pdfTables } = await import("@/engines/pdfTables");
+      const { file, tables } = await pdfTables(
+        input,
+        doc,
+        pages,
+        progress,
+        signal,
+        notes,
+      );
+      outputs.push(file);
+      facts = { Pages: pages.length, Tables: tables.length };
     } else if (id === "pdf-to-text") {
       const parts: string[] = [];
       let empty = 0;

@@ -154,6 +154,14 @@ export function canon(plan: Plan, context: Context): Op[] {
             to: n(step.to, (doc.pages ?? 0) + 1),
           });
           break;
+        case "found":
+          add("found", all, {
+            find: step.find,
+            title: step.title && text(step.title),
+            to: step.to === undefined ? undefined : n(step.to),
+            as: step.as === "to" ? undefined : step.as,
+          });
+          break;
         case "blank":
           add("blank", [doc], {
             count: step.count,
@@ -234,6 +242,15 @@ export function canon(plan: Plan, context: Context): Op[] {
               add("replace", all, {
                 find: text(p.find),
                 replace: text(p.replace),
+              });
+              break;
+            case "xlsx-remove-rows":
+              add("rows", all, { empty: p.empty, duplicates: p.duplicates });
+              break;
+            case "csv-clean":
+              add("rows", all, {
+                empty: p.dropEmpty ?? true,
+                duplicates: p.dedupe ?? true,
               });
               break;
             default:

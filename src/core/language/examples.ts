@@ -98,6 +98,14 @@ export const EXAMPLES: Readonly<Record<string, Example>> = {
   "yaml-to-json": { say: "Convert this to JSON", files: ["yaml"] },
   "json-to-yaml": { say: "Convert this to YAML", files: ["json"] },
   "json-format": { say: "Format this JSON", files: ["json"] },
+  "pdf-to-excel": {
+    say: "Extract the tables from this PDF",
+    files: ["pdf"],
+  },
+  "xlsx-remove-rows": {
+    say: "Delete the empty rows from this spreadsheet",
+    files: ["xlsx"],
+  },
   "csv-clean": { say: "Remove duplicate rows", files: ["csv"] },
   "image-background": { say: "Remove the background", files: ["png"] },
   "convert-jpeg": { say: "Convert this to JPG", files: ["png"] },

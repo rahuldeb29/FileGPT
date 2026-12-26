@@ -1,6 +1,6 @@
 /**
  * Scores the language engine on the frozen evaluation sets.
- * Usage: npx tsx --tsconfig tsconfig.json scripts/language-eval.ts [--all] [unseen … unseen7]
+ * Usage: npx tsx --tsconfig tsconfig.json scripts/language-eval.ts [--all] [unseen … unseen8]
  */
 import { readFileSync } from "node:fs";
 import { scoreAny, summary, type Unseen } from "../tests/language/canon";
@@ -17,6 +17,7 @@ for (const file of asked.length
       "unseen5",
       "unseen6",
       "unseen7",
+      "unseen8",
     ]) {
   const { note, ...sets } = JSON.parse(
     readFileSync(`tests/language/${file}.json`, "utf8"),

@@ -33,11 +33,6 @@
   font-size: clamp(2.375rem, 3.9vw, 3.75rem);
   line-height: 1.02;
 }
-.home-studio h1 {
-  font-size: clamp(2.625rem, 5.4vw, 5.25rem);
-  line-height: 0.98;
-  letter-spacing: -0.038em;
-}
 .studio h1 + p {
   max-width: 44ch;
   margin-top: clamp(12px, 2vh, 22px);
@@ -56,7 +51,7 @@
   background: #fff;
 }
 .assistant-page:has(.forge-drop) {
-  min-height: calc(100dvh - 62px - 66px);
+  min-height: calc(100dvh - var(--bar) - 66px);
 }
 .assistant-page:not(:has(.forge-drop)) h1 {
   margin-block: 8px 16px;
@@ -260,7 +255,7 @@ body:has([data-testid="global-drop-overlay"]) .file-fan > span {
 
 .tool-library {
   position: relative;
-  scroll-margin-top: 62px;
+  scroll-margin-top: var(--bar);
   width: 100%;
   max-width: calc(1400px + 2 * var(--gutter));
   margin-inline: auto;
@@ -350,6 +345,8 @@ body:has([data-testid="global-drop-overlay"]) .file-fan > span {
 }
 /* On the home page the swatches stand in the lower edge of the field. */
 .home-studio:has(.forge-drop) {
+  grid-template-columns: minmax(0, 900px);
+  justify-content: center;
   padding-bottom: 124px;
 }
 .home-studio:has(.forge-drop) + .tool-library {
@@ -376,7 +373,7 @@ body:has([data-testid="global-drop-overlay"]) .file-fan > span {
 }
 .library-group > :is(h2, h3) {
   position: sticky;
-  top: 82px;
+  top: calc(var(--bar) + 20px);
   display: flex;
   align-items: baseline;
   gap: 8px;

@@ -8,7 +8,7 @@ import { describeStep, sizeText } from "@/core/language/describe";
 import { LIMITS, formatBytes } from "@/core/limits";
 import { arrange } from "@/core/organizer/arrange";
 import { pdfPlan, pptxPlan } from "@/core/organizer/plan";
-import { planSchema, type Plan } from "@/core/plan";
+import { indexOf, planSchema, type Plan } from "@/core/plan";
 import {
   planStage,
   stagesOf,
@@ -150,6 +150,100 @@ export async function runPlan(
     );
   }
 
+  /** Looks for the pages a step describes, says which they are, then removes or moves them. */
+  async function found(
+    task: Extract<Task, { engine: "found" }>,
+    item: Item,
+    progress: (message: string) => void,
+  ): Promise<Made[] | null> {
+    const { step } = task;
+    const { findPages } = await import("./findPages");
+    const { bytes, name, kind } = await read(item);
+    const count = await countPages(kind, bytes);
+    if (!count) throw Error(name + " has no readable pages.");
+    const one = kind === "pptx" ? "slide" : "page";
+    const at = await findPages(
+      kind,
+      bytes,
+      step.find === "titled"
+        ? { find: "titled", title: step.title! }
+        : { find: step.find },
+      progress,
+      signal,
+    );
+    const numbers = at.map((i) => i + 1);
+    const list =
+      numbers.length > 1
+        ? numbers.slice(0, -1).join(", ") + " and " + numbers.at(-1)
+        : String(numbers[0]);
+    let edit: Plan;
+    if (step.find === "titled") {
+      if (!at.length)
+        throw Error(
+          `No ${one} in ${name} has “${step.title}” in its title. Use its number instead.`,
+        );
+      if (at.length > 1)
+        throw Error(
+          `${name} has “${step.title}” in the title of ${one}s ${list}. Say which number you mean.`,
+        );
+      const from = numbers[0]!;
+      if (step.to === undefined) edit = [{ op: "remove", start: from }];
+      else {
+        const goal = indexOf(step.to, count) + 1;
+        // Taking the page out first moves everything behind it forward.
+        const to =
+          step.as === "before" && from < goal
+            ? goal - 1
+            : step.as === "after" && from > goal
+              ? goal + 1
+              : goal;
+        if (to === from) {
+          notes.push(`“${step.title}” is already ${one} ${from} in ${name}.`);
+          return null;
+        }
+        edit = [{ op: "move", from, to }];
+      }
+      if (step.to === undefined && count === 1)
+        throw Error(`That is the only ${one} in ${name}.`);
+      notes.push(`“${step.title}” was ${one} ${from} of ${count} in ${name}.`);
+    } else {
+      if (!at.length) {
+        notes.push(
+          `No ${step.find} ${one}s were found in ${name}, so it is unchanged.`,
+        );
+        return null;
+      }
+      if (at.length === count)
+        throw Error(
+          `Every ${one} in ${name} looks blank. A document needs at least one, so nothing was removed.`,
+        );
+      notes.push(
+        `Removed ${at.length} ${step.find} ${one}${at.length === 1 ? "" : "s"} from ${name}: ${one}${at.length === 1 ? "" : "s"} ${list}. Undo brings ${at.length === 1 ? "it" : "them"} back.`,
+      );
+      const gone = new Set(numbers);
+      const ranges: [number, number][] = [];
+      for (let n = 1; n <= count; n++) {
+        if (gone.has(n)) continue;
+        const last = ranges.at(-1);
+        if (last && last[1] === n - 1) last[1] = n;
+        else ranges.push([n, n]);
+      }
+      edit = [{ op: "retain", ranges }];
+    }
+    return rearrange(
+      {
+        engine: "arrange",
+        id: kind === "pdf" ? "pdf-organize" : "pptx-merge",
+        steps: edit,
+        indices: task.indices,
+        output: task.output,
+        ids: task.ids,
+      },
+      [item],
+      progress,
+    );
+  }
+
   async function image(
     task: Extract<Task, { engine: "image" }>,
     item: Item,
@@ -279,8 +373,11 @@ export async function runPlan(
             ? await image(task, group[0]!, runner)
             : task.engine === "arrange"
               ? await rearrange(task, group, report)
-              : await document(task.id, group, task.params, report);
+              : task.engine === "found"
+                ? await found(task, group[0]!, report)
+                : await document(task.id, group, task.params, report);
         signal?.throwIfAborted();
+        if (!made) return void results.set(task, group);
         results.set(task, await accept(task, made, group, stage));
       };
       const parallel =

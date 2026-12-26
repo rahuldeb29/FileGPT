@@ -1,0 +1,209 @@
+{
+  "note": [
+    "Eighth batch: 2026-12-24. Written after the first version of the rules for blank, repeated and titled pages, rows and tables, before their first run on it.",
+    "Written and labelled by the assistant that maintains the parser, so it is less independent than unseen7.",
+    "The first run is recorded in docs/LANGUAGE_EVALUATION.md. Never edit this file after the first run."
+  ],
+  "content8": [
+    {
+      "ws": "pdf",
+      "text": "get rid of any blank pages in here",
+      "want": "found thesis.pdf find=blank"
+    },
+    {
+      "ws": "pdf",
+      "text": "pls delet the emty pages",
+      "want": "found thesis.pdf find=blank"
+    },
+    {
+      "ws": "pdf",
+      "text": "there are some blank pages in this pdf, kindly remove them",
+      "want": "found thesis.pdf find=blank"
+    },
+    {
+      "ws": "pdf",
+      "text": "strip out empty pages and compress it under 2mb",
+      "want": "found thesis.pdf find=blank ; compress thesis.pdf kb=2048"
+    },
+    {
+      "ws": "pdf",
+      "text": "remove blank pages then convert to word",
+      "want": "found thesis.pdf find=blank ; convert thesis.pdf to=docx"
+    },
+    {
+      "ws": "pdf",
+      "text": "delete pages which are blank",
+      "want": "found thesis.pdf find=blank"
+    },
+    {
+      "ws": "pdf",
+      "text": "delete repeated pages",
+      "want": "found thesis.pdf find=duplicate"
+    },
+    {
+      "ws": "pdfs",
+      "text": "remove the blank pages from the appendix",
+      "want": "found appendix.pdf find=blank"
+    },
+    {
+      "ws": "pdfs3",
+      "text": "delete all empty pages from beta.pdf",
+      "want": "found beta.pdf find=blank"
+    },
+    {
+      "ws": "pdfs",
+      "text": "merge both and take out the blank pages",
+      "want": "merge contract-v2.pdf,appendix.pdf ; found * find=blank"
+    },
+    {
+      "ws": "deck",
+      "text": "drop the duplicate slides",
+      "want": "found pitch.pptx find=duplicate"
+    },
+    {
+      "ws": "deck",
+      "text": "remove blank slides from my ppt",
+      "want": "found pitch.pptx find=blank"
+    },
+    {
+      "ws": "deck",
+      "text": "this deck has repeated slides, delete them",
+      "want": "found pitch.pptx find=duplicate"
+    },
+    {
+      "ws": "deck",
+      "text": "shift the agenda slide to position 2",
+      "want": "found pitch.pptx find=titled title=agenda to=2"
+    },
+    {
+      "ws": "deck",
+      "text": "put the summary slide at the end",
+      "want": "found pitch.pptx find=titled title=summary to=15"
+    },
+    {
+      "ws": "deck",
+      "text": "move the team introduction slide to the beginning",
+      "want": "found pitch.pptx find=titled title=team~introduction to=1"
+    },
+    {
+      "ws": "deck",
+      "text": "delete the references slide",
+      "want": "found pitch.pptx find=titled title=references"
+    },
+    {
+      "ws": "deck",
+      "text": "move the slide titled \"Our Pricing\" before slide 4",
+      "want": "found pitch.pptx find=titled title=our~pricing to=4 as=before"
+    },
+    {
+      "ws": "deck",
+      "text": "remove the last slide",
+      "want": "remove pitch.pptx pages=15"
+    },
+    {
+      "ws": "deck",
+      "text": "take the q&a slide out",
+      "want": "found pitch.pptx find=titled title=q&a || ask"
+    },
+    {
+      "ws": "sheet",
+      "text": "delete blank rows",
+      "want": "rows budget.xlsx empty=true duplicates=false"
+    },
+    {
+      "ws": "sheet",
+      "text": "pls remove all the empty rows in this excel",
+      "want": "rows budget.xlsx empty=true duplicates=false"
+    },
+    {
+      "ws": "sheet",
+      "text": "get rid of repeated rows",
+      "want": "rows budget.xlsx empty=false duplicates=true"
+    },
+    {
+      "ws": "sheet",
+      "text": "clean up the duplicate entries in my excel sheet",
+      "want": "rows budget.xlsx empty=false duplicates=true || ask"
+    },
+    {
+      "ws": "sheet",
+      "text": "remove duplicates",
+      "want": "rows budget.xlsx empty=false duplicates=true"
+    },
+    {
+      "ws": "sheet",
+      "text": "remove empty rows and save as pdf",
+      "want": "rows budget.xlsx empty=true duplicates=false ; convert budget.xlsx to=pdf"
+    },
+    {
+      "ws": "sheet",
+      "text": "delete empty columns",
+      "want": "ask || no"
+    },
+    {
+      "ws": "csv",
+      "text": "remove blank rows from the csv",
+      "want": "rows people.csv empty=true duplicates=false"
+    },
+    {
+      "ws": "csv",
+      "text": "dedupe the rows",
+      "want": "rows people.csv empty=false duplicates=true || ask"
+    },
+    {
+      "ws": "csv",
+      "text": "delete empty and repeated lines",
+      "want": "rows people.csv empty=true duplicates=true"
+    },
+    {
+      "ws": "word",
+      "text": "remove empty rows",
+      "want": "ask || no"
+    },
+    {
+      "ws": "word",
+      "text": "delete the blank pages",
+      "want": "ask || no"
+    },
+    {
+      "ws": "pdf",
+      "text": "pull the tables out of this pdf",
+      "want": "pdf-to-excel thesis.pdf"
+    },
+    {
+      "ws": "pdf",
+      "text": "extract all tables into excel",
+      "want": "pdf-to-excel thesis.pdf"
+    },
+    {
+      "ws": "pdf",
+      "text": "convert this pdf to excel",
+      "want": "pdf-to-excel thesis.pdf || convert thesis.pdf to=xlsx"
+    },
+    {
+      "ws": "pdf",
+      "text": "i need the table from page 4 in excel",
+      "want": "pdf-to-excel thesis.pdf pages=4 || ask || no"
+    },
+    {
+      "ws": "pdf",
+      "text": "only shrink the pictures inside the pdf, dont touch the text",
+      "want": "compress thesis.pdf level=auto"
+    },
+    {
+      "ws": "word",
+      "text": "compress just the images in this document",
+      "want": "compress letter.docx level=auto"
+    },
+    {
+      "ws": "pdf",
+      "text": "delete all the pages",
+      "want": "ask || no"
+    },
+    {
+      "ws": "pdf",
+      "text": "delete the pages with pictures",
+      "want": "ask || no"
+    }
+  ]
+}

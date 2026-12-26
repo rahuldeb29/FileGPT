@@ -24,6 +24,6 @@ it.each(Object.entries(EXAMPLES))("%s is reached by its phrase", (id, e) => {
   if (reading.status !== "ready") return;
   const reached = compileWorkflow(files, reading.plan)
     .flatMap((stage) => stage.tasks)
-    .map((t) => (t.engine === "keep" ? "keep" : t.id));
+    .map((t) => ("id" in t ? t.id : t.engine));
   expect(reached).toContain(id);
 });

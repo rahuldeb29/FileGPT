@@ -7,9 +7,13 @@ export const nativeOps = [
       (o.runtime === "worker" && o.id !== "archive-extract") ||
       o.runtime === "media" ||
       o.runtime === "segmentation" ||
-      ["pdf-protect", "pdf-unlock", "pdf-to-word", "pdf-to-text"].includes(
-        o.id,
-      ),
+      [
+        "pdf-protect",
+        "pdf-unlock",
+        "pdf-to-word",
+        "pdf-to-text",
+        "pdf-to-excel",
+      ].includes(o.id),
   ).map((o) => ({
     id: o.id,
     name: o.name,

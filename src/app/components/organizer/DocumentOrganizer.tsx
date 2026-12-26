@@ -1065,7 +1065,7 @@ export function DocumentOrganizer({
           "flex flex-col gap-3 pb-28 lg:pb-0 " +
           (saveCommand
             ? ""
-            : "lg:mx-[calc((100%_-_min(1560px,100vw_-_3rem))/2)]")
+            : "lg:mx-[calc((100%_-_min(1560px,100vw_-_var(--side)_-_3rem))/2)]")
         }
         ref={rootRef}
         data-testid="organizer"
@@ -1266,7 +1266,7 @@ export function DocumentOrganizer({
 
         {/* Toolbar (compact on phones, with an overflow menu) and the phone selection bar
             stick together below the site header. */}
-        <div className="sticky top-16 z-30 flex flex-col gap-2">
+        <div className="sticky top-[calc(var(--bar)+0.5rem)] z-30 flex flex-col gap-2">
           <div
             role="toolbar"
             aria-label="Organizer tools"
@@ -1571,7 +1571,7 @@ export function DocumentOrganizer({
               </span>
             </button>
             <div
-              className={`lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:p-3 ${sourcesOpen ? "mt-3 lg:mt-0" : "hidden lg:block"}`}
+              className={`lg:sticky lg:top-16 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:p-3 ${sourcesOpen ? "mt-3 lg:mt-0" : "hidden lg:block"}`}
             >
               <SourcePanel
                 state={state}
@@ -1739,7 +1739,7 @@ export function DocumentOrganizer({
             aria-label="Export"
             data-testid="org-export-panel"
           >
-            <div className="lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:p-4">
+            <div className="lg:sticky lg:top-16 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto lg:p-4">
               <h3 className="mb-3 text-sm font-semibold text-ink">
                 {status ? "Export" : "Export settings"}
               </h3>
@@ -1752,7 +1752,7 @@ export function DocumentOrganizer({
 
         {/* Phone/tablet export bar. */}
         <div
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-lift backdrop-blur-sm lg:hidden"
+          className="fixed right-0 bottom-0 left-[var(--side)] z-30 border-t border-line bg-surface/95 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-lift backdrop-blur-sm lg:hidden"
           data-testid="org-mobile-bar"
         >
           <div className="mx-auto flex max-w-3xl items-center gap-3">

@@ -549,7 +549,7 @@ export function DocWorkbench({
         />
       </div>
 
-      <div className="document-controls min-w-0 rounded-2xl border border-line bg-surface p-4 sm:p-5 lg:sticky lg:top-20">
+      <div className="document-controls min-w-0 rounded-2xl border border-line bg-surface p-4 sm:p-5 lg:sticky lg:top-5">
         {phase.s === "done" && op ? (
           <ResultPanel
             op={op}

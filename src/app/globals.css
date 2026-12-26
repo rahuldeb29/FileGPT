@@ -535,13 +535,6 @@ main:has([data-testid="pdf-editor"])
 .home-studio:has([data-loaded="true"]) {
   padding-block: 1.25rem;
 }
-.home-studio:has([data-loaded="true"]) .home-heading {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 
 [data-testid="source-preview"] [data-testid="document-preview"] {
   max-width: 38rem;

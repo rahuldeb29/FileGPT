@@ -2,11 +2,13 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { Footer } from "./components/Footer";
 import { GlobalFileDrop } from "./components/GlobalFileDrop";
-import { Navbar } from "./components/Navbar";
+import { Sidebar } from "./components/Sidebar";
+import { SIDEBAR_SCRIPT } from "@/lib/sidebar";
 import "./globals.css";
 import "./workspace.css";
 import "./live.css";
 import "./studio.css";
+import "./shell.css";
 
 /** Self-hosted, so opening the page makes no request to a font service. Licence: fonts/OFL.txt. */
 const mona = localFont({
@@ -41,18 +43,22 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${mona.variable} antialiased`}
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script
+          dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + SIDEBAR_SCRIPT }}
+        />
       </head>
-      <body className="flex min-h-dvh flex-col">
+      <body className="app-shell">
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-ink focus:px-4 focus:py-2 focus:text-paper"
         >
           Skip to content
         </a>
-        <Navbar />
-        <div className="flex-1">{children}</div>
-        <Footer />
+        <Sidebar />
+        <div className="app-main">
+          <div className="flex-1">{children}</div>
+          <Footer />
+        </div>
         <GlobalFileDrop />
       </body>
     </html>

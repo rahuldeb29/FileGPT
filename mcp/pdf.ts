@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { parsePages } from "@/core/docs/pages";
 import { validateOutputs, type RunInput } from "@/engines/run";
 import { stem, type EngineOutput } from "@/engines/types";
+import { pdfTables } from "@/engines/pdfTables";
 import { pdfWord } from "@/engines/pdfWord";
 import { pdfSupport } from "@/lib/pdfSupport";
 /** PDF.js's own files, read from disk. Its reader needs a newer Node than this server does. */
@@ -53,6 +54,16 @@ export async function readPdf(
             new Uint8Array(await readFile(join(process.cwd(), "public", path))),
         },
       );
+    else if (id === "pdf-to-excel")
+      file = (
+        await pdfTables(
+          input,
+          doc,
+          indices,
+          () => {},
+          new AbortController().signal,
+        )
+      ).file;
     else {
       const lines = [];
       for (const i of indices) {

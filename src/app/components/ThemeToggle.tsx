@@ -13,7 +13,14 @@ const subscribe = (cb: () => void) => {
 };
 
 /** Light/dark switch. The initial class is set before paint by the script in layout.tsx. */
-export function ThemeToggle({ className = "" }: { className?: string }) {
+export function ThemeToggle({
+  className = "forge-icon",
+  label,
+}: {
+  className?: string;
+  /** Text beside the icon. */
+  label?: string;
+}) {
   const dark = useSyncExternalStore(
     subscribe,
     () => document.documentElement.classList.contains("dark"),
@@ -34,11 +41,18 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       onClick={toggle}
       aria-pressed={dark}
       aria-label="Dark theme"
-      title={dark ? "Switch to light mode" : "Switch to dark mode"}
+      title={
+        label
+          ? undefined
+          : dark
+            ? "Switch to light mode"
+            : "Switch to dark mode"
+      }
       data-testid="theme-toggle"
-      className={"forge-icon " + className}
+      className={className}
     >
       {dark ? <SunIcon size={18} /> : <MoonIcon size={18} />}
+      {label && <span>{label}</span>}
     </button>
   );
 }

@@ -1,7 +1,7 @@
 # FileGPT
 
 FileGPT processes documents, images, audio, video, archives and data in your browser.
-Choose from [71 operations](docs/CAPABILITIES.md) or describe a workflow in English.
+Choose from [73 operations](docs/CAPABILITIES.md) or describe a workflow in English.
 The local parser supports 65 operations and shows the steps it understands. The remaining
 six need direct interaction. You can review a result, change it with a follow-up and
 download the file. The optional MCP server runs separately.

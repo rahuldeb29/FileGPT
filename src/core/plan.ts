@@ -93,6 +93,18 @@ const step = z.discriminatedUnion("op", [
     end: position.optional(),
     ...on,
   }),
+  /**
+   * Pages or slides known by what is on them. Which ones they are is read from the file when the
+   * step runs. Without `to` they are removed.
+   */
+  z.strictObject({
+    op: z.literal("found"),
+    find: z.enum(["blank", "duplicate", "titled"]),
+    title: z.string().min(1).max(120).optional(),
+    as: z.enum(["to", "before", "after"]).optional(),
+    to: position.optional(),
+    ...on,
+  }),
   z.strictObject({
     op: z.literal("blank"),
     count: z.number().int().min(1).max(50).default(1),

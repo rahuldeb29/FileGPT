@@ -1,618 +1,564 @@
-# Graph Report - FileForge  (2026-12-23)
+# Graph Report - FileForge  (2026-12-24)
 
 ## Corpus Check
-- 401 files · ~337,295 words
+- 409 files · ~349,094 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 45 file(s) not represented in the graph (top: .ttf 26, .otf 7, .log 7)
 
 ## Summary
-- 3191 nodes · 9502 edges · 118 communities (107 shown, 11 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 401 edges (avg confidence: 0.86)
-- Token cost: 206,258 input · 0 output
+- 3270 nodes · 9709 edges · 108 communities (95 shown, 13 thin omitted)
+- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 417 edges (avg confidence: 0.86)
+- Token cost: 96,143 input · 0 output
 
 ## Community Hubs (Navigation)
-- Live Workspace and Layers
-- Language Interpreter World
+- Word Layout and Scan Reconstruction
+- Home and Live Workspace
 - PDF Engine
-- Assistant Workflow Runner
-- Navigation and Search
-- Workbench and Command Bar
-- File Signatures and Validation
-- Home Workspace
-- Word Page Layout Engine
-- PowerPoint Preview Parser
-- Plan Interpretation and Revision
-- Archive Engine
-- Document Job Engine
-- PDF Text Editing
-- Scanned PDF to Word
-- Document Workbench
-- Office Package Merging
-- PDF to Word Engine
-- Image Worker Client
-- Package Dependencies
-- Operation Configuration and Registry
-- Word Fidelity Python Scripts
-- Language Evaluation
-- Vocabulary Reader and Rewording
-- Spreadsheet and Data Engines
-- Organizer Adapters and State
-- Language Model Scoring
-- Browser Test Suite
-- Compression Controls UI
-- Image Codecs and Runners
-- File Drop Tracking
-- Catalog and Tool Pages
-- PDF Page Reading for Word
-- Word Run Writer
-- Development Dependencies
-- Organizer State and Export
-- PDF Structure and Security
-- MCP Office and Jobs
+- Language Interpreter World
+- Image Job Client and Errors
+- Navigation, Search and Icons
+- Language Evaluation and Scoring
+- Office Package Merge and Compression
 - File Kinds and Engine Checks
-- Document Organizer
-- Package Scripts
-- Reliability Test Fixtures
-- Document Organizer UI
-- Image Size Estimates
-- Tool Grid and History
+- PDF Text Editing
+- Document Job Engine
+- PowerPoint Preview Parser
+- Word Page Layout and Tables
+- Workbench and Configuration Panel
+- Catalog and Tool Pages
+- PDF to Word Engine
+- Document Workbench
+- Word Fidelity Python Scripts
+- Command Bar and File Ingest
+- Archive Engine and Job Failures
+- Word Shapes and Page Writer
 - Organizer Dialogs and Thumbnails
-- Placement and Amount Grammar
-- Verb Command Grammar
-- MCP Server
-- PDF Editor and Icons
-- Parser Core
-- Word Scan Content
-- Estimate Worker
-- Word Document Assembly
-- Word Table Detection
-- Word Shapes and Drawings
-- TypeScript Config
-- Organizer Thumbnails and Sources
-- Word Benchmark Harness
+- Document Organizer UI
+- Package Dependencies
+- Tool Status and Architecture Docs
+- Reliability Test Fixtures
+- Plan Interpretation and Revision
+- Document and Image Comparison
+- Document Worker and Encode Pool
 - Language Lexicon and Tokens
-- Organizer Browser Tests
-- Media Transcoding
-- Compression Benchmark Scripts
-- Word Fidelity Scoring
-- Product Principles and Positioning
-- Agent Notes and Decisions
-- Document Worker
-- Office Compression
-- Word Layout Reconstruction
-- PDF to Word Objects
-- PDF Organizer Adapter
-- Background Removal
-- Image Encode Pool
-- Word Document Writer
-- PDF and Word Pair View
-- Request Revision
-- Word Font Matching
-- Local Word Recognition Harness
+- Estimate Worker and Target Size
+- Compression Controls UI
+- Assistant Plan Runner
+- Workflow Compiler and Descriptions
+- Image Codecs and Runners
+- Organizer State and Commands
+- File Signatures and Dimensions
+- Word Document Assembly
+- Document Organizer Actions
+- Package Scripts
+- Placement and Amount Grammar
+- PDF Page Reading for Word
+- Browser Test Suite
+- Plan Model and Layers
+- Parser Core
+- Word Run Writer
 - Design System Direction
-- Tool Status and MCP Docs
-- Capability Matrix
-- Document and Media Preview
-- Compression Levels and Search
-- Word Page Writer
-- Journey and Layout Tests
-- Delivery Task Log
-- Measured Output Rules
-- Document Fixtures and Live Tests
+- Word Benchmark Harness
+- Image Size Estimates
+- Word Font Matching
+- Product Principles and Positioning
+- Development Dependencies
+- MCP Server
+- Word Fidelity Scoring
 - Request Reader Tokens
-- Release QA and Model Evaluation
-- Office Printing
-- Target Size Search
-- Architecture and Operations Docs
-- Font Licences and Families
-- Image Compare Stage
-- Typography Tests
-- Web Performance Benchmark
+- TypeScript Config
+- Architecture Decision Records
 - Document Journey Tests
-- PDF-to-Word Engine Alternatives
-- MCP Widget
-- Codec and Compression Evidence
-- Word Conversion Verification
-- Inline Workspace Test Helper
+- Data and CSV Engine
+- Organizer Browser Tests
+- Agent Notes and Operations Docs
+- Capability Matrix
+- Language Evaluation Docs and Web Benchmark
+- Compression Benchmark Scripts
+- Office Printing
+- Media Benchmarks and Asset Scripts
+- Document Operation Definitions
+- Vocabulary Reader and Rewording
+- Organizer Adapters and Slide View
+- MCP Widget and Live Tests
+- Word Scan Content
+- Media Transcoding
+- Image Worker and PDF Security
+- Verb Command Grammar
+- PDF Organizer Adapter
+- PDF Image Decoding
+- Operation Parameter Forms
+- Spreadsheet Engine
+- Workspace Attachments
+- Background Removal Model
+- Operation Registry
+- Document Fixture Generator
+- Organizer Page Plan
+- MCP Integration Page
+- Layer Playback
+- Typography Tests
+- Background Removal
+- Font Licences and Families
+- Thumbnail Handlers
+- Inline Workspace Handle
+- Word Line Joining
 - Media Worker
 - Image Fixture Generator
-- Codec and Media Benchmarks
-- OOXML Package Types
-- Organizer Adapter Lifecycle
-- Word Document Viewer
-- Word Score Script
+- Organizer Order Motion
+- ExcelJS and Delivery Notes
+- OCR Recognition
+- PDF Target Size Aim
+- PDF Word Paragraph Output
+- Word Preview Positioning
+- Office Image Codec
 - FFmpeg Type Declarations
 
 ## God Nodes (most connected - your core abstractions)
 1. `jobError()` - 99 edges
 2. `JobFailure` - 90 edges
 3. `DocumentOrganizer()` - 80 edges
-4. `formatBytes()` - 71 edges
+4. `formatBytes()` - 72 edges
 5. `stem()` - 66 edges
-6. `pdf-lib` - 56 edges
-7. `World` - 56 edges
+6. `World` - 57 edges
+7. `pdf-lib` - 56 edges
 8. `react` - 48 edges
 9. `Trouble` - 47 edges
-10. `HomeWorkspace()` - 44 edges
+10. `HomeWorkspace()` - 45 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Tool index` --conceptually_related_to--> `ToolGrid()`  [INFERRED]
   DESIGN.md → src/app/components/ToolGrid.tsx
-- `LaTeX résumé fixture (fixtures-resume.pdf)` --conceptually_related_to--> `Latin Modern font family`  [INFERRED]
-  tests/fixtures-resume.pdf → public/latin-modern/README-Latin-Modern.TXT
+- `PDF conversion and compression verification` --references--> `LaTeX résumé fixture (fixtures-resume.pdf)`  [INFERRED]
+  TASKS.md → tests/fixtures-resume.pdf
 - `Swatches` --conceptually_related_to--> `CategoryFilter()`  [INFERRED]
   DESIGN.md → src/app/components/CategoryFilter.tsx
+- `Detect, then suggest` --rationale_for--> `OperationSelector()`  [INFERRED]
+  DESIGN.md → src/app/components/OperationSelector.tsx
 - `Drop zone comes first` --rationale_for--> `UniversalDropzone()`  [INFERRED]
   DESIGN.md → src/app/components/UniversalDropzone.tsx
-- `Page/slide organizer layout` --references--> `DocumentOrganizer()`  [EXTRACTED]
-  DESIGN.md → src/app/components/organizer/DocumentOrganizer.tsx
 
 ## Import Cycles
 - 3-file cycle: `src/app/components/DocWorkbench.tsx -> src/app/components/organizer/DocumentOrganizer.tsx -> src/app/components/organizer/ExportPanel.tsx -> src/app/components/DocWorkbench.tsx`
 
 ## Hyperedges (group relationships)
+- **First-run language evaluation sets** — docs_language_evaluation_unseen4, docs_language_evaluation_unseen5, docs_language_evaluation_unseen6, docs_language_evaluation_unseen7, docs_language_evaluation_first_run_rule, docs_language_evaluation_regression_scores [EXTRACTED 1.00]
 - **Swatch book visual system** — design_field, design_sheet, design_swatches, design_file_fan, design_tool_index, design_file_type_colours [EXTRACTED 1.00]
+- **Maintained WASM codec strategy** — docs_decisions_adr_004, docs_decisions_adr_005, docs_decisions_rust_wasm_review, docs_decisions_mozjpeg_scan_search, docs_decisions_fewer_encoding_passes, src_worker_codecs [INFERRED 0.85]
 - **PDF to Word fidelity measurement** — tasks_word_fidelity_review, tasks_word_measurement_protocol, tasks_alternative_word_engines, tool_status_word_export_modes, tool_status_word_local_validation [INFERRED 0.85]
 - **Validated, measured output as a trust guarantee** — claude_real_processing_only, design_no_fabricated_numbers, docs_decisions_adr_008, supported_formats_safety, docs_architecture_document_operations [INFERRED 0.85]
 - **Ask instead of running a half-understood request** — claude_no_partial_requests, product_half_understood_request_asks, tool_status_typed_instructions, docs_local_model_evaluation_deterministic_parser [INFERRED 0.95]
 
-## Communities (118 total, 11 thin omitted)
+## Communities (108 total, 13 thin omitted)
 
-### Community 0 - "Live Workspace and Layers"
-Cohesion: 0.06
-Nodes (58): Ready, describe(), Edited, LiveWorkspace, nextStamp(), Confirmation, drafts, LiveWorkspace() (+50 more)
+### Community 0 - "Word Layout and Scan Reconstruction"
+Cohesion: 0.05
+Nodes (66): Box, Run, Options, contains(), detectGrids(), detectRules(), isLine(), estimateTilt() (+58 more)
 
-### Community 1 - "Language Interpreter World"
-Cohesion: 0.13
-Nodes (20): Ask, picture(), span(), spec(), World, can(), mergeable(), put() (+12 more)
+### Community 1 - "Home and Live Workspace"
+Cohesion: 0.05
+Nodes (70): Ready, FilePreview(), artifactId(), blank, describe(), DocumentTool, Edited, empty (+62 more)
 
 ### Community 2 - "PDF Engine"
 Cohesion: 0.06
-Nodes (63): addPageNumbers(), addWatermark(), bitsPerPixel(), buildFromDocs(), buildFromPlan(), compressOnce(), compressPdf(), adjust() (+55 more)
+Nodes (65): Page/slide organizer: state is the export plan, parsePages(), inParallel(), addPageNumbers(), addWatermark(), bitsPerPixel(), buildFromDocs(), buildFromPlan() (+57 more)
 
-### Community 3 - "Assistant Workflow Runner"
+### Community 3 - "Language Interpreter World"
+Cohesion: 0.13
+Nodes (20): Ask, picture(), span(), spec(), World, can(), mergeable(), put() (+12 more)
+
+### Community 4 - "Image Job Client and Errors"
 Cohesion: 0.07
-Nodes (51): dominantColor(), name(), isImageFormat(), opAcceptsFiles(), describePlan(), describeStep(), pages(), names() (+43 more)
+Nodes (41): Image job data flow, Worker protocol v1, WorkbenchProps, WorkbenchState, isJobError(), JobError, JobErrorCode, JobProgress (+33 more)
 
-### Community 4 - "Navigation and Search"
-Cohesion: 0.08
-Nodes (43): Component inventory, AVAILABLE_TOOLS, POPULAR_TOOLS, FileGptLogo(), FileQueue(), AnvilMark(), ArrowLeftIcon(), ArrowRightIcon() (+35 more)
-
-### Community 5 - "Workbench and Command Bar"
+### Community 5 - "Navigation, Search and Icons"
 Cohesion: 0.06
-Nodes (37): Page(), categoryForFile(), Assistant(), saveCommand(), CommandBar(), submit(), completions(), compressInput() (+29 more)
+Nodes (49): nextConfig, next, categoryLabel(), searchTools(), FileGptLogo(), FileQueue(), Footer(), HashLink() (+41 more)
 
-### Community 6 - "File Signatures and Validation"
+### Community 6 - "Language Evaluation and Scoring"
+Cohesion: 0.05
+Nodes (56): asked, groups, abstain(), baseline, [baselinePath, rewritePath, jsonPath], { human3: cases }, hybrid, json (+48 more)
+
+### Community 7 - "Office Package Merge and Compression"
+Cohesion: 0.10
+Nodes (66): makeDecks(), text(), CompressLevel, addBlankSlide(), blankLayout(), cleanOffice(), CopyCtx, copyPart() (+58 more)
+
+### Community 8 - "File Kinds and Engine Checks"
+Cohesion: 0.06
+Nodes (42): media(), officePdf(), printSettings, nodePlatform, fflate, vitest, fx(), kb() (+34 more)
+
+### Community 9 - "PDF Text Editing"
+Cohesion: 0.06
+Nodes (53): @pdf-lib/fontkit@1.1.1, @pdf-lib/fontkit, test(), LayersIcon(), RedoIcon(), UndoIcon(), modes, PdfEditor() (+45 more)
+
+### Community 10 - "Document Job Engine"
 Cohesion: 0.08
-Nodes (46): Image job data flow, allPixelImages(), Loaded, useWorkbench(), WorkbenchState, DetectedFile, DetectionWarning, DetectionWarningCode (+38 more)
+Nodes (48): ValidationReport, DocOp, docOp(), clearArea(), overlaps(), documentCompression(), EXPECTED, RunInput (+40 more)
 
-### Community 7 - "Home Workspace"
-Cohesion: 0.07
-Nodes (50): Attachments(), FileThumbnail(), OfficeThumb, PdfPreview, Preview, Slide, Thumb(), DocItem (+42 more)
-
-### Community 8 - "Word Page Layout Engine"
-Cohesion: 0.08
-Nodes (48): Align, attachRules(), columnSplit(), Context, flow(), flush(), heal(), independent() (+40 more)
-
-### Community 9 - "PowerPoint Preview Parser"
-Cohesion: 0.12
-Nodes (52): all(), at(), background(), Box, buildPptxPreview(), child(), collectText(), colorOf() (+44 more)
-
-### Community 10 - "Plan Interpretation and Revision"
-Cohesion: 0.07
-Nodes (38): vitest, NOTHING, Run, parseCommand(), ACTS(), contradiction(), corrected(), named() (+30 more)
-
-### Community 11 - "Archive Engine"
+### Community 11 - "PowerPoint Preview Parser"
 Cohesion: 0.09
-Nodes (42): readPdf(), jobError(), JobFailure, invalid(), parsePages(), parseRanges(), checkZipBounds(), createZip() (+34 more)
+Nodes (60): all(), at(), background(), Box, buildPptxPreview(), child(), collectText(), colorOf() (+52 more)
 
-### Community 12 - "Document Job Engine"
-Cohesion: 0.11
-Nodes (38): JobError, JobErrorCode, JobStats, ValidationCheck, ValidationReport, DocOp, docOp(), EXPECTED (+30 more)
+### Community 12 - "Word Page Layout and Tables"
+Cohesion: 0.07
+Nodes (55): Align, attachRules(), columnSplit(), Context, flow(), flush(), heal(), independent() (+47 more)
 
-### Community 13 - "PDF Text Editing"
+### Community 13 - "Workbench and Configuration Panel"
+Cohesion: 0.07
+Nodes (46): Component inventory, Document workspace layout, categoryForFile(), PLANNED_TOOLS, toolForOperation(), compressInput(), CompressionOptions(), choose() (+38 more)
+
+### Community 14 - "Catalog and Tool Pages"
+Cohesion: 0.07
+Nodes (51): ALL_TOOLS, AVAILABLE_TOOLS, AvailableBase, AvailableTool, CatalogTool, CATEGORIES, DOC_TOOLS, DocTool (+43 more)
+
+### Community 15 - "PDF to Word Engine"
 Cohesion: 0.08
-Nodes (42): @pdf-lib/fontkit@1.1.1, @pdf-lib/fontkit, test(), frame(), PdfInline(), block, Edit, editable() (+34 more)
+Nodes (39): readPdf(), pdf-lib, pdfjs-dist, main(), test(), test(), main(), layerWriter() (+31 more)
 
-### Community 14 - "Scanned PDF to Word"
+### Community 16 - "Document Workbench"
+Cohesion: 0.07
+Nodes (46): toolForDocOp(), Box, CropPanel(), DocProgress(), DocumentPreview, DocWorkbench(), backToSettings(), clearUrls() (+38 more)
+
+### Community 17 - "Word Fidelity Python Scripts"
+Cohesion: 0.05
+Nodes (16): docx(), gray(), match(), norm(), overlap(), pictures(), visual(), words() (+8 more)
+
+### Community 18 - "Command Bar and File Ingest"
+Cohesion: 0.07
+Nodes (31): Single file ingestion path, Page(), Assistant(), saveCommand(), CommandBar(), completions(), NOTHING, Run (+23 more)
+
+### Community 19 - "Archive Engine and Job Failures"
 Cohesion: 0.09
-Nodes (34): tesseract.js, Run, Analysis, Options, detectGrids(), detectRules(), isLine(), estimateTilt() (+26 more)
+Nodes (42): jobError(), JobFailure, invalid(), parseRanges(), checkZipBounds(), createZip(), extractArchive(), extractZipEntries() (+34 more)
 
-### Community 15 - "Document Workbench"
-Cohesion: 0.08
-Nodes (37): Document workspace layout, Page/slide organizer layout, toolForDocOp(), Box, CropPanel(), DocumentPreview, DocWorkbench(), backToSettings() (+29 more)
-
-### Community 16 - "Office Package Merging"
-Cohesion: 0.17
-Nodes (42): makeDecks(), addBlankSlide(), blankLayout(), bodyParts(), cleanOffice(), copyPart(), docxText(), emuToCm() (+34 more)
-
-### Community 17 - "PDF to Word Engine"
+### Community 20 - "Word Shapes and Page Writer"
 Cohesion: 0.10
-Nodes (26): Document operation pipeline, nodePlatform, qpdf(), processFiles(), pdfjs-dist, main(), main(), test() (+18 more)
+Nodes (33): ColumnsNode, Line, Node, Image, anchored(), emu(), geometry(), point() (+25 more)
 
-### Community 18 - "Image Worker Client"
-Cohesion: 0.08
-Nodes (21): Worker protocol v1, Per-job Node process and limits, JobProgress, JobRequest, JobResult, isWorkerRequest(), isWorkerResponse(), PROTOCOL_VERSION (+13 more)
+### Community 21 - "Organizer Dialogs and Thumbnails"
+Cohesion: 0.13
+Nodes (44): @dnd-kit/sortable, itemLabel(), useOrg(), cap(), ImportDialog(), LargePreview(), MoveDialog(), PreviewDialog() (+36 more)
 
-### Community 19 - "Package Dependencies"
-Cohesion: 0.06
-Nodes (46): dependencies, @dnd-kit/core@^6.3.1, @dnd-kit/sortable@^10.0.0, @dnd-kit/utilities@^3.2.2, docx-preview@^0.4.1, exceljs@^4.4.0, fast-xml-parser@^5.12.1, @ffmpeg/core@^0.12.10 (+38 more)
-
-### Community 20 - "Operation Configuration and Registry"
-Cohesion: 0.10
-Nodes (28): Two operation registries, toolForOperation(), CompressionOptions(), choose(), ConfigurationPanel(), ConfigurationPanelProps, PresetOption(), presetPatch() (+20 more)
-
-### Community 21 - "Word Fidelity Python Scripts"
-Cohesion: 0.06
-Nodes (8): docx(), gray(), match(), norm(), overlap(), pictures(), visual(), words()
-
-### Community 22 - "Language Evaluation"
-Cohesion: 0.10
-Nodes (34): Context, artifacts(), blank(), canon(), add(), label(), expected(), Op (+26 more)
-
-### Community 23 - "Vocabulary Reader and Rewording"
+### Community 22 - "Document Organizer UI"
 Cohesion: 0.07
-Nodes (34): Change, clauses(), RULES, AUDIO, CANNOT, COLORS, COMMON, correct() (+26 more)
+Nodes (34): OrganizerContext, OrgCtx, PendingImport, Cols, COLS, Dialog, Dims, doRedo() (+26 more)
 
-### Community 24 - "Spreadsheet and Data Engines"
-Cohesion: 0.15
-Nodes (37): cleanCsv(), columnsOf(), csvToJson(), delimitedConvert(), enc(), fail(), flatten(), formatJson() (+29 more)
+### Community 23 - "Package Dependencies"
+Cohesion: 0.06
+Nodes (45): dependencies, @dnd-kit/core@^6.3.1, @dnd-kit/sortable@^10.0.0, @dnd-kit/utilities@^3.2.2, docx-preview@^0.4.1, fast-xml-parser@^5.12.1, fflate@^0.8.4, @ffmpeg/core@^0.12.10 (+37 more)
 
-### Community 25 - "Organizer Adapters and State"
-Cohesion: 0.08
-Nodes (25): Page/slide organizer: state is the export plan, OrganizerContext, CLIP, ExportPlan, PAGE_SIZES, PdfPlanEntry, PptxPlanEntry, BlankSpec (+17 more)
-
-### Community 26 - "Language Model Scoring"
+### Community 24 - "Tool Status and Architecture Docs"
 Cohesion: 0.07
-Nodes (30): 95% goal on clear supported requests (not met), Corrections and partial undo, Known language gaps, Request reading speed (median 9.9 ms to 2.3 ms), Regression scores after fixing, Remarks joined to their request, unseen4 evaluation set (107 requests, 67.3% exact), unseen5 evaluation set (67 requests, 73.1% exact) (+22 more)
+Nodes (38): Codec comparison, Before/after engine benchmarks, Four reported requests (A, B, C, D), Third-party distribution and licence notes, Extension points, Local Tesseract OCR, FFmpeg media worker, PDF content-stream editing (+30 more)
 
-### Community 27 - "Browser Test Suite"
+### Community 25 - "Reliability Test Fixtures"
 Cohesion: 0.08
-Nodes (12): pdf-lib@^1.17.1, pdf-lib, @playwright/test, sharp, raw, main(), DOCS, FIX (+4 more)
+Nodes (30): [base = "http://127.0.0.1:3200", out = "shots", only = ""], file(), main(), run(), rows, Up, bases, main() (+22 more)
 
-### Community 28 - "Compression Controls UI"
+### Community 26 - "Plan Interpretation and Revision"
+Cohesion: 0.08
+Nodes (32): submit(), ACTS(), Context, contradiction(), corrected(), named(), DOCS, interpret() (+24 more)
+
+### Community 27 - "Document and Image Comparison"
+Cohesion: 0.09
+Nodes (28): react, CompareSlider(), CutoutCompare(), Content(), DocumentPreview(), OfficeThumb(), Pages(), PdfFileCanvas (+20 more)
+
+### Community 28 - "Document Worker and Encode Pool"
+Cohesion: 0.08
+Nodes (34): mosaicSquares(), sampleCell(), browserQpdf(), abort(), finish(), EncodeOptions, bitmap(), decoded() (+26 more)
+
+### Community 29 - "Language Lexicon and Tokens"
+Cohesion: 0.08
+Nodes (35): AUDIO, CANNOT, COMMON, correct(), distance(), IMAGE_KINDS, known(), letters() (+27 more)
+
+### Community 30 - "Estimate Worker and Target Size"
+Cohesion: 0.08
+Nodes (34): Compression presets, Compression estimates from trial encodes, extrapolateFromTiles(), sampleTiles(), trimSquares(), Effort, EncodeAttempt, LOSSLESS_QUALITY (+26 more)
+
+### Community 31 - "Compression Controls UI"
 Cohesion: 0.10
 Nodes (31): CompressionEffort(), ImageCompressControls(), LOSSY, ModeSwitch(), QualitySlider(), RangeRow(), segClass(), SelectRow() (+23 more)
 
-### Community 29 - "Image Codecs and Runners"
+### Community 32 - "Assistant Plan Runner"
 Cohesion: 0.09
-Nodes (31): mosaic(), IMAGE_FORMATS, JobStage, compressTarget, compressTargetParams, computeResize(), convertJpeg, convertJpegParams (+23 more)
+Nodes (29): dominantColor(), name(), arrange(), pdfPlan(), pptxPlan(), sequence(), deckOf(), measured() (+21 more)
 
-### Community 30 - "File Drop Tracking"
-Cohesion: 0.10
-Nodes (21): Single file ingestion path, Footer(), GlobalFileDrop(), HashLink(), UploadIcon(), SHEETS, UniversalDropzone(), UniversalDropzoneProps (+13 more)
+### Community 33 - "Workflow Compiler and Descriptions"
+Cohesion: 0.11
+Nodes (30): isImageFormat(), opAcceptsFiles(), describePlan(), describeStep(), pages(), names(), nth(), sizeText() (+22 more)
 
-### Community 31 - "Catalog and Tool Pages"
-Cohesion: 0.10
-Nodes (29): nextConfig, next, AvailableBase, AvailableTool, CatalogTool, categoryLabel(), DOC_TOOLS, DocTool (+21 more)
+### Community 34 - "Image Codecs and Runners"
+Cohesion: 0.09
+Nodes (31): opened(), zod, mosaic(), JobStage, compressTarget, compressTargetParams, computeResize(), convertJpegParams (+23 more)
 
-### Community 32 - "PDF Page Reading for Word"
-Cohesion: 0.10
-Nodes (28): readableFont(), along(), at(), bounds(), capitals, Char, convert(), follows() (+20 more)
-
-### Community 33 - "Word Run Writer"
+### Community 35 - "Organizer State and Commands"
 Cohesion: 0.12
-Nodes (24): naturalWidth(), Target, Line, Node, Para, Word, addText(), Area (+16 more)
+Nodes (30): organize(), originals(), addSource(), clamp(), dropPosition(), duplicateItems(), inOrder(), insertItems() (+22 more)
 
-### Community 34 - "Development Dependencies"
-Cohesion: 0.06
-Nodes (31): eslintConfig, devDependencies, eslint@^10, eslint-config-next@16.5.1, @playwright/test@^1.65.2, prettier@^3.10.2, sharp@^0.35.6, tailwindcss@4.3.3 (+23 more)
-
-### Community 35 - "Organizer State and Export"
+### Community 36 - "File Signatures and Dimensions"
 Cohesion: 0.12
-Nodes (31): doRedo(), doUndo(), addSource(), clamp(), dropPosition(), duplicateItems(), inOrder(), insertItems() (+23 more)
+Nodes (28): DetectionWarning, DetectionWarningCode, Dimensions, FileKind, FormatInfo, IMAGE_FORMATS, detectBlob(), detectFile() (+20 more)
 
-### Community 36 - "PDF Structure and Security"
+### Community 37 - "Word Document Assembly"
 Cohesion: 0.09
-Nodes (28): UCategory, COMPRESS_PRESETS, compressFields(), compressParams(), CompressPreset, DocGlyph, DocIntent, IMAGES (+20 more)
+Nodes (25): buildDocument(), closing(), BuildOptions, commonLook(), fingerprint(), Media, sectionXml(), stylesXml() (+17 more)
 
-### Community 37 - "MCP Office and Jobs"
-Cohesion: 0.10
-Nodes (13): fileName, image(), jobs, Result, Status, officePdf(), printSettings, Request (+5 more)
+### Community 38 - "Document Organizer Actions"
+Cohesion: 0.16
+Nodes (28): Page/slide organizer layout, cap(), DocumentOrganizer(), apply(), backToOrganizer(), clearUrls(), doDelete(), doDuplicate() (+20 more)
 
-### Community 38 - "File Kinds and Engine Checks"
-Cohesion: 0.09
-Nodes (22): fx(), kb(), main(), platform, fx(), jobs, main(), none (+14 more)
-
-### Community 39 - "Document Organizer"
-Cohesion: 0.15
-Nodes (29): cap(), DocumentOrganizer(), apply(), backToOrganizer(), clearUrls(), doDelete(), doDuplicate(), doInsertBlank() (+21 more)
-
-### Community 40 - "Package Scripts"
+### Community 39 - "Package Scripts"
 Cohesion: 0.06
 Nodes (33): scripts, assets, bench:docs, build, dev, fixtures, fixtures:docs, fixtures:media (+25 more)
 
-### Community 41 - "Reliability Test Fixtures"
-Cohesion: 0.11
-Nodes (21): main(), median(), ms(), ready(), layout(), REPORTED, Upload, ascii85() (+13 more)
-
-### Community 42 - "Document Organizer UI"
-Cohesion: 0.09
-Nodes (26): react, DocProgress(), OrgCtx, PendingImport, Cols, COLS, Dialog, Dims (+18 more)
-
-### Community 43 - "Image Size Estimates"
-Cohesion: 0.12
-Nodes (19): CompressPreview(), CompressInput, curveKey(), EstimateSettings, ImageEstimate, probeKey(), ProbeView, useImageEstimate() (+11 more)
-
-### Community 44 - "Tool Grid and History"
-Cohesion: 0.13
-Nodes (26): ALL_TOOLS, CATEGORIES, FileCategory, searchTools(), CategoryFilter(), CategoryValue, SearchIcon(), StarIcon() (+18 more)
-
-### Community 45 - "Organizer Dialogs and Thumbnails"
-Cohesion: 0.14
-Nodes (28): itemLabel(), useOrg(), BlankPageDialog(), submit(), cap(), ImportDialog(), LargePreview(), MoveDialog() (+20 more)
-
-### Community 46 - "Placement and Amount Grammar"
+### Community 40 - "Placement and Amount Grammar"
 Cohesion: 0.20
-Nodes (23): amount(), anchor(), anchorAt(), bareSpot(), become(), becomes(), copy(), crop() (+15 more)
+Nodes (25): amount(), anchor(), anchorAt(), bareSpot(), become(), copy(), crop(), docNoun() (+17 more)
 
-### Community 47 - "Verb Command Grammar"
-Cohesion: 0.19
-Nodes (25): byVerb(), command(), compress(), destination(), ends(), everyFile(), flip(), from() (+17 more)
-
-### Community 48 - "MCP Server"
-Cohesion: 0.10
-Nodes (23): lookup(), start(), cancel(), finish(), stop(), aliases, connect(), descriptions (+15 more)
-
-### Community 49 - "PDF Editor and Icons"
-Cohesion: 0.14
-Nodes (23): base(), ChevronLeftIcon(), ChevronRightIcon(), CloseIcon(), GridIcon(), LayersIcon(), P, RedoIcon() (+15 more)
-
-### Community 50 - "Parser Core"
-Cohesion: 0.08
-Nodes (27): ANCHOR_PHRASES, anchorOf(), ANCHORS, BELONGS, Body, clean(), CLOCK, constraint() (+19 more)
-
-### Community 51 - "Word Scan Content"
-Cohesion: 0.13
-Nodes (23): standardWidth(), rectangle(), boldWords(), thickness(), ems(), Family, familyOf(), italicWords() (+15 more)
-
-### Community 52 - "Estimate Worker"
-Cohesion: 0.13
-Nodes (24): Compression presets, Compression estimates from trial encodes, extrapolateFromTiles(), sampleTiles(), searchBudget(), ctx2d(), detectAlpha(), encodeSize() (+16 more)
-
-### Community 53 - "Word Document Assembly"
+### Community 41 - "PDF Page Reading for Word"
 Cohesion: 0.11
-Nodes (14): addType(), buildDocument(), closing(), BuildOptions, commonLook(), fingerprint(), sectionXml(), stylesXml() (+6 more)
+Nodes (26): readableFont(), along(), at(), bounds(), Box, capitals, Char, convert() (+18 more)
 
-### Community 54 - "Word Table Detection"
-Cohesion: 0.12
-Nodes (23): Frag, Rule, alignedTable(), Cell, cluster(), Column, covers(), drawnTables() (+15 more)
+### Community 42 - "Browser Test Suite"
+Cohesion: 0.08
+Nodes (16): @playwright/test, at(), main(), middle(), runs, sets, DOCS, FIX (+8 more)
 
-### Community 55 - "Word Shapes and Drawings"
-Cohesion: 0.15
-Nodes (18): Box, Image, anchored(), emu(), geometry(), point(), inlinePicture(), least() (+10 more)
+### Community 43 - "Plan Model and Layers"
+Cohesion: 0.11
+Nodes (23): parseCommand(), imageStep, ImageStep, placement, Placement, Change, DocumentState, fit() (+15 more)
 
-### Community 56 - "TypeScript Config"
+### Community 44 - "Parser Core"
+Cohesion: 0.08
+Nodes (28): ANCHOR_PHRASES, anchorOf(), ANCHORS, becomes(), BELONGS, Body, clean(), CLOCK (+20 more)
+
+### Community 45 - "Word Run Writer"
+Cohesion: 0.14
+Nodes (14): naturalWidth(), Para, Word, addText(), clean(), fits(), Numbering, runProps() (+6 more)
+
+### Community 46 - "Design System Direction"
+Cohesion: 0.10
+Nodes (19): Accessibility requirements, Field, File fan, File-type colours, Sheet, Swatches, Design tokens, Tool index (+11 more)
+
+### Community 47 - "Word Benchmark Harness"
+Cohesion: 0.13
+Nodes (19): main(), Case, cases(), font(), job(), latin, lorem, makeCases() (+11 more)
+
+### Community 48 - "Image Size Estimates"
+Cohesion: 0.14
+Nodes (16): CompressPreview(), curveKey(), EstimateSettings, ImageEstimate, probeKey(), ProbeView, useImageEstimate(), CurvePoint (+8 more)
+
+### Community 49 - "Word Font Matching"
+Cohesion: 0.10
+Nodes (17): assetWidth(), chooseFont(), Latin, nearest(), OFFICE, Parsed, parsed, spaces (+9 more)
+
+### Community 50 - "Product Principles and Positioning"
+Cohesion: 0.09
+Nodes (14): Layered architecture and dependency rule, Authenticated loopback HTTP transport, FileGPT local MCP server, tsx@^4.23.15, Accessibility & Inclusion, Brand Commitments, Evidence on Hand, Operating Context (+6 more)
+
+### Community 51 - "Development Dependencies"
+Cohesion: 0.08
+Nodes (25): eslintConfig, devDependencies, eslint@^10, eslint-config-next@16.5.1, @playwright/test@^1.65.2, prettier@^3.10.2, sharp@^0.35.6, tailwindcss@4.3.3 (+17 more)
+
+### Community 52 - "MCP Server"
+Cohesion: 0.11
+Nodes (21): fileName, jobs, lookup(), Result, start(), cancel(), finish(), stop() (+13 more)
+
+### Community 53 - "Word Fidelity Scoring"
+Cohesion: 0.13
+Nodes (17): regions(), stats(), [dir, before, name], distance(), main(), mean(), model, normalize() (+9 more)
+
+### Community 54 - "Request Reader Tokens"
+Cohesion: 0.18
+Nodes (11): everyFile(), parts(), pinned(), reason(), rotate(), shorten(), split(), statement() (+3 more)
+
+### Community 55 - "TypeScript Config"
 Cohesion: 0.08
 Nodes (24): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+16 more)
 
-### Community 57 - "Organizer Thumbnails and Sources"
-Cohesion: 0.13
-Nodes (16): @dnd-kit/sortable, CopyIcon(), DotsIcon(), EyeIcon(), FilterIcon(), RotateCwIcon(), SelectIcon(), TrashIcon() (+8 more)
+### Community 56 - "Architecture Decision Records"
+Cohesion: 0.10
+Nodes (12): Chromium JPEG encoder (Fast mode only), LibreOffice WASM (probed, not shipped), MozJPEG progressive scan search, MuPDF (evaluated, not bundled), ChatGPT widget prototype, Per-job Node process and limits, Client-side canvas conversion with output check, FileGPT Image Studio widget (widget.html) (+4 more)
 
-### Community 58 - "Word Benchmark Harness"
-Cohesion: 0.14
-Nodes (17): main(), Case, cases(), font(), job(), latin, lorem, makeCases() (+9 more)
+### Community 57 - "Document Journey Tests"
+Cohesion: 0.10
+Nodes (11): Add-an-operation recipe, doc(), DOCS, pick(), offered(), EXT, FIX, fixture() (+3 more)
 
-### Community 59 - "Language Lexicon and Tokens"
-Cohesion: 0.12
-Nodes (19): distance(), known(), numberWord(), spell(), distinctive(), escape(), FILE_LIKE, FRACTION (+11 more)
+### Community 58 - "Data and CSV Engine"
+Cohesion: 0.23
+Nodes (23): cleanCsv(), columnsOf(), csvToJson(), delimitedConvert(), enc(), fail(), flatten(), formatJson() (+15 more)
 
-### Community 60 - "Organizer Browser Tests"
+### Community 59 - "Organizer Browser Tests"
 Cohesion: 0.11
 Nodes (12): doc(), DOCS, initial, item(), open(), pinTop(), pptxSequence(), relsOf() (+4 more)
 
-### Community 61 - "Media Transcoding"
-Cohesion: 0.15
-Nodes (9): media(), test(), audioSettings, MediaSettings, videoSettings, FFCore, transcode(), clean() (+1 more)
+### Community 60 - "Agent Notes and Operations Docs"
+Cohesion: 0.10
+Nodes (12): Invented parameters in rewrites, Qwen2.5-0.5B-Instruct q4f16, Typed job error codes, Five image operations, Resize rules, npm run verify gates, JOB_ERROR_CODES, ARCHIVE_LIMITS (+4 more)
 
-### Community 62 - "Compression Benchmark Scripts"
+### Community 61 - "Capability Matrix"
+Cohesion: 0.13
+Nodes (18): Two operation registries, CAPABILITIES.md (generated capability matrix), 65 operations reachable by typing, cell(), head, rows, RUNS, table (+10 more)
+
+### Community 62 - "Language Evaluation Docs and Web Benchmark"
+Cohesion: 0.13
+Nodes (20): 95% goal on clear supported requests (not met), Corrections and partial undo, Known language gaps, Request reading speed (median 9.9 ms to 2.3 ms), Regression scores after fixing, Remarks joined to their request, unseen4 evaluation set (107 requests, 67.3% exact), unseen5 evaluation set (67 requests, 73.1% exact) (+12 more)
+
+### Community 63 - "Compression Benchmark Scripts"
 Cohesion: 0.09
 Nodes (12): album(), [before, filter, rounds = "2"], cases, chosen, files, outputs, photo, pictures() (+4 more)
 
-### Community 63 - "Word Fidelity Scoring"
+### Community 64 - "Office Printing"
 Cohesion: 0.14
-Nodes (15): regions(), stats(), [dir, before, name], distance(), main(), mean(), model, normalize() (+7 more)
+Nodes (14): Document operation pipeline, sheetPrint, SheetPrint, color(), printOffice(), fresh(), page(), row() (+6 more)
 
-### Community 64 - "Product Principles and Positioning"
-Cohesion: 0.11
-Nodes (15): Accessibility requirements, Layered architecture and dependency rule, qpdf protection and unlocking, Authenticated loopback HTTP transport, FileGPT local MCP server, Accessibility & Inclusion, Brand Commitments, Capabilities and Constraints (+7 more)
+### Community 65 - "Media Benchmarks and Asset Scripts"
+Cohesion: 0.10
+Nodes (6): typescript@^5, typescript, main(), tone, result, source
 
-### Community 65 - "Agent Notes and Decisions"
+### Community 66 - "Document Operation Definitions"
 Cohesion: 0.13
-Nodes (7): config, npm run verify gates, ARCHIVE_LIMITS, Compression support by format, Processing limits, File safety rules, Phase 1: Image core
+Nodes (19): COMPRESS_PRESETS, compressFields(), compressParams(), CompressPreset, DocGlyph, DocIntent, IMAGES, McpAdapter (+11 more)
 
-### Community 66 - "Document Worker"
+### Community 67 - "Vocabulary Reader and Rewording"
 Cohesion: 0.13
-Nodes (17): toJobError(), measureCompressLevel(), browserQpdf(), abort(), finish(), bitmap(), Entry, media (+9 more)
+Nodes (17): Change, clauses(), RULES, COLORS, Format, FORMATS, NOUNS, NOISE (+9 more)
 
-### Community 67 - "Office Compression"
-Cohesion: 0.15
-Nodes (16): compressOfficeOnce(), encodeOne(), dedupeMedia(), hashBytes(), isJpeg(), isPng(), MEDIA_DIR, MIME (+8 more)
+### Community 68 - "Organizer Adapters and Slide View"
+Cohesion: 0.12
+Nodes (15): CLIP, SlideView(), box(), cq(), paras(), pct(), PreviewPara, PreviewShape (+7 more)
 
-### Community 68 - "Word Layout Reconstruction"
-Cohesion: 0.23
-Nodes (17): contains(), Base, Block, bottom(), bounds(), Cell, confidence(), end() (+9 more)
+### Community 69 - "MCP Widget and Live Tests"
+Cohesion: 0.13
+Nodes (9): serveWidget(), text, widget(), @modelcontextprotocol/sdk@^1.32.2, @modelcontextprotocol/sdk, test(), test(), fixtures() (+1 more)
 
-### Community 69 - "PDF to Word Objects"
-Cohesion: 0.15
-Nodes (16): nativeContent(), onlyJpeg(), originalJpeg(), visit(), outline(), add(), paragraph(), picture() (+8 more)
+### Community 70 - "Word Scan Content"
+Cohesion: 0.20
+Nodes (18): rectangle(), boldWords(), thickness(), ems(), Family, familyOf(), italicWords(), lengths() (+10 more)
 
-### Community 70 - "PDF Organizer Adapter"
+### Community 71 - "Media Transcoding"
+Cohesion: 0.16
+Nodes (7): audioSettings, MediaSettings, videoSettings, FFCore, transcode(), clean(), probe()
+
+### Community 72 - "Image Worker and PDF Security"
+Cohesion: 0.19
+Nodes (10): image(), Pixels, Sampled, samples, qpdf(), processFiles(), verify(), SAMPLE_SIDE (+2 more)
+
+### Community 73 - "Verb Command Grammar"
+Cohesion: 0.29
+Nodes (17): byVerb(), command(), compress(), destination(), ends(), flip(), from(), insert() (+9 more)
+
+### Community 74 - "PDF Organizer Adapter"
 Cohesion: 0.18
 Nodes (5): createPdfAdapter(), docFor(), render(), RenderQueue, UrlCache
 
-### Community 71 - "Background Removal"
-Cohesion: 0.20
-Nodes (9): U²-Net small background model, cutout(), onnxruntime-web@^1.31.1, onnxruntime-web, test(), GET(), segmenter(), model() (+1 more)
-
-### Community 72 - "Image Encode Pool"
-Cohesion: 0.17
-Nodes (10): EncodeOptions, EncodeReply, EncodeRequest, scope, device, encodeShared(), Helper, helper() (+2 more)
-
-### Community 73 - "Word Document Writer"
-Cohesion: 0.24
-Nodes (14): Paragraph, Table, twips(), advance(), cache, familyName(), middle(), cellsWithTextAndImage() (+6 more)
-
-### Community 74 - "PDF and Word Pair View"
-Cohesion: 0.17
-Nodes (9): PdfPair, WordPair, PdfPair(), render(), thumbnail(), thumbs, Tile(), WordPair() (+1 more)
-
-### Community 75 - "Request Revision"
-Cohesion: 0.19
-Nodes (12): atPage(), changed(), Find, isTool(), Last, PARTS, revise(), Revision (+4 more)
-
-### Community 76 - "Word Font Matching"
-Cohesion: 0.15
-Nodes (12): chooseFont(), Latin, nearest(), OFFICE, Parsed, parsed, spaces, squash() (+4 more)
-
-### Community 77 - "Local Word Recognition Harness"
-Cohesion: 0.18
-Nodes (12): extreme(), openPdf(), pdfjs(), renderPage(), renderThumbnails(), cache, create(), jpeg() (+4 more)
-
-### Community 78 - "Design System Direction"
-Cohesion: 0.18
-Nodes (12): Field, File fan, File-type colours, Sheet, Swatches, Design tokens, Tool index, Direction contract (+4 more)
-
-### Community 79 - "Tool Status and MCP Docs"
-Cohesion: 0.16
-Nodes (12): ChatGPT widget prototype, Client-side canvas conversion with output check, FileGPT Image Studio widget (widget.html), Assistant, Engine-tested tools without a browser journey, MCP verification status, Colour matching from picture pixels, Office to PDF (limited fidelity) (+4 more)
-
-### Community 80 - "Capability Matrix"
-Cohesion: 0.18
-Nodes (12): cell(), head, rows, RUNS, table, UKind, adapterFor(), BY_HAND (+4 more)
-
-### Community 81 - "Document and Media Preview"
-Cohesion: 0.20
-Nodes (13): Content(), DocumentPreview(), OfficeThumb(), Pages(), PdfFileCanvas, read(), Source, View (+5 more)
-
-### Community 82 - "Compression Levels and Search"
-Cohesion: 0.17
-Nodes (9): LatestOnly, CompressLevel, DOC_LADDER, DOC_PRESETS, DOC_STRONGEST, LevelSearch, PDF_LADDER, searchLevels() (+1 more)
-
-### Community 83 - "Word Page Writer"
-Cohesion: 0.28
-Nodes (8): ColumnsNode, blank(), tw(), writePage(), chunk(), plain(), Writer, writeRunning()
-
-### Community 84 - "Journey and Layout Tests"
-Cohesion: 0.14
-Nodes (12): EXT, FIX, fixture(), INPUTS, open(), SHARP_FORMAT, assertNoClippedControls(), assertNoOverflow() (+4 more)
-
-### Community 85 - "Delivery Task Log"
-Cohesion: 0.14
-Nodes (10): assert, { chromium }, sharp, Background removal ONNX loading fix, ExcelJS transitive npm advisories, Functional implementation (document engines), Live workspace delivery, Unified workspace delivery (+2 more)
-
-### Community 86 - "Measured Output Rules"
-Cohesion: 0.15
-Nodes (5): Typography and movement, Workspace interface, Redesign verification record, Product Principles, UI redesign (iLovePDF and Jellykit references)
-
-### Community 87 - "Document Fixtures and Live Tests"
-Cohesion: 0.17
-Nodes (9): fflate@^0.8.4, fflate, dir, main(), out(), photo(), textPdf(), fixtures() (+1 more)
-
-### Community 88 - "Request Reader Tokens"
-Cohesion: 0.28
-Nodes (5): parts(), shorten(), swap(), Reader, singular()
-
-### Community 89 - "Release QA and Model Evaluation"
-Cohesion: 0.20
-Nodes (11): Four reported requests (A, B, C, D), CAPABILITIES.md (generated capability matrix), Browser-only operations (PDF.js page runtime), 65 operations reachable by typing, Invented parameters in rewrites, Qwen2.5-0.5B-Instruct q4f16, Production release d5027e8 on Vercel, Release visual review (17 views, five sizes, two themes) (+3 more)
-
-### Community 90 - "Office Printing"
-Cohesion: 0.25
-Nodes (12): SheetPrint, decodeXml(), normalise(), resolveTarget(), relById(), color(), printOffice(), fresh() (+4 more)
-
-### Community 91 - "Target Size Search"
-Cohesion: 0.19
-Nodes (9): Effort, EncodeAttempt, LOSSLESS_QUALITY, SearchEncoder, searchTargetSize(), guided(), tryEncode(), TargetSearchOptions (+1 more)
-
-### Community 92 - "Architecture and Operations Docs"
-Cohesion: 0.18
-Nodes (10): Third-party distribution and licence notes, Extension points, FFmpeg media worker, Typed job error codes, Five image operations, Resize rules, Media benchmark and Web Locks check, JOB_ERROR_CODES (+2 more)
-
-### Community 93 - "Font Licences and Families"
+### Community 75 - "PDF Image Decoding"
 Cohesion: 0.26
-Nodes (11): GUST Font License, LaTeX Project Public License, Latin Modern MANIFEST, Latin Modern README, Computer Modern fonts (Donald E. Knuth), Latin Modern font family, Word-ready Latin Modern README, Modified Latin Modern TrueType fonts for Word (+3 more)
+Nodes (15): chain(), FILTERS, nameOf(), numberOf(), PIXEL_LIMIT, plainJpeg(), readImage(), shrink() (+7 more)
 
-### Community 94 - "Image Compare Stage"
-Cohesion: 0.29
-Nodes (7): CompareSlider(), CutoutCompare(), ImageStage(), Item, Stage(), Thumb(), useURL()
+### Community 76 - "Operation Parameter Forms"
+Cohesion: 0.21
+Nodes (11): Field(), ParamsForm(), ParamsFormProps, Loaded, DetectedFile, FieldSpec, OPERATION_IDS, initialParams() (+3 more)
 
-### Community 95 - "Typography Tests"
+### Community 77 - "Spreadsheet Engine"
+Cohesion: 0.30
+Nodes (13): Row, consolidate(), copySheet(), hasFormulas(), loadWorkbook(), mergeWorkbooks(), organizeSheets(), plainValue() (+5 more)
+
+### Community 78 - "Workspace Attachments"
+Cohesion: 0.24
+Nodes (11): Workspace interface, Attachments(), FileThumbnail(), OfficeThumb, PdfPreview, Preview, Slide, Thumb() (+3 more)
+
+### Community 79 - "Background Removal Model"
+Cohesion: 0.21
+Nodes (8): U²-Net small background model, assert, { chromium }, sharp, GET(), model(), valid(), Background removal ONNX loading fix
+
+### Community 80 - "Operation Registry"
+Cohesion: 0.28
+Nodes (7): CompressInput, ImageFormat, JobInput, OperationDefinition, createDefaultRegistry(), OperationRegistry, OutputExpectation
+
+### Community 81 - "Document Fixture Generator"
+Cohesion: 0.21
+Nodes (7): sharp, raw, dir, main(), out(), photo(), textPdf()
+
+### Community 82 - "Organizer Page Plan"
+Cohesion: 0.17
+Nodes (9): BlankPageDialog(), submit(), submit(), ExportPlan, mmToPt(), PAGE_SIZES, parsePosition(), PdfPlanEntry (+1 more)
+
+### Community 83 - "MCP Integration Page"
+Cohesion: 0.27
+Nodes (7): MCPIntegrationCard(), McpManifest(), args, config, McpPage(), metadata, nativeOps
+
+### Community 85 - "Typography Tests"
 Cohesion: 0.27
 Nodes (7): button(), change(), extracted(), input(), region(), save(), zoom()
 
-### Community 96 - "Web Performance Benchmark"
-Cohesion: 0.27
-Nodes (9): interact(), main(), median(), ROUTES, Vitals, vitals(), Favourite and recent tools, Phase 3: loading, search speed and workers (+1 more)
+### Community 86 - "Background Removal"
+Cohesion: 0.28
+Nodes (5): cutout(), onnxruntime-web@^1.31.1, onnxruntime-web, test(), segmenter()
 
-### Community 97 - "Document Journey Tests"
-Cohesion: 0.25
-Nodes (4): Add-an-operation recipe, doc(), DOCS, pick()
-
-### Community 98 - "PDF-to-Word Engine Alternatives"
-Cohesion: 0.25
-Nodes (9): PDF content-stream editing, By-hand operations, Alternative PDF-to-Word engines, Assistant, editor and comparison verification, LibreOffice, pdf2docx, PP-StructureV3 (PaddleOCR), PyMuPDF (+1 more)
-
-### Community 99 - "MCP Widget"
+### Community 87 - "Font Licences and Families"
 Cohesion: 0.33
-Nodes (6): serveWidget(), text, widget(), @modelcontextprotocol/sdk@^1.32.2, @modelcontextprotocol/sdk, test()
+Nodes (9): GUST Font License, LaTeX Project Public License, Latin Modern MANIFEST, Latin Modern README, Computer Modern fonts (Donald E. Knuth), Latin Modern font family, Word-ready Latin Modern README, Modified Latin Modern TrueType fonts for Word (+1 more)
 
-### Community 100 - "Codec and Compression Evidence"
-Cohesion: 0.29
-Nodes (6): Codec comparison, Before/after engine benchmarks, Target-size search, Release functional checks, Native Office read-only checks, Compression performance work
+### Community 90 - "Word Line Joining"
+Cohesion: 0.36
+Nodes (8): edge(), joins(), centered(), near(), pieces(), start(), tone(), wordsIn()
 
-### Community 101 - "Word Conversion Verification"
-Cohesion: 0.32
-Nodes (8): Local Tesseract OCR, PDF conversion and compression verification, Scanned tables in Word, Editable Word fidelity review, PDF/Word render measurement protocol (SSIM, ink Dice, band error), LaTeX résumé fixture (fixtures-resume.pdf), Word export modes (Preserve layout, Maximum editability, Visual copy), Optional desktop Word validation
-
-### Community 103 - "Media Worker"
+### Community 91 - "Media Worker"
 Cohesion: 0.38
 Nodes (3): compile(), core(), load()
 
-### Community 104 - "Image Fixture Generator"
+### Community 92 - "Image Fixture Generator"
 Cohesion: 0.48
 Nodes (5): alphaPng(), FIXTURE_DIR, makeFixtures(), noise(), globalSetup()
 
-### Community 106 - "OOXML Package Types"
-Cohesion: 0.33
-Nodes (6): CopyCtx, ContentTypes, Pkg, Rel, Ctx, Part
+### Community 93 - "Organizer Order Motion"
+Cohesion: 0.60
+Nodes (4): cards(), Move, useOrderMotion(), defaults()
 
-### Community 108 - "Word Document Viewer"
-Cohesion: 0.50
-Nodes (3): WordDocument(), fit(), render()
-
-### Community 110 - "Word Score Script"
+### Community 94 - "ExcelJS and Delivery Notes"
 Cohesion: 0.40
-Nodes (4): Candidate, Render, Size, text()
+Nodes (4): exceljs@^4.4.0, exceljs, ExcelJS transitive npm advisories, Functional implementation (document engines)
+
+### Community 95 - "OCR Recognition"
+Cohesion: 0.40
+Nodes (3): tesseract.js@^7.0.0, tesseract.js, recognize()
+
+### Community 97 - "PDF Target Size Aim"
+Cohesion: 0.80
+Nodes (5): aimForTarget(), at(), place(), same(), sampled()
+
+### Community 99 - "PDF Word Paragraph Output"
+Cohesion: 0.83
+Nodes (4): outline(), add(), paragraph(), picture()
 
 ## Ambiguous Edges - Review These
 - `Compression support by format` → `FFmpeg media worker`  [AMBIGUOUS]
   SUPPORTED_FORMATS.md · relation: conceptually_related_to
+- `Premium product brief (phases 1-7)` → `unseen6 evaluation set (70 requests, 65.7% exact)`  [AMBIGUOUS]
+  docs/LANGUAGE_EVALUATION.md · relation: references
 
 ## Knowledge Gaps
-- **13 isolated node(s):** `Authenticated loopback HTTP transport`, `Resize rules`, `Redesign verification record`, `LaTeX Project Public License`, `Computer Modern fonts (Donald E. Knuth)` (+8 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 820 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **11 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **16 isolated node(s):** `Evidence on Hand`, `Unified workspace delivery`, `Engine-tested tools without a browser journey`, `Partial tools and stated limits`, `Authenticated loopback HTTP transport` (+11 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 843 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **13 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `pdf-lib` connect `Browser Test Suite` to `Live Workspace and Layers`, `PDF Engine`, `Assistant Workflow Runner`, `Document Job Engine`, `PDF Text Editing`, `Scanned PDF to Word`, `Document Workbench`, `PDF to Word Engine`, `Package Dependencies`, `PDF Page Reading for Word`, `Organizer State and Export`, `PDF Structure and Security`, `MCP Office and Jobs`, `File Kinds and Engine Checks`, `Reliability Test Fixtures`, `PDF Editor and Icons`, `Word Benchmark Harness`, `Organizer Browser Tests`, `Compression Benchmark Scripts`, `Word Document Writer`, `Word Font Matching`, `Document Fixtures and Live Tests`, `Office Printing`, `Typography Tests`, `Document Journey Tests`?**
-  _High betweenness centrality (0.072) - this node is a cross-community bridge._
-- **What connects `Authenticated loopback HTTP transport`, `Resize rules`, `Redesign verification record` to the rest of the system?**
-  _13 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `Live Workspace and Layers` be split into smaller, more focused modules?**
-  _Cohesion score 0.056962025316455694 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `Document Organizer UI` to `Live Workspace and Layers`, `Navigation and Search`, `Workbench and Command Bar`, `File Signatures and Validation`, `Home Workspace`, `Plan Interpretation and Revision`, `PDF Text Editing`, `Document Workbench`, `Package Dependencies`, `Operation Configuration and Registry`, `Organizer Adapters and State`, `Compression Controls UI`, `File Drop Tracking`, `Image Size Estimates`, `Tool Grid and History`, `Organizer Dialogs and Thumbnails`, `MCP Server`, `PDF Editor and Icons`, `Organizer Thumbnails and Sources`, `PDF and Word Pair View`, `Document and Media Preview`, `Image Compare Stage`, `Word Document Viewer`?**
-  _High betweenness centrality (0.039) - this node is a cross-community bridge._
-- **Should `Language Interpreter World` be split into smaller, more focused modules?**
-  _Cohesion score 0.12612612612612611 - nodes in this community are weakly interconnected._
-- **Why does `jobError()` connect `Archive Engine` to `PDF Engine`, `File Signatures and Validation`, `PowerPoint Preview Parser`, `Document Job Engine`, `Office Package Merging`, `PDF to Word Engine`, `Image Worker Client`, `Operation Configuration and Registry`, `Spreadsheet and Data Engines`, `Organizer Adapters and State`, `Image Codecs and Runners`, `PDF Structure and Security`, `Document Worker`, `Office Compression`, `PDF Organizer Adapter`, `Image Encode Pool`, `Local Word Recognition Harness`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
+- **Why does `pdf-lib` connect `PDF to Word Engine` to `Word Layout and Scan Reconstruction`, `Home and Live Workspace`, `PDF Engine`, `File Kinds and Engine Checks`, `PDF Text Editing`, `Document Job Engine`, `Package Dependencies`, `Reliability Test Fixtures`, `Assistant Plan Runner`, `Organizer State and Commands`, `Browser Test Suite`, `Word Benchmark Harness`, `Word Font Matching`, `Document Journey Tests`, `Organizer Browser Tests`, `Compression Benchmark Scripts`, `Office Printing`, `MCP Widget and Live Tests`, `Image Worker and PDF Security`, `PDF Image Decoding`, `Document Fixture Generator`, `Typography Tests`?**
+  _High betweenness centrality (0.082) - this node is a cross-community bridge._
+- **What connects `Evidence on Hand`, `Unified workspace delivery`, `Engine-tested tools without a browser journey` to the rest of the system?**
+  _16 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `Word Layout and Scan Reconstruction` be split into smaller, more focused modules?**
+  _Cohesion score 0.05480277024992472 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `Document and Image Comparison` to `Home and Live Workspace`, `Image Job Client and Errors`, `Navigation, Search and Icons`, `PDF Text Editing`, `Workbench and Configuration Panel`, `Catalog and Tool Pages`, `Document Workbench`, `Command Bar and File Ingest`, `Organizer Dialogs and Thumbnails`, `Document Organizer UI`, `Package Dependencies`, `Compression Controls UI`, `Image Size Estimates`, `Organizer Adapters and Slide View`, `Operation Parameter Forms`, `Workspace Attachments`, `MCP Integration Page`, `Organizer Order Motion`?**
+  _High betweenness centrality (0.053) - this node is a cross-community bridge._
+- **Should `Home and Live Workspace` be split into smaller, more focused modules?**
+  _Cohesion score 0.05284810126582278 - nodes in this community are weakly interconnected._
 
 ### Low-confidence Hints
 _AMBIGUOUS edges — the extractor was unsure. Verify before acting on these._
 
 - **What is the exact relationship between `Compression support by format` and `FFmpeg media worker`?**
   _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._
+- **What is the exact relationship between `Premium product brief (phases 1-7)` and `unseen6 evaluation set (70 requests, 65.7% exact)`?**
+  _Edge tagged AMBIGUOUS (relation: references) - confidence is low._

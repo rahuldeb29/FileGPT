@@ -864,6 +864,8 @@ class World {
       }
       case "keep":
         return this.keep(f, frames, i);
+      case "found":
+        return this.found(f);
       case "remove":
         return this.remove(f, seq);
       case "move":
@@ -1094,6 +1096,38 @@ class World {
       return this.emit({ op: "extract", pages: spec(ranges) }, doc && [doc]);
     this.emit({ op: "retain", ranges }, doc && [doc]);
     if (f.pdf && doc?.kind === "pptx") this.emit({ op: "pdf" }, [doc]);
+  }
+
+  /** Pages picked by what is on them. The file is read when the step runs. */
+  private found(f: Extract<Frame, { do: "found" }>) {
+    if (!this.knows) throw new Trouble("Attach the PDF or presentation first.");
+    const docs = this.subject(
+      f.things,
+      (a) => DOCS.includes(a.kind),
+      "changed page by page",
+    );
+    const slides = docs.filter((a) => a.kind === "pptx");
+    const on =
+      !f.things.length && /\bslides?\b/.test(f.raw) && slides.length
+        ? slides
+        : docs;
+    if (f.find !== "titled")
+      return this.emit({ op: "found", find: f.find }, on);
+    if (on.length > 1)
+      throw new Trouble(
+        `Which file is “${f.title}” in: ${list(on.map((a) => a.name))}?`,
+      );
+    this.emit(
+      {
+        op: "found",
+        find: "titled",
+        title: f.title,
+        ...(f.spot
+          ? { to: f.spot.page, as: f.spot.rel ?? ("to" as const) }
+          : {}),
+      },
+      on,
+    );
   }
 
   private remove(
@@ -2398,17 +2432,58 @@ class World {
           { op: "tool", id: "json-format", params: {} },
           this.subject(f.things, kind("json"), "formatted"),
         );
+      case "pdf-to-excel":
+        return this.emit(
+          { op: "tool", id: tool, params },
+          this.subject(f.things, kind("pdf"), "searched for tables"),
+        );
       case "clean": {
+        // "Remove empty rows" names its rows. "Clean this file" doesn't.
+        const rows =
+          "empty" in params
+            ? { empty: !!params.empty, duplicates: !!params.duplicates }
+            : null;
+        // "Remove duplicates" from a PDF or presentation means its pages.
+        if (
+          rows &&
+          !rows.empty &&
+          this.knows &&
+          !/\b(?:rows?|lines?|entries|records)\b/.test(f.raw) &&
+          !this.files.some((a) => a.kind === "csv" || a.kind === "xlsx") &&
+          this.files.some((a) => DOCS.includes(a.kind))
+        )
+          return this.found({ ...f, do: "found", find: "duplicate" });
         const files = this.subject(
           f.things,
-          (a) => a.kind === "csv" || OFFICE.includes(a.kind),
-          "cleaned",
+          rows
+            ? (a) => a.kind === "csv" || a.kind === "xlsx"
+            : (a) => a.kind === "csv" || OFFICE.includes(a.kind),
+          rows ? "cleaned of rows" : "cleaned",
         );
         const csv = files.filter((a) => a.kind === "csv"),
           rest = files.filter((a) => a.kind !== "csv");
         if (csv.length)
-          this.emit({ op: "tool", id: "csv-clean", params: {} }, csv);
-        if (rest.length) this.emit({ op: "metadata" }, rest);
+          this.emit(
+            {
+              op: "tool",
+              id: "csv-clean",
+              params: rows
+                ? {
+                    trim: false,
+                    dropEmpty: rows.empty,
+                    dedupe: rows.duplicates,
+                  }
+                : {},
+            },
+            csv,
+          );
+        if (rest.length)
+          this.emit(
+            rows
+              ? { op: "tool", id: "xlsx-remove-rows", params: rows }
+              : { op: "metadata" },
+            rest,
+          );
         if (!this.knows) throw new Trouble("Attach the file to clean first.");
         return;
       }

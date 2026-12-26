@@ -2,7 +2,14 @@
 import { download } from "@/lib/download";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
+import { onNewWorkspace } from "@/lib/sidebar";
 import { isImageFormat, type DetectedFile } from "@/core/contracts/file";
 import type { OperationId } from "@/core/contracts/operation";
 import { detectBlob } from "@/core/detect/detect";
@@ -30,6 +37,14 @@ import { warmPages } from "@/lib/warm";
 import { JobCard } from "./JobCard";
 import { ToolIcon } from "./ToolIcon";
 import { Attachments } from "./Attachments";
+
+const promptExamples = [
+  "Make this PDF smaller than 1 MB",
+  "Combine these PDFs",
+  "Resize this to 800 px wide",
+  "Remove the background",
+  "Convert this PDF to PNG",
+];
 
 const loading = () => (
   <p role="status" className="p-4 text-sm text-muted">
@@ -404,6 +419,12 @@ export function HomeWorkspace({
     cache.current.clear();
     back();
   };
+  const fresh = useRef<HTMLDialogElement>(null);
+  const startNew = useEffectEvent(() => {
+    if (items.length) fresh.current?.showModal();
+    else startOver();
+  });
+  useEffect(() => onNewWorkspace(() => startNew()), []);
   const change = (s: Selection) => {
     cancel();
     select(s);
@@ -717,7 +738,8 @@ export function HomeWorkspace({
       if (match && available) {
         a.closest("dialog")?.close();
         event.preventDefault();
-        event.stopPropagation();
+        // Still reaches the link, so the menu or dialog it sits in can close. A prevented click
+        // does not navigate.
         pick(match.id);
       }
     };
@@ -1000,6 +1022,7 @@ export function HomeWorkspace({
           actions={actions}
           draft={draft}
           emptyDropzone={!items.length}
+          promptExamples={!items.length ? promptExamples : undefined}
           attachments={
             show ? (
               <Attachments
@@ -1156,6 +1179,40 @@ export function HomeWorkspace({
         <p className="text-xs text-muted">Last request · {recent[0]}</p>
       )}
       {message && <p role="alert">{message}</p>}
+      <dialog
+        ref={fresh}
+        aria-label="New workspace"
+        className="panel m-auto w-[min(25rem,calc(100vw-2rem))]"
+      >
+        <div className="panel-title">
+          <h2>Start a new workspace?</h2>
+        </div>
+        <div className="help">
+          <p>
+            The files and results here will be cleared. Download what you want
+            to keep first.
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              className="mac-btn h-10 px-4"
+              onClick={() => fresh.current?.close()}
+            >
+              Keep working
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => {
+                fresh.current?.close();
+                startOver();
+              }}
+            >
+              Start new
+            </button>
+          </div>
+        </div>
+      </dialog>
     </section>
   );
 }

@@ -39,6 +39,8 @@ export type Task = {
   | { engine: "document"; id: string; params: unknown }
   /** Pages or slides in a new order. The plan for the engine is built from the real files. */
   | { engine: "arrange"; id: "pdf-organize" | "pptx-merge"; steps: Plan }
+  /** Pages or slides picked by their content, then removed or moved. */
+  | { engine: "found"; step: Extract<Step, { op: "found" }> }
   | { engine: "keep" }
 );
 export type Stage = {
@@ -54,6 +56,7 @@ export type Stage = {
 const CONVERT: Partial<Record<UKind, Record<string, string>>> = {
   pdf: {
     docx: "pdf-to-word",
+    xlsx: "pdf-to-excel",
     jpeg: "pdf-to-jpg",
     png: "pdf-to-png",
     webp: "pdf-to-webp",
@@ -219,6 +222,23 @@ export function planStage(files: readonly Artifact[], steps: Plan) {
     });
   } else
     switch (step.op) {
+      case "found":
+        if (step.find === "titled" ? !step.title : step.to !== undefined)
+          throw Error("That page can’t be looked for.");
+        each((i) => {
+          if (kinds[i] !== "pdf" && kinds[i] !== "pptx")
+            throw Error(
+              "Pages and slides can be edited in PDFs and presentations.",
+            );
+          tasks.push({
+            engine: "found",
+            step,
+            indices: [i],
+            output: [kinds[i]!],
+            ids: [files[i]!.id],
+          });
+        });
+        break;
       case "place": {
         const pdfs = chosen.filter((i) => kinds[i] === "pdf");
         if (pdfs.length !== 1)
@@ -564,6 +584,11 @@ function measured(
         height ?? (width && ratio ? Math.round(width / ratio) : undefined),
     };
   }
+  // How many pages are blank or repeated is only known after looking.
+  if (task.engine === "found")
+    return task.step.find === "titled" && from.pages
+      ? { pages: from.pages - (task.step.to === undefined ? 1 : 0) }
+      : {};
   if (task.engine !== "document") return {};
   if (task.id === "pdf-compose")
     return {

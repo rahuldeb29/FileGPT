@@ -35,9 +35,11 @@ it("plans mixed Office files through a PDF merge to compression", () => {
     ["pdf"],
     ["pdf"],
   ]);
-  expect(
-    stages[0].tasks.map((t) => (t.engine === "keep" ? t.engine : t.id)),
-  ).toEqual(["xlsx-to-pdf", "keep", "docx-to-pdf"]);
+  expect(stages[0].tasks.map((t) => ("id" in t ? t.id : t.engine))).toEqual([
+    "xlsx-to-pdf",
+    "keep",
+    "docx-to-pdf",
+  ]);
   expect(stages[2].limit).toBe(50);
 });
 it("validates the complete image pipeline before generating a file", () => {

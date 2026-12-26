@@ -105,7 +105,10 @@ for (const vp of VIEWPORTS) {
     test("home and workbench states", async ({ page }) => {
       await page.goto("/");
       await expect(page.getByTestId("dropzone")).toBeVisible();
-      await expect(page.getByTestId("nav-mcp")).toBeVisible();
+      // Phones keep the navigation behind a menu button.
+      await expect(
+        page.getByTestId(vp.width < 768 ? "menu-open" : "nav-mcp"),
+      ).toBeVisible();
       await check(page);
       await page.screenshot({ path: shot(vp.name, "01-home-fold") });
       await page.screenshot({
@@ -126,14 +129,14 @@ for (const vp of VIEWPORTS) {
         .locator("#workbench")
         .screenshot({ path: shot(vp.name, "03-loaded"), style: UNSTICK });
 
-      await page.getByRole("button",{name:/^photo\.jpg/}).click();
+      await page.getByRole("button", { name: /^photo\.jpg/ }).click();
       await page.getByTestId("tool-compress-target").click();
       await check(page);
       await page
         .locator("#workbench")
         .screenshot({ path: shot(vp.name, "04-compress"), style: UNSTICK });
 
-      await page.getByRole("button",{name:/All actions/}).click();
+      await page.getByRole("button", { name: /All actions/ }).click();
       await page.getByTestId("tool-convert-webp").click();
       await page.getByTestId("run").click();
       await expect(page.getByTestId("result")).toBeVisible({ timeout: 60_000 });
@@ -217,12 +220,10 @@ for (const vp of VIEWPORTS) {
         timeout: 60_000,
       });
       await check(page);
-      await page
-        .locator("#workbench")
-        .screenshot({
-          path: shot(vp.name, "14-compress-image"),
-          style: UNSTICK,
-        });
+      await page.locator("#workbench").screenshot({
+        path: shot(vp.name, "14-compress-image"),
+        style: UNSTICK,
+      });
 
       await page.getByTestId("mode-quality").click();
       await check(page);
@@ -261,15 +262,17 @@ for (const vp of VIEWPORTS) {
       await page.screenshot({ path: shot(vp.name, "08-mcp"), fullPage: true });
 
       await page.goto("/");
-      if (vp.width >= 1280) {
-        await page.getByRole("button", { name: "All Tools" }).click();
+      if (vp.width >= 1200) {
+        await page.getByRole("button", { name: "All tools" }).click();
         await expect(page.locator("#mega-all")).toBeVisible();
         await check(page);
         await page.screenshot({ path: shot(vp.name, "09-mega-menu") });
         await page.keyboard.press("Escape");
         await expect(page.locator("#mega-all")).toHaveCount(0);
       } else {
-        await page.getByTestId("menu-open").click();
+        await page
+          .getByTestId(vp.width < 768 ? "menu-open" : "nav-toggle")
+          .click();
         await expect(page.getByRole("dialog", { name: "Menu" })).toBeVisible();
         await page.screenshot({ path: shot(vp.name, "09-drawer") });
         await page.keyboard.press("Escape");

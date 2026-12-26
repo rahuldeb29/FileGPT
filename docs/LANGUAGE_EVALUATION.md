@@ -12,6 +12,7 @@ A set counts as unseen only on its first run. After that it is used for fixing, 
 | `unseen5` | 67 | 49 (73.1%) | 4 scored, 1 real | 12 public question titles, 55 written for the set |
 | `unseen6` | 70 | 46 (65.7%) | 0 | 10 copied from the owner's brief, 60 written for the set |
 | `unseen7` | 33 | 29 (87.9%) | 1 (3%) | Titles other people wrote on public forums and help pages |
+| `unseen8` | 40 | 34 (85%) | 1 (2.5%) | Written for the set: blank, repeated and titled pages, rows, tables |
 
 `unseen4` ran before `clauses.ts` and `revise.ts` existed. `unseen5` ran after them. The sets contain different requests, so the difference between the two scores isn't a measured improvement.
 
@@ -57,6 +58,9 @@ The same assistant wrote the parser, most of the requests and all the labels. Ex
 | `unseen5` | 56 of 67 | 4 scored, 0 known real |
 | `unseen6` | 70 of 70 | 0 |
 | `unseen7` | 32 of 33 | 1 scored. It converts both files to PDF and merges them. The label expected a question |
+| `unseen8` | 37 of 40 | 0. The other three ask a question |
+
+The wrong plan on the first run of `unseen8` was "remove duplicates" on a spreadsheet, which removed its metadata. It now removes repeated rows. The three open misses are "there are some blank pages in this pdf, kindly remove them", "this deck has repeated slides, delete them" and "only shrink the pictures inside the pdf, dont touch the text".
 
 ## What changed
 
