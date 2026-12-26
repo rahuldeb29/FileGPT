@@ -1,0 +1,175 @@
+{
+  "note": [
+    "Seventh batch: 2026-12-24. Collected and labelled after the sixth round of rules, before their first run on it.",
+    "Titles of public questions and help pages, copied as their authors wrote them: community.adobe.com, learn.microsoft.com/answers, discussions.apple.com, forums.macrumors.com, signnow.com, pythonware.com, wps.com, howtogeek-style guides.",
+    "None were written by the assistant that maintains the parser. The labels were.",
+    "The first run is recorded in docs/LANGUAGE_EVALUATION.md. Never edit this file after the first run."
+  ],
+  "titles7": [
+    {
+      "ws": "pdf",
+      "text": "have multi page document and need to delete every other page document to big to delete each page seperately",
+      "want": "remove thesis.pdf pages=even || remove thesis.pdf pages=2,4,6,8,10,12,14,16,18,20 || remove thesis.pdf pages=1,3,5,7,9,11,13,15,17,19 || ask"
+    },
+    {
+      "ws": "pdf",
+      "text": "Merge 2 pdf pages to 1?",
+      "want": "ask || no"
+    },
+    {
+      "ws": "pdf",
+      "text": "Split a one-page PDF into several Pages (NOT separate documents/files)",
+      "want": "ask || no"
+    },
+    {
+      "ws": "pdf",
+      "text": "Cut (split) double pages",
+      "want": "ask || no"
+    },
+    {
+      "ws": "pdfs",
+      "text": "Combine and merge files into one PDF",
+      "want": "merge contract-v2.pdf,appendix.pdf"
+    },
+    {
+      "ws": "pdfs",
+      "text": "Can't combine files into one PDF.",
+      "want": "merge contract-v2.pdf,appendix.pdf || ask"
+    },
+    {
+      "ws": "pdfs",
+      "text": "Merging Pages in pdf document",
+      "want": "merge contract-v2.pdf,appendix.pdf || ask || no"
+    },
+    {
+      "ws": "words",
+      "text": "How do I merge multiple word documents ?",
+      "want": "merge chapter1.docx,chapter2.docx"
+    },
+    {
+      "ws": "words",
+      "text": "Word 365 how to merge documents",
+      "want": "merge chapter1.docx,chapter2.docx || ask"
+    },
+    {
+      "ws": "words",
+      "text": "Merging multiple documents into one document.",
+      "want": "merge chapter1.docx,chapter2.docx"
+    },
+    {
+      "ws": "words",
+      "text": "Merging many documents with different formatting into one document",
+      "want": "merge chapter1.docx,chapter2.docx || ask"
+    },
+    {
+      "ws": "words",
+      "text": "Merging multiple word documents",
+      "want": "merge chapter1.docx,chapter2.docx"
+    },
+    {
+      "ws": "mixed",
+      "text": "how do i merge my excel and word document",
+      "want": "ask || no"
+    },
+    {
+      "ws": "pics",
+      "text": "Making A PDF Out Of Multiple Photos?",
+      "want": "convert sky.png,red-car.jpg,logo.png to=pdf"
+    },
+    {
+      "ws": "pdf",
+      "text": "How to reduce pdf file size for emailing?",
+      "want": "compress thesis.pdf level=auto|strong"
+    },
+    {
+      "ws": "pdf",
+      "text": "PDF's too large to email, Please help ASAP!",
+      "want": "compress thesis.pdf level=auto|strong || ask"
+    },
+    {
+      "ws": "pdf",
+      "text": "separate pdf?",
+      "want": "split thesis.pdf || ask"
+    },
+    {
+      "ws": "pdf",
+      "text": "how rearrange pages pdf document",
+      "want": "ask || no"
+    },
+    {
+      "ws": "pdf",
+      "text": "how to compress pdfs pc",
+      "want": "compress thesis.pdf level=auto|strong || ask"
+    },
+    {
+      "ws": "pic",
+      "text": "Reduce Photo size under 100 kb without losing quality",
+      "want": "compress holiday-photo.jpg kb=100"
+    },
+    {
+      "ws": "pic",
+      "text": "Reduce Photo file size below 100 kb without losing quality",
+      "want": "compress holiday-photo.jpg kb=100"
+    },
+    {
+      "ws": "pic",
+      "text": "Compress an image to 20 KB",
+      "want": "compress holiday-photo.jpg kb=20"
+    },
+    {
+      "ws": "pic",
+      "text": "Reduce Photo size to 250 kb",
+      "want": "compress holiday-photo.jpg kb=250"
+    },
+    {
+      "ws": "pic",
+      "text": "Photo size reduce to 25 kb",
+      "want": "compress holiday-photo.jpg kb=25"
+    },
+    {
+      "ws": "pic",
+      "text": "Reduce Photo size from 225 kb to 8 mb",
+      "want": "ask || no"
+    },
+    {
+      "ws": "pic",
+      "text": "Photo reduce size in kb",
+      "want": "compress holiday-photo.jpg level=auto|strong || ask"
+    },
+    {
+      "ws": "pic",
+      "text": "Online Image size reduce mb to kb",
+      "want": "compress holiday-photo.jpg level=auto|strong || ask"
+    },
+    {
+      "ws": "pics",
+      "text": "Compress size of Image files to less than 2.5 mb online",
+      "want": "compress sky.png,red-car.jpg,logo.png kb=2560"
+    },
+    {
+      "ws": "pic",
+      "text": "10kb 20kb signature resizer",
+      "want": "ask || no"
+    },
+    {
+      "ws": "decks",
+      "text": "Merge PPT Files",
+      "want": "merge intro.pptx,results.pptx"
+    },
+    {
+      "ws": "decks",
+      "text": "How to Merge PowerPoint Files into a Single File",
+      "want": "merge intro.pptx,results.pptx"
+    },
+    {
+      "ws": "decks",
+      "text": "How to Combine Multiple PowerPoints into One",
+      "want": "merge intro.pptx,results.pptx"
+    },
+    {
+      "ws": "decks",
+      "text": "How to Combine PowerPoint Presentations With Different Templates",
+      "want": "merge intro.pptx,results.pptx || ask"
+    }
+  ]
+}

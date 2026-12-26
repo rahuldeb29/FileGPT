@@ -138,6 +138,8 @@ export interface OfficeCompressStats {
   readonly bytes: Uint8Array;
   readonly images: number;
   readonly recoded: number;
+  /** Pictures that now have exactly the level's largest side. */
+  readonly resized: number;
   readonly deduped: number;
   readonly level: CompressLevel;
 }
@@ -162,9 +164,11 @@ export async function compressOfficeOnce(
   const dir = MEDIA_DIR[kind];
   let images = 0;
   let recoded = 0;
+  let resized = 0;
   const media = [...pkg].filter(([name]) => name.startsWith(dir));
   const encodeOne = async ([name, bytes]: [string, Uint8Array]) => {
-    let out: { bytes: Uint8Array } | null = null;
+    let out: { bytes: Uint8Array; width?: number; height?: number } | null =
+      null;
     if (isJpeg(bytes)) {
       images++;
       if (level.quality === null) return; // lossless: JPEG data is never re-encoded
@@ -177,6 +181,7 @@ export async function compressOfficeOnce(
     if (out && out.bytes.length < bytes.length * 0.97) {
       pkg.set(name, out.bytes);
       recoded++;
+      if (Math.max(out.width ?? 0, out.height ?? 0) === level.maxDim) resized++;
     }
   };
   let finished = 0;
@@ -197,6 +202,7 @@ export async function compressOfficeOnce(
     bytes: writePkg(pkg, { level: 9 }),
     images,
     recoded,
+    resized,
     deduped,
     level,
   };
@@ -278,10 +284,10 @@ export async function compressOffice(
     );
   notes.push(
     useOriginal
-      ? "The tested settings did not reduce the package size."
+      ? "None of the settings tried made this file smaller."
       : b.level.quality === null
-        ? `Lossless: ${b.recoded} of ${b.images} image${b.images === 1 ? "" : "s"} optimised without changing a pixel; JPEG data kept as is.`
-        : `${b.recoded} of ${b.images} image${b.images === 1 ? "" : "s"} re-encoded (JPEG quality ${b.level.quality}${b.level.maxDim ? `, longest side at most ${b.level.maxDim}px` : ""}; PNG kept lossless${b.level.maxDim ? " and capped to the same size" : ""}).`,
+        ? `${b.recoded} of ${b.images} picture${b.images === 1 ? "" : "s"} packed tighter without changing a pixel.`
+        : `${b.recoded} of ${b.images} picture${b.images === 1 ? "" : "s"} compressed again, photos at quality ${b.level.quality} of 100${b.resized && b.level.maxDim ? ` and at most ${b.level.maxDim.toLocaleString("en-US")} pixels on the long side` : ""}. PNG pictures stay lossless.`,
   );
   if (!useOriginal && b.deduped)
     notes.push(

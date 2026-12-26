@@ -60,3 +60,25 @@ The Office exporters use the existing package readers, slide model, ExcelJS and 
 
 Native editing only removes isolated text objects that can be matched safely. Other supported horizontal regions use a visible fallback notice. English OCR runs locally through the existing Tesseract assets. The editor lazily loads local Noto Sans subsets and @pdf-lib/fontkit for selected characters. The asset script copies the font license with the files. MuPDF was evaluated but not bundled because its AGPL or commercial terms require a distribution decision.
 
+## Rust/WASM review, December 2026
+
+**Question.** Would rewriting the processing engines in Rust make FileGPT faster? Three options were compared for the slowest everyday job, compressing a photo PDF to an exact size:
+
+| Option                                            | What was measured                                                                | Result      |
+| ------------------------------------------------- | -------------------------------------------------------------------------------- | ----------- |
+| A. Engine as it was                               | 4 to 7 full passes over every picture for most limits                            | Baseline    |
+| B. Same codecs, better search                     | 1 or 2 full passes, chosen from samples                                          | Chosen      |
+| C. Another codec, in Rust or a maintained library | Codec timings in [the benchmarks](../COMPRESSION_BENCHMARKS.md#codec-comparison) | Not adopted |
+
+**Findings.**
+
+- In the traces, most of every pass is spent inside MozJPEG, which is already compiled C running as WASM. The TypeScript around it reads and writes the PDF structure once per pass. Moving that part to Rust would leave the slow part as it is.
+- The cost came from encoding every picture too many times. Fewer passes helped more than any codec change measured here.
+- MozJPEG's search for the best progressive scans doubles its time. On a 1600 × 1100 photo, leaving it out took quality 86 from 794 to 346 ms and quality 72 from 387 to 159 ms. Files were 0 to 4% larger, with the same PSNR. The search for a size limit uses this mode, except at "Maximum" effort and at the strongest level.
+- Faster JPEG encoders exist: Chromium's own took 35 ms against 233 ms. At the same nominal quality its file was 34% larger, with a PSNR only 0.6 dB higher. It stays limited to Fast mode, because a size limit leaves no room for larger files.
+
+**Decision.** Keep the maintained WASM libraries: MozJPEG, libwebp, OxiPNG (already Rust), qpdf, Tesseract, ONNX Runtime and FFmpeg. Each loads only when a job needs it. Add no Rust code of our own.
+
+**Not tested.** This machine has no Rust toolchain, so no Rust encoder was compiled for comparison. The reason to skip it is where the time goes, not a measured loss.
+
+**When to look again.** If profiling shows time outside the codecs, for example in documents with thousands of objects, or if a desktop version is built. Engines take a `Platform` object for codecs, so a Tauri build could supply native ones without changing them.

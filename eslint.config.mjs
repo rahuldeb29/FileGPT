@@ -16,6 +16,7 @@ const eslintConfig = defineConfig([
     "public/ocr/**",
     "public/media-core/**",
     "public/mask-core/**",
+    "public/pdf-core/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

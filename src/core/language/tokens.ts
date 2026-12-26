@@ -303,6 +303,21 @@ export function lex(text: string, files: readonly Named[]): Lexed {
         continue;
       }
     }
+    // "lock it with pass 7788": after a lock and "pass" or "pin", digits alone are enough.
+    if (
+      fresh &&
+      /^(?:pass|passcode|pin|password)$/.test(words.at(-1) ?? "") &&
+      words.at(-2) === "with" &&
+      words.some((w) => /^(?:lock|protect|encrypt|secure)$/.test(w))
+    ) {
+      const pin = /^\d{4,}(?=\s*(?:$|[,;.]?\s|[.!]$))/.exec(rest)?.[0];
+      if (pin) {
+        words[words.length - 1] = "password";
+        words.push("str:" + (strings.push(pin) - 1));
+        at += pin.length;
+        continue;
+      }
+    }
     for (const [re, make] of RULES) {
       const m = re.exec(rest);
       if (!m) continue;

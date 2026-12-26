@@ -96,7 +96,7 @@ async function processFiles({ root, files, steps }: Request) {
       if (sniffUniversal(bytes, name) !== settings.format)
         throw Error("VALIDATION_FAILED");
       outputs.push({ name, bytes });
-    } else if (id === "pdf-to-word" || id === "pdf-to-text") {
+    } else if (["pdf-to-word", "pdf-to-text", "pdf-to-excel"].includes(id)) {
       const { readPdf } = await import("./pdf");
       outputs.push(
         await readPdf(

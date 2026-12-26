@@ -32,15 +32,25 @@ export function WordDocument({
       try {
         const { checkZipBounds } = await import("@/engines/archive");
         checkZipBounds(bytes);
-        const { renderAsync } = await import("docx-preview");
+        const [{ renderAsync }, { markPageFields, numberPages }] =
+          await Promise.all([
+            import("docx-preview"),
+            import("@/lib/wordPreview"),
+          ]);
         if (!live) return;
-        await renderAsync(bytes.slice().buffer, body, undefined, {
-          useBase64URL: true,
-          renderAltChunks: false,
-          experimental: false,
-        });
+        await renderAsync(
+          markPageFields(bytes).slice().buffer,
+          body,
+          undefined,
+          {
+            useBase64URL: true,
+            renderAltChunks: false,
+            experimental: false,
+          },
+        );
         if (!live) return;
         if (!body.querySelector("section.docx")) throw Error();
+        numberPages(body);
         body.querySelectorAll("a").forEach((a) => a.removeAttribute("href"));
         fit();
         observer.observe(host);

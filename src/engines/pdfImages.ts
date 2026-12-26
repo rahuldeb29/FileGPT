@@ -19,6 +19,7 @@ import {
   type PDFObject,
 } from "pdf-lib";
 import { unzlibSync, zlibSync } from "fflate";
+import { encodeJbig2 } from "./jbig2";
 
 export interface Raster {
   readonly width: number;
@@ -378,6 +379,46 @@ export function readImage(stream: PDFRawStream): Raster | Skipped {
     };
   } catch (e) {
     return { skip: e instanceof Error ? e.message : "damaged" };
+  }
+}
+
+/**
+ * The same one-bit picture as JBIG2, or null when that isn't smaller. Every pixel stays as it is,
+ * so this also suits stencils and masks.
+ */
+export function packOneBit(stream: PDFRawStream): PDFRawStream | null {
+  const d = stream.dict;
+  const width = numberOf(d, "Width", 0),
+    height = numberOf(d, "Height", 0);
+  const stencil = d.lookup(N("ImageMask"))?.toString() === "true";
+  if (
+    d.lookup(N("Subtype")) !== N("Image") ||
+    numberOf(d, "BitsPerComponent", stencil ? 1 : 8) !== 1 ||
+    !(width > 0 && height > 0) ||
+    width * height > PIXEL_LIMIT ||
+    stream.contents.length < 400
+  )
+    return null;
+  const last = chain(d).at(-1)?.name ?? "";
+  if (last && last !== "FlateDecode" && !TEXT_FILTERS.includes(last))
+    return null;
+  try {
+    const stride = (width + 7) >> 3;
+    // More than one colour component means the bits are not one row of pixels.
+    if (!stencil && space(d.lookup(N("ColorSpace")))?.n !== 1) return null;
+    const { data } = unfilter(stream, (stride + 1) * height);
+    if (data.length < stride * height) return null;
+    // PDF reads a black JBIG2 pixel, which is 1, as the sample 0.
+    const rows = new Uint8Array(stride * height);
+    for (let i = 0; i < rows.length; i++) rows[i] = ~data[i]!;
+    const bytes = encodeJbig2(rows, width, height);
+    if (bytes.length >= stream.contents.length * 0.97) return null;
+    const dict = d.clone(d.context);
+    for (const k of ["DecodeParms", "DP"]) dict.delete(N(k));
+    dict.set(N("Filter"), N("JBIG2Decode"));
+    return PDFRawStream.of(dict, bytes);
+  } catch {
+    return null;
   }
 }
 

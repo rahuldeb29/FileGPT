@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CATEGORIES, type CatalogTool } from "../catalog";
+import { CATEGORIES, type CatalogTool, type FileCategory } from "../catalog";
 import { ToolIcon } from "./ToolIcon";
 
 /** A tool in a menu or search list: a link when it works, plain text marked "Soon" when planned. */
@@ -35,24 +35,32 @@ export function MenuTool({
 }
 
 /**
- * The All Tools menu: every tool grouped by file type. The trigger and dismissal (Escape, outside
- * click) live in the Navbar.
+ * Tools grouped by file type: all of them, or the types in `only`. The trigger and dismissal
+ * (Escape, outside click) live in the Sidebar.
  */
 export function MegaMenu({
   id,
   label,
   tools,
+  only,
   onNavigate,
 }: {
   id: string;
   label: string;
   tools: readonly CatalogTool[];
+  only: readonly FileCategory[];
   onNavigate(): void;
 }) {
   return (
-    <div id={id} role="region" aria-label={label} className="tools-menu">
+    <div
+      id={id}
+      role="region"
+      aria-label={label}
+      className="tools-menu"
+      data-wide={only.length > 2}
+    >
       <div>
-        {CATEGORIES.map((c) => (
+        {CATEGORIES.filter((c) => only.includes(c.id)).map((c) => (
           <section key={c.id}>
             <h2>{c.label}</h2>
             <ul>

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { mosaic } from "@/core/compress/estimate";
+import { mosaic, sampleCell, trimSquares } from "@/core/compress/estimate";
 import {
   searchTargetSize,
   type SearchEncoder,
@@ -178,6 +178,37 @@ describe("mosaic", () => {
       }
     expect(seen.size).toBe((m.width / 128) * (m.height / 128));
     expect(mosaic({ data, width: 100, height: 100 }, 400_000)).toBeNull();
+  });
+});
+
+describe("sampleCell", () => {
+  it("keeps every square on whole codec blocks at any scale", () => {
+    for (let scale = 0.13; scale < 1; scale += 0.01) {
+      const { from, to } = sampleCell(scale, 64)!;
+      expect(from).toBeLessThanOrEqual(64);
+      expect(to % 8).toBe(0);
+      expect(Math.abs(to / from / scale - 1)).toBeLessThan(0.03);
+    }
+    expect(sampleCell(1, 64)).toEqual({ from: 64, to: 64 });
+    expect(sampleCell(0.1, 64)).toBeNull();
+  });
+  it("packs the middle of each square without gaps", () => {
+    const width = 128,
+      height = 128,
+      data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        data[4 * (y * width + x)] = x;
+        data[4 * (y * width + x) + 1] = y;
+      }
+    const cut = trimSquares({ data, width, height }, 40, 64);
+    expect([cut.width, cut.height]).toEqual([80, 80]);
+    const at = (x: number, y: number) =>
+      [...cut.data.subarray(4 * (y * 80 + x))].slice(0, 2);
+    expect(at(0, 0)).toEqual([12, 12]);
+    expect(at(39, 39)).toEqual([51, 51]);
+    expect(at(40, 0)).toEqual([76, 12]);
+    expect(at(79, 79)).toEqual([115, 115]);
   });
 });
 

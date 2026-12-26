@@ -395,15 +395,19 @@ export const ALL_TOOLS: readonly CatalogTool[] = [
   ...PLANNED_TOOLS,
 ];
 
-/** Short list for the footer and the mobile menu. */
+/** Short list for the menu and search. The first nine open the directory on the home page. */
 export const POPULAR_TOOLS: readonly AvailableTool[] = [
-  "merge-pdf",
-  "split-pdf",
   "compress-pdf",
+  "merge-pdf",
+  "pdf-to-word",
+  "edit-pdf",
   "organize-pdf",
-  "pdf-to-jpg",
-  "jpg-to-pdf",
+  "word-to-pdf",
   "compress-image",
+  "jpg-to-pdf",
+  "remove-background",
+  "split-pdf",
+  "pdf-to-jpg",
   "resize-image",
   "convert-to-webp",
   "merge-word",

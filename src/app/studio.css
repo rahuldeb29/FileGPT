@@ -33,11 +33,6 @@
   font-size: clamp(2.375rem, 3.9vw, 3.75rem);
   line-height: 1.02;
 }
-.home-studio h1 {
-  font-size: clamp(2.625rem, 5.4vw, 5.25rem);
-  line-height: 0.98;
-  letter-spacing: -0.038em;
-}
 .studio h1 + p {
   max-width: 44ch;
   margin-top: clamp(12px, 2vh, 22px);
@@ -56,7 +51,7 @@
   background: #fff;
 }
 .assistant-page:has(.forge-drop) {
-  min-height: calc(100dvh - 62px - 66px);
+  min-height: calc(100dvh - var(--bar) - 66px);
 }
 .assistant-page:not(:has(.forge-drop)) h1 {
   margin-block: 8px 16px;
@@ -260,7 +255,7 @@ body:has([data-testid="global-drop-overlay"]) .file-fan > span {
 
 .tool-library {
   position: relative;
-  scroll-margin-top: 62px;
+  scroll-margin-top: var(--bar);
   width: 100%;
   max-width: calc(1400px + 2 * var(--gutter));
   margin-inline: auto;
@@ -350,6 +345,8 @@ body:has([data-testid="global-drop-overlay"]) .file-fan > span {
 }
 /* On the home page the swatches stand in the lower edge of the field. */
 .home-studio:has(.forge-drop) {
+  grid-template-columns: minmax(0, 900px);
+  justify-content: center;
   padding-bottom: 124px;
 }
 .home-studio:has(.forge-drop) + .tool-library {
@@ -376,7 +373,7 @@ body:has([data-testid="global-drop-overlay"]) .file-fan > span {
 }
 .library-group > :is(h2, h3) {
   position: sticky;
-  top: 82px;
+  top: calc(var(--bar) + 20px);
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -387,7 +384,7 @@ body:has([data-testid="global-drop-overlay"]) .file-fan > span {
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
-.library-group h3::before {
+:is(.library-group, .library-fold) h3::before {
   content: "";
   align-self: center;
   flex: none;
@@ -400,19 +397,75 @@ body:has([data-testid="global-drop-overlay"]) .file-fan > span {
     var(--stock, var(--ink)) 0
   );
 }
-.library-group h3 span {
+:is(.library-group, .library-fold) h3 span {
   color: var(--muted);
   font-size: var(--text-control);
   font-weight: 500;
   letter-spacing: 0;
 }
-.library-group ul {
+:is(.library-group, .library-fold) ul {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px 12px;
 }
-.library-group li {
+:is(.library-group, .library-fold) li {
   position: relative;
+}
+/* A closed group is one line: its name, and the first tools in it. */
+.library-fold {
+  border-top: 1px solid var(--line);
+}
+.library-fold:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.library-group + [data-testid="tools-available"] > .library-fold:first-child {
+  margin-top: 26px;
+}
+.library-fold summary {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: center;
+  min-height: 56px;
+  padding-inline: 0 11px;
+  cursor: pointer;
+  list-style: none;
+}
+.library-fold summary::-webkit-details-marker {
+  display: none;
+}
+.library-fold h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.0625rem;
+  line-height: 1.3;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.library-fold summary p {
+  overflow: hidden;
+  padding-left: 11px;
+  color: var(--muted);
+  font-size: var(--text-control);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library-fold summary svg {
+  color: var(--muted);
+  transition: transform var(--motion-fast);
+}
+.library-fold summary:hover :is(h3, svg) {
+  color: var(--ember-text);
+}
+.library-fold[open] summary svg {
+  transform: rotate(180deg);
+}
+.library-fold[open] summary p {
+  visibility: hidden;
+}
+.library-fold ul {
+  padding: 4px 0 22px 234px;
 }
 .tool-card {
   display: flex;
@@ -477,7 +530,7 @@ a.tool-card:hover {
 }
 .pin[aria-pressed="true"],
 .pin:focus-visible,
-.library-group li:hover .pin {
+:is(.library-group, .library-fold) li:hover .pin {
   opacity: 1;
 }
 /* Touch screens have no hover, so the button is always there. */
@@ -624,8 +677,14 @@ a.tool-card:hover {
 /* ----------------------------------------------------------- responsive */
 
 @media (max-width: 1199px) {
-  .library-group ul {
+  :is(.library-group, .library-fold) ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .library-fold summary {
+    grid-template-columns: 170px minmax(0, 1fr) auto;
+  }
+  .library-fold ul {
+    padding-left: 194px;
   }
   .library-group {
     grid-template-columns: 170px minmax(0, 1fr);
@@ -660,6 +719,16 @@ a.tool-card:hover {
   .library-group > :is(h2, h3) {
     position: static;
     padding: 0 0 6px 11px;
+  }
+  .library-fold summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-left: 11px;
+  }
+  .library-fold summary p {
+    display: none;
+  }
+  .library-fold ul {
+    padding-left: 0;
   }
   .home-notes,
   .client {
@@ -727,7 +796,7 @@ a.tool-card:hover {
     margin-top: 10px;
     font-size: 1.625rem;
   }
-  .library-group ul {
+  :is(.library-group, .library-fold) ul {
     grid-template-columns: minmax(0, 1fr);
   }
   .tool-card {

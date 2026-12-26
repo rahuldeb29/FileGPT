@@ -126,7 +126,27 @@
   border-radius: 3px;
 }
 .rendered-page:empty {
-  aspect-ratio: 0.77;
+  height: 100%;
+  min-height: 100%;
+}
+/* A page that is still being drawn reads as loading, not as a blank document. */
+:is(.rendered-page, [data-slot]):empty {
+  background: linear-gradient(100deg, #f4f6f5 35%, #e6ebe8 50%, #f4f6f5 65%) 0
+    0 / 300% 100%;
+  animation: page-loading 1.4s linear infinite;
+}
+@keyframes page-loading {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.rendered-page, [data-slot]):empty {
+    animation: none;
+  }
 }
 .rendered-page canvas {
   width: 100%;

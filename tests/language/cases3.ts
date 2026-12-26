@@ -57,7 +57,12 @@ export const THIRD: readonly Case[] = [
     "Kindly reduce it to 1mb without affecting readability",
     "compress thesis.pdf kb=1024",
   ],
-  ["pdf", "My university only accepts files under 2 MB, so shrink this", "ask"],
+  // The limit another service sets is the limit of the request.
+  [
+    "pdf",
+    "My university only accepts files under 2 MB, so shrink this",
+    "compress thesis.pdf kb=2048",
+  ],
   ["pdf", "What's the smallest you can make this?", "ask"],
   ["pdf", "size should not exceed 1.2 MB", "compress thesis.pdf kb=1228.8"],
   ["pdf", "compress the PDF, target 450 KB", "compress thesis.pdf kb=450"],

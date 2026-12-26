@@ -6,8 +6,17 @@ import { DownloadIcon } from "./icons";
 export interface ResultFile {
   readonly id: string;
   readonly file: File;
-  /** Size of the version this one replaced. */
+  /** Size of the version this one replaced, when the two can be compared. */
   readonly before?: number;
+  /** "5 pages", counted in the finished file. */
+  readonly count?: string;
+}
+
+/** "1.6 MB → 640 KB, 61% smaller", from the two finished files. */
+function sizes(now: number, before = now): string {
+  if (before === now) return formatBytes(now);
+  const saved = Math.floor((1 - now / before) * 100);
+  return `${formatBytes(before)} → ${formatBytes(now)}${saved > 0 ? `, ${saved}% smaller` : ""}`;
 }
 
 /**
@@ -69,7 +78,7 @@ export function JobCard({
       )}
       {!busy && results.length > 0 && (
         <div className="job-results">
-          {results.map(({ id, file, before }) => (
+          {results.map(({ id, file, before, count }) => (
             <button
               type="button"
               key={id}
@@ -78,15 +87,13 @@ export function JobCard({
               onClick={() => download(file)}
             >
               <DownloadIcon size={17} />
-              <span>Download {file.name}</span>
-              <small>
-                {before !== undefined && before !== file.size && (
-                  <>
-                    <s>{formatBytes(before)}</s>{" "}
-                  </>
-                )}
-                {formatBytes(file.size)}
-              </small>
+              <span>
+                Download {file.name}
+                <small>
+                  {count && count + " · "}
+                  {sizes(file.size, before)}
+                </small>
+              </span>
             </button>
           ))}
         </div>

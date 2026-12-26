@@ -137,6 +137,13 @@ export function describeStep(step: Step, files: readonly Artifact[]): string {
       return `Move ${pages(step.from, step.until)} to ${step.to === "last" ? "the end" : `position ${nth(step.to)}`}`;
     case "remove":
       return `Remove ${pages(step.start, step.end)}`;
+    case "found": {
+      if (step.find !== "titled") return `Remove ${step.find} ${one}s · ${all}`;
+      const it = `the ${one} titled “${step.title}”`;
+      return step.to === undefined
+        ? `Remove ${it}`
+        : `Move ${it} ${step.as === "to" || !step.as ? `to ${step.to === "last" ? "the end" : `position ${nth(step.to)}`}` : `${step.as} ${pages(step.to)}`}`;
+    }
     case "blank":
       return (
         `Add ${step.count === 1 ? `a blank ${one}` : `${step.count} blank ${one}s`} ` +

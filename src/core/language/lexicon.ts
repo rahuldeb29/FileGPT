@@ -29,7 +29,8 @@ export const VARIANTS = new Map(
   slot:insert slip:insert slap:insert tack:insert shove:insert embed:insert
   eliminate:remove scrap:remove omit:remove axe:remove chuck:remove ditch:remove wipe:remove
   divide:split chop:cut slice:cut shorten:trim versions:version duplicates:duplicates
-  enlarge:enlarge photograph's:image's`).map(
+  enlarge:enlarge photograph's:image's shud:should shuld:should shoud:should
+  resumes:resumes selfie:image selfies:images`).map(
     (pair) => pair.split(":") as [string, string],
   ),
 );
@@ -47,7 +48,8 @@ const VOCABULARY = new Set(
   quality smaller larger under below original everything except without preserve searchable
   editable replace transparent corner bottom right center result previous version consolidate
   organize unzip pixels percent kilobytes megabytes converted compressed selected current
-  email nothing everyone needed together single quarter empty excel whatsapp opposite finished resulting horizontally vertically degrees unchanged landscape portrait another`),
+  email nothing everyone needed together single quarter empty excel whatsapp opposite finished resulting horizontally vertically degrees unchanged landscape portrait another resume invoice
+  certificate receipt assignment brochure transcript dissertation signature`),
 );
 
 /** Everyday words that are one slip away from the vocabulary. Never corrected. */

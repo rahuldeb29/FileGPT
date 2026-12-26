@@ -12,8 +12,11 @@
 - **Colours** are measured from the picture's pixels, and only when a request mentions one. FileGPT can't recognise what a picture shows.
 - **Running.** Every step works on the real output of the step before and is validated. A later failure keeps the finished steps. A missed size limit is shown as "Limit not reached" with the actual size, never as completed.
 - **PDF size limits.** Pictures inside the PDF are re-encoded directly. Text and vector content stay as they are. Ten picture encodings meet a limit of 35% of the original size in `tests/unit/pdfTarget.test.ts`. The previous engine missed 8 of those 10.
+- **Requests about content.** "Remove all blank pages", "remove duplicate slides" and "move the conclusion slide to the end" read the file, name the pages they found and can be undone. A page with a picture that can't be decoded never counts as blank. An unknown or ambiguous title changes nothing.
+- **Remove Excel Rows** removes empty or repeated rows in place. Formulas, merges, filters, validations, tables, names and charts follow. It refuses sheets with pivot tables. Before, "delete empty rows" on a workbook removed its metadata instead.
+- **PDF to Excel** copies the tables of a PDF, one per sheet. It doesn't read scans: use OCR PDF first.
 - **PDF to Word** keeps a page without readable text as a picture and says so. Before, one photo page made the whole conversion fail.
-- **Tool inventory.** [docs/CAPABILITIES.md](docs/CAPABILITIES.md) is generated from the registries. Of 71 operations, 65 can be started by typing. A unit test compiles one phrase for each. The other six need a drawing, a password or direct editing.
+- **Tool inventory.** [docs/CAPABILITIES.md](docs/CAPABILITIES.md) is generated from the registries. Of 73 operations, 67 can be started by typing. A unit test compiles one phrase for each. The other six need a drawing, a password or direct editing.
 
 ### Language accuracy
 
@@ -79,7 +82,7 @@ The homepage accepts drops and pasted files inside the composer. Open the attach
 
 The preserving compressor can miss tight size limits. The dense 12-page fixture measured 78,108 bytes against 30 KB and 78,000 bytes on retry against 100 KB. The UI reports the actual size. PowerPoint previews simplify charts, fonts and effects. Browser tests check exported slide order and package contents. Physical-device touch testing and desktop Office rendering were outside this run.
 
-**71 registered browser tools** including three limited-fidelity local Office exporters. All 12 entries in the planned list have a registered counterpart. The production directory showed no disabled planned tools.
+**73 registered browser tools** including three limited-fidelity local Office exporters. All 12 entries in the planned list have a registered counterpart. The production directory showed no disabled planned tools.
 
 ## Live workspace · 2026-12-15
 

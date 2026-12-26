@@ -24,3 +24,15 @@ export function formatBytes(bytes: number): string {
   const mb = kb / 1024;
   return `${mb < 10 ? mb.toFixed(2) : mb.toFixed(1)} MB`;
 }
+
+/** "5 pages", "12 slides", "3 sheets", or nothing for files that have none. */
+export function countLabel(item: {
+  pages?: number;
+  count?: number;
+  kind?: string | null;
+}): string | undefined {
+  const n = item.pages ?? item.count;
+  if (!n) return;
+  const unit = item.pages ? "page" : item.kind === "pptx" ? "slide" : "sheet";
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}

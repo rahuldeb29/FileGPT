@@ -549,7 +549,7 @@ export function DocWorkbench({
         />
       </div>
 
-      <div className="document-controls min-w-0 rounded-2xl border border-line bg-surface p-4 sm:p-5 lg:sticky lg:top-20">
+      <div className="document-controls min-w-0 rounded-2xl border border-line bg-surface p-4 sm:p-5 lg:sticky lg:top-5">
         {phase.s === "done" && op ? (
           <ResultPanel
             op={op}
@@ -566,7 +566,8 @@ export function DocWorkbench({
           <form onSubmit={submit} noValidate className="flex flex-col gap-3">
             {!inline && (
               <details
-                open={!op || !fits || op.intent !== "compress"}
+                // Folded only for a tool the user asked for, not for a suggested one.
+                open={!op || !fits || chosen !== op.id}
                 className="border-b border-line pb-2"
               >
                 <summary className="cursor-pointer py-1 text-sm font-medium text-ink-soft">
@@ -694,18 +695,21 @@ export function DocWorkbench({
                         />
                       </label>
                     )}
-                    <button
-                      type="submit"
-                      data-testid="run"
-                      disabled={
-                        !fits ||
-                        detecting ||
-                        (op.id === "image-crop" && !formValues.width)
-                      }
-                      className="sticky bottom-[max(12px,env(safe-area-inset-bottom))] z-10 h-12 shrink-0 rounded-xl bg-ember text-base font-semibold text-on-ember shadow-card transition-colors hover:bg-ember-hover disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {phase.s === "failed" ? "Try again" : op.name}
-                    </button>
+                    {/* Solid footer: the button stays in reach without covering the form. */}
+                    <div className="sticky bottom-0 z-10 -mx-4 border-t border-line bg-surface px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:-mx-5 sm:px-5">
+                      <button
+                        type="submit"
+                        data-testid="run"
+                        disabled={
+                          !fits ||
+                          detecting ||
+                          (op.id === "image-crop" && !formValues.width)
+                        }
+                        className="h-12 w-full rounded-xl bg-ember text-base font-semibold text-on-ember transition-colors hover:bg-ember-hover disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {phase.s === "failed" ? "Try again" : op.name}
+                      </button>
+                    </div>
                     <p className="text-center text-xs text-muted">
                       Processed on this device. Your original files are not
                       changed.

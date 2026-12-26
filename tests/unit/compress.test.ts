@@ -171,7 +171,7 @@ describe("Office compression", () => {
     });
     expect(lo.outputBytes).toBeLessThan(hi.outputBytes);
     expect(lo.notes.join(" ")).toMatch(
-      /quality 30, longest side at most 600px/,
+      /quality 30 of 100 and at most 600 pixels on the long side/,
     );
   }, 60_000);
 
@@ -322,6 +322,8 @@ describe("compression estimates are real trial runs", () => {
       { preset: "quality", quality: 40, maxDim: 800 },
       nodePlatform,
     );
-    expect(r.notes.join(" ")).toMatch(/quality 40, longest side at most 800px/);
+    expect(r.notes.join(" ")).toMatch(
+      /quality 40 of 100, at most 800 pixels on the long side/,
+    );
   }, 60_000);
 });

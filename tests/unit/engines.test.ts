@@ -164,7 +164,7 @@ describe("PDF engine", () => {
     });
     expect(r.outputBytes).toBeLessThan(input.bytes.length * 0.5);
     expect(await pages(r.outputs[0]!.bytes)).toBe(2);
-    expect(r.notes.join(" ")).toMatch(/re-encoded at quality 68/);
+    expect(r.notes.join(" ")).toMatch(/compressed again at quality 68/);
   }, 60_000);
   it("hits a reachable target size and reports an unreachable one honestly", async () => {
     const r = await run("pdf-compress", ["photos-2p.pdf"], {

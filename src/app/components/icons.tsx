@@ -195,6 +195,44 @@ export const FileIcon = (p: IconProps) => (
   </svg>
 );
 
+export const SidebarIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <path d="M9.5 4.5v15" />
+  </svg>
+);
+
+export const GridIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="4" y="4" width="6.5" height="6.5" rx="1.4" />
+    <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.4" />
+    <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.4" />
+    <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.4" />
+  </svg>
+);
+
+export const WorkflowIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="3.5" y="4" width="7" height="6" rx="1.5" />
+    <rect x="13.5" y="14" width="7" height="6" rx="1.5" />
+    <path d="M7 10v4.5A2.5 2.5 0 0 0 9.5 17h4" />
+  </svg>
+);
+
+export const AssistantIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5Z" />
+    <path d="M8 9.5h8M8 12.8h5" />
+  </svg>
+);
+
+export const HelpIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M9.7 9.6a2.4 2.4 0 1 1 3.6 2.1c-.9.5-1.3 1-1.3 1.9M12 16.6v.1" />
+  </svg>
+);
+
 export const LockIcon = (p: IconProps) => (
   <svg {...base(p)}>
     <rect x="5" y="10.5" width="14" height="10" rx="2" />

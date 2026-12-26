@@ -62,7 +62,8 @@ function numbers(
         (offset === undefined || offset === shift)
       ) {
         offset = shift;
-        fields.push({ text, field: "PAGE" });
+        // Word works the number out itself. Readers that don't start from the first page's.
+        fields.push({ text: String(values[0].n), field: "PAGE" });
       } else if (values.every((v) => v.n === values[0].n))
         fields.push(
           values[0].n === total && offset !== undefined

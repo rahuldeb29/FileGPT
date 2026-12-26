@@ -6,7 +6,13 @@ import { ToolIcon } from "./ToolIcon";
  * One tool in the directory: icon, name and what it does. Available tools are a single link to
  * their page. Planned tools are not links and say "Coming soon".
  */
-export function ToolCard({ tool }: { tool: CatalogTool }) {
+export function ToolCard({
+  tool,
+  testId = `card-${tool.slug}`,
+}: {
+  tool: CatalogTool;
+  testId?: string;
+}) {
   const planned = tool.status === "planned";
   const body = (
     <>
@@ -20,7 +26,7 @@ export function ToolCard({ tool }: { tool: CatalogTool }) {
   return planned ? (
     <div
       aria-disabled="true"
-      data-testid={`card-${tool.slug}`}
+      data-testid={testId}
       className="tool-card planned"
     >
       {body}
@@ -28,7 +34,7 @@ export function ToolCard({ tool }: { tool: CatalogTool }) {
   ) : (
     <Link
       href={`/tools/${tool.slug}`}
-      data-testid={`card-${tool.slug}`}
+      data-testid={testId}
       className="tool-card"
     >
       {body}

@@ -27,6 +27,8 @@ export interface Scan {
   fills?: (Box & { color: string })[];
   /** Usual colour of the printed lines. */
   lineColor?: string;
+  /** The scanned areas hold nothing but clearly read words on plain paper. */
+  textOnly?: boolean;
 }
 export type ScanInput = { width: number; height: number; regions: Box[] };
 export type ScanReader = (
@@ -792,6 +794,48 @@ export async function recognizeLayout(
       )
         rejected.add(r);
   }
+  const kept = runs.filter((r) => !rejected.has(r));
+  /** Everything outside the words has the light colour of the paper itself. */
+  const plain = (area: Box) => {
+    const back = backdrop(area);
+    if (Math.min(...back) < 215) return false;
+    const step = Math.max(2, Math.round(sx * 2));
+    let all = 0,
+      other = 0;
+    for (
+      let y = area.y * sy + step;
+      y < (area.y + area.height) * sy - 1;
+      y += step
+    )
+      for (
+        let x = area.x * sx + step;
+        x < (area.x + area.width) * sx - 1;
+        x += step
+      ) {
+        const px = x / sx,
+          py = y / sy;
+        if (
+          kept.some(
+            (r) =>
+              px > r.x - 3 &&
+              px < r.x + r.width + 3 &&
+              py > r.y - r.size - 3 &&
+              py < r.y + r.size * 0.4 + 3,
+          )
+        )
+          continue;
+        const i = 4 * (Math.floor(y) * w + Math.floor(x));
+        all++;
+        if (back.some((n, c) => Math.abs(n - data[i + c]) > 24)) other++;
+      }
+    return other <= all * 0.01;
+  };
+  const textOnly =
+    page.regions.length > 0 &&
+    kept.length > 0 &&
+    !pictures.length &&
+    kept.every((r) => (r.confidence ?? 0) >= 80) &&
+    page.regions.every(plain);
   sheet.width = 1;
   // Normalize neutral text by page, never by OCR confidence. Sampling
   // includes antialiased edges, so favor the darker quarter of the ink.
@@ -814,7 +858,8 @@ export async function recognizeLayout(
       ) || solidity(r) > 0.9,
   );
   return {
-    runs: runs.filter((r) => !rejected.has(r)),
+    runs: kept,
+    textOnly,
     angle,
     grids,
     pictures,

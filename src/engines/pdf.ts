@@ -19,6 +19,7 @@ import {
   PDFRawStream,
   PDFRef,
   StandardFonts,
+  type PDFObject,
   degrees,
   rgb,
 } from "pdf-lib";
@@ -34,6 +35,14 @@ import {
   type Raster,
   type Skipped,
 } from "./pdfImages";
+import { shownSizes, type Shown } from "./pdfPlacement";
+import { encodeJbig2 } from "./jbig2";
+import {
+  separate,
+  shrinkMaskBits,
+  type Layers,
+  type Samples,
+} from "./scanLayers";
 import {
   stem,
   type EngineInput,
@@ -617,6 +626,15 @@ export type JpegRecoder = (
   maxDim: number | null,
   raw?: { width: number; height: number; channels: 1 | 3 },
 ) => Promise<{ bytes: Uint8Array; width: number; height: number } | null>;
+/** About how many bytes `JpegRecoder` would return, measured on part of the picture. */
+export type JpegSampler = (
+  bytes: Uint8Array,
+  quality: number,
+  maxDim: number | null,
+  raw: Parameters<JpegRecoder>[3],
+  /** How many of the picture's own pixels to look at. */
+  pixels: number,
+) => Promise<number | null>;
 /** Pixels being encoded at the same time. Keeps many large pictures from filling the memory. */
 const PIXELS_AT_ONCE = 24_000_000;
 
@@ -627,7 +645,14 @@ interface Session {
   base: Awaited<ReturnType<typeof structural>>;
   doc?: Awaited<ReturnType<typeof loadPdf>>;
   images?: ReturnType<typeof pageImages>;
+  /** How large each picture is shown, where that is known. */
+  shown?: ReturnType<typeof shownSizes>;
   rasters: Map<PDFRef, Raster | Skipped>;
+  /** Scanned pages split into ink and paper. Null = better kept as one picture. */
+  layers: Map<PDFRef, Promise<Layers | null>>;
+  layered: number;
+  /** The ink at the resolutions already tried. */
+  ink: Map<string, Uint8Array>;
   held: number;
 }
 const RASTER_CACHE = 128 * 1024 * 1024;
@@ -648,6 +673,9 @@ function openSession(input: EngineInput, qpdf?: Qpdf): Promise<Session> {
   const session = structural(input.bytes, qpdf).then((base): Session => ({
     base,
     rasters: new Map(),
+    layers: new Map(),
+    layered: 0,
+    ink: new Map(),
     held: 0,
   }));
   sessions.set(input.bytes, { qpdf, session });
@@ -660,6 +688,7 @@ async function sessionDoc(session: Session, input: EngineInput) {
     bytes: session.base.bytes,
   }));
   session.images ??= pageImages(doc);
+  session.shown ??= shownSizes(doc);
   return { doc, images: session.images };
 }
 function rasterFor(session: Session, ref: PDFRef, stream: PDFRawStream) {
@@ -674,10 +703,151 @@ function rasterFor(session: Session, ref: PDFRef, stream: PDFRawStream) {
   return read;
 }
 
+const sizeOnly = ({ width, height }: { width: number; height: number }) => ({
+  width,
+  height,
+});
 const sizeOf = (image: PDFRawStream, key: "Width" | "Height") => {
   const v = image.dict.lookup(PDFName.of(key));
   return v instanceof PDFNumber ? v.asNumber() : 0;
 };
+
+/** A level's side limit is meant for a picture this many inches long, about a page. */
+const PAGE = 9;
+/**
+ * The side limit for one picture: what the level says, in proportion to how large the picture is
+ * shown, or less for very large pictures. Small pictures keep a little more, because they are
+ * often logos and cost next to nothing.
+ */
+function sideLimit(
+  { width, height }: { width: number; height: number },
+  maxDim: number | null,
+  shown?: Shown,
+) {
+  let limit = maxDim ?? Infinity;
+  if (maxDim !== null && shown && shown.width > 0 && shown.height > 0) {
+    // The presets stay fine enough for photos. Only a tight size limit goes lower.
+    const density =
+      maxDim >= 1300 ? Math.max(180, maxDim / PAGE) : maxDim / PAGE;
+    const scale = Math.max(
+      (density * shown.width) / width,
+      (density * shown.height) / height,
+    );
+    limit = Math.min(
+      maxDim,
+      Math.max(
+        Math.ceil(scale * Math.max(width, height)),
+        Math.min(400, Math.round(maxDim * 0.3)),
+      ),
+    );
+  }
+  const pixels = width * height;
+  if (pixels > FULL_PIXELS)
+    limit = Math.min(
+      limit,
+      Math.floor(Math.max(width, height) * Math.sqrt(FULL_PIXELS / pixels)),
+    );
+  return Number.isFinite(limit) ? limit : null;
+}
+
+/** Decodes a picture to pixels. Null = it can't be decoded. */
+export type PixelReader = (bytes: Uint8Array) => Promise<Samples | null>;
+/** Picture pixels whose layers are kept between trials. */
+const LAYERED_PIXELS = 160_000_000;
+
+/** The layers of a picture that is the scan of a page, or null for everything else. */
+function layersOf(
+  session: Session,
+  ref: PDFRef,
+  stream: PDFRawStream,
+  raster: Raster,
+  level: CompressLevel,
+  read: PixelReader | undefined,
+): Promise<Layers | null> | null {
+  const shown = session.shown?.get(ref);
+  // The gentle levels keep every pixel. Pictures stored without loss are drawings, not scans.
+  if (!read || level.maxDim === null || raster.raw || !shown) return null;
+  const pixels = raster.width * raster.height;
+  const dpi = Math.min(
+    raster.width / shown.width,
+    raster.height / shown.height,
+  );
+  if (
+    pixels < 500_000 ||
+    pixels > 40_000_000 ||
+    Math.max(shown.width, shown.height) < 4 ||
+    dpi < 90 ||
+    dpi > 700 ||
+    stream.dict.has(PDFName.of("SMask")) ||
+    stream.dict.has(PDFName.of("Mask"))
+  )
+    return null;
+  let known = session.layers.get(ref);
+  if (!known) {
+    known = read(raster.data)
+      .then((samples) => (samples ? separate(samples, dpi) : null))
+      .catch(() => null);
+    if (session.layered + pixels <= LAYERED_PIXELS) {
+      session.layered += pixels;
+      session.layers.set(ref, known);
+    }
+  }
+  return known;
+}
+
+/**
+ * With a size limit, a scan stays one picture while it fits at this quality or better. Layers take
+ * over below it, where letters would start to blur.
+ */
+const WHOLE_QUALITY = 62;
+
+/** What a level means for a scanned page: ink stays sharp longest, plain paper gives way first. */
+function layerPlan(layers: Layers, shown: Shown, level: CompressLevel) {
+  const inches = Math.max(shown.width, shown.height);
+  const density = level.maxDim! / PAGE;
+  const tones = layers.tones > 0.01;
+  const quality = level.quality ?? 85;
+  const finest = Math.max(layers.width, layers.height) / inches;
+  const scale = Math.min(
+    1,
+    Math.max(130, Math.min(300, density * 1.6)) / finest,
+  );
+  return {
+    width: Math.max(1, Math.round(layers.width * scale)),
+    height: Math.max(1, Math.round(layers.height * scale)),
+    side: Math.max(64, Math.round(density * (tones ? 1 : 0.55) * inches)),
+    quality: tones ? quality : Math.max(35, quality - 18),
+  };
+}
+function inkBytes(
+  session: Session,
+  ref: PDFRef,
+  layers: Layers,
+  width: number,
+  height: number,
+) {
+  const key = [ref.objectNumber, width, height].join("/");
+  let bytes = session.ink.get(key);
+  if (!bytes) {
+    bytes = encodeJbig2(
+      width === layers.width && height === layers.height
+        ? layers.mask
+        : shrinkMaskBits(layers, width, height),
+      width,
+      height,
+    );
+    session.ink.set(key, bytes);
+  }
+  return bytes;
+}
+
+function scaleOf(
+  { raster, shown }: { raster: Raster; shown?: Shown },
+  level: CompressLevel,
+) {
+  const limit = sideLimit(raster, level.maxDim, shown);
+  return limit ? Math.min(1, limit / Math.max(raster.width, raster.height)) : 1;
+}
 
 export async function compressOnce(
   input: EngineInput,
@@ -687,11 +857,13 @@ export async function compressOnce(
   {
     shared,
     parallel = 1,
+    pixels: read,
     done,
   }: {
     shared?: Session;
     /** Pictures encoded at the same time. */
     parallel?: number;
+    pixels?: PixelReader;
     done?: (share: number) => void;
   } = {},
 ) {
@@ -701,7 +873,9 @@ export async function compressOnce(
     bytes: base.bytes,
     images: 0,
     recoded: 0,
+    resized: 0,
     cmyk: 0,
+    layered: 0,
     skipped: {} as Record<string, number>,
   };
   const { quality } = level;
@@ -714,10 +888,13 @@ export async function compressOnce(
     doc.context.assign(ref, to);
   };
   const skipped: Record<string, number> = {};
+  const added: PDFRef[] = [];
   try {
     let images = 0,
       recoded = 0,
-      cmyk = 0;
+      resized = 0,
+      cmyk = 0,
+      layered = 0;
     let finished = 0;
     const pixels = ([, obj]: (typeof found)[number]) =>
       sizeOf(obj, "Width") * sizeOf(obj, "Height");
@@ -729,15 +906,94 @@ export async function compressOnce(
       }
       images++;
       const { width, height, channels, raw } = raster;
-      const side = Math.max(width, height);
-      const roomy =
-        width * height > FULL_PIXELS
-          ? Math.floor(side * Math.sqrt(FULL_PIXELS / (width * height)))
-          : null;
-      const maxDim =
-        roomy && (level.maxDim === null || level.maxDim > roomy)
-          ? roomy
-          : level.maxDim;
+      const layers = await layersOf(session, ref, obj, raster, level, read);
+      if (layers) {
+        const plan = layerPlan(layers, session.shown!.get(ref)!, level);
+        const mask = inkBytes(session, ref, layers, plan.width, plan.height);
+        // A fill colour is device RGB. With a colour profile the ink stays a picture in it.
+        const solid =
+          raster.space === PDFName.of("DeviceRGB") ? layers.solid : null;
+        const [paper, ink] = await Promise.all([
+          recode(layers.paper.data, plan.quality, plan.side, {
+            ...sizeOnly(layers.paper),
+            channels: 3,
+          }),
+          solid
+            ? null
+            : recode(layers.ink.data, 60, null, {
+                ...sizeOnly(layers.ink),
+                channels: 3,
+              }),
+        ]);
+        const total =
+          mask.length + (paper?.bytes.length ?? 0) + (ink?.bytes.length ?? 0);
+        if (paper && (ink || solid) && total < obj.contents.length * 0.95) {
+          const register = (stream: PDFRawStream) => {
+            const at = doc.context.register(stream);
+            added.push(at);
+            return at;
+          };
+          const picture = (
+            size: { width: number; height: number },
+            bytes: Uint8Array,
+            extra: Record<string, string | number | boolean | PDFObject>,
+          ) =>
+            register(
+              PDFRawStream.of(
+                doc.context.obj({
+                  Type: "XObject",
+                  Subtype: "Image",
+                  Width: size.width,
+                  Height: size.height,
+                  ...extra,
+                }) as PDFDict,
+                bytes,
+              ),
+            );
+          const jpeg = {
+            BitsPerComponent: 8,
+            ColorSpace: raster.space,
+            Filter: "DCTDecode",
+            // Both layers are coarser than the page and have to be smoothed when enlarged.
+            Interpolate: true,
+          };
+          const stencil = picture(plan, mask, {
+            ImageMask: true,
+            BitsPerComponent: 1,
+            Filter: "JBIG2Decode",
+          });
+          const objects: Record<string, PDFRef> = {
+            Paper: picture(paper, paper.bytes, jpeg),
+            Ink: ink
+              ? picture(ink, ink.bytes, { ...jpeg, Mask: stencil })
+              : stencil,
+          };
+          const paint = solid
+            ? solid.map((v) => (v / 255).toFixed(3)).join(" ") + " rg "
+            : "";
+          // A form in the picture's place draws both layers in the same unit square.
+          const form = doc.context.obj({
+            Type: "XObject",
+            Subtype: "Form",
+            BBox: [0, 0, 1, 1],
+            Resources: { XObject: objects },
+          }) as PDFDict;
+          const group = obj.dict.get(PDFName.of("OC"));
+          if (group) form.set(PDFName.of("OC"), group);
+          swap(
+            ref,
+            obj,
+            PDFRawStream.of(
+              form,
+              new TextEncoder().encode(`/Paper Do ${paint}/Ink Do`),
+            ),
+          );
+          recoded++;
+          layered++;
+          return;
+        }
+      }
+      const maxDim = sideLimit(raster, level.maxDim, session.shown?.get(ref));
       let result;
       try {
         result = await recode(
@@ -761,6 +1017,7 @@ export async function compressOnce(
         dict.delete(PDFName.of(k));
       swap(ref, obj, PDFRawStream.of(dict, result.bytes));
       recoded++;
+      if (result.width < width) resized++;
       if (raster.cmyk) cmyk++;
       const maskRef = obj.dict.get(PDFName.of("SMask"));
       const mask = obj.dict.lookup(PDFName.of("SMask"));
@@ -791,9 +1048,10 @@ export async function compressOnce(
       geometry(await loadPdf({ ...input, bytes })) !== base.shape
     )
       return { ...unchanged, images, skipped };
-    return { bytes, images, recoded, cmyk, skipped };
+    return { bytes, images, recoded, resized, cmyk, layered, skipped };
   } finally {
     for (const [ref, obj] of originals) doc.context.assign(ref, obj);
+    for (const ref of added) doc.context.delete(ref);
   }
 }
 
@@ -803,14 +1061,20 @@ const bitsPerPixel = (q: number) => 0.16 + 0.1 * Math.exp(q / 31);
 /** Predicts trial sizes from the pictures in the file and corrects itself with every trial. */
 async function predictor(session: Session, input: EngineInput) {
   const { images } = await sessionDoc(session, input);
-  const pictures: { bytes: number; pixels: number; side: number }[] = [];
+  const pictures: {
+    bytes: number;
+    pixels: number;
+    raster: Raster;
+    shown?: Shown;
+  }[] = [];
   for (const [ref, stream] of images) {
     const raster = rasterFor(session, ref, stream);
     if ("skip" in raster) continue;
     pictures.push({
+      raster,
+      shown: session.shown?.get(ref),
       bytes: stream.contents.length,
       pixels: raster.width * raster.height,
-      side: Math.max(raster.width, raster.height),
     });
   }
   const rest =
@@ -818,7 +1082,7 @@ async function predictor(session: Session, input: EngineInput) {
   let detail = 1;
   const sum = (level: CompressLevel, k: number) =>
     pictures.reduce((n, p) => {
-      const scale = level.maxDim ? Math.min(1, level.maxDim / p.side) : 1;
+      const scale = scaleOf(p, level);
       return (
         n +
         Math.min(
@@ -838,8 +1102,252 @@ async function predictor(session: Session, input: EngineInput) {
   };
 }
 
+/** Pictures sampled per level. The largest ones decide the size of a document. */
+const SAMPLED = 24;
+
+/**
+ * Like `predictor`, but measured: part of every large picture is really encoded at the level
+ * asked about. Each full trial afterwards corrects what the samples leave out.
+ */
+async function sampler(
+  session: Session,
+  input: EngineInput,
+  sample: JpegSampler,
+  parallel: number,
+  read?: PixelReader,
+) {
+  const { images } = await sessionDoc(session, input);
+  const pictures: {
+    ref: PDFRef;
+    stream: PDFRawStream;
+    raster: Raster;
+    bytes: number;
+    pixels: number;
+    shown?: Shown;
+  }[] = [];
+  for (const [ref, stream] of images) {
+    const raster = rasterFor(session, ref, stream);
+    if ("skip" in raster) continue;
+    pictures.push({
+      ref,
+      stream,
+      raster,
+      shown: session.shown?.get(ref),
+      bytes: stream.contents.length,
+      pixels: raster.width * raster.height,
+    });
+  }
+  pictures.sort((a, b) => b.bytes - a.bytes);
+  const total = pictures.reduce((n, p) => n + p.bytes, 0);
+  const rest = session.base.bytes.length - total;
+  const formula = (p: (typeof pictures)[number], level: CompressLevel) => {
+    const scale = scaleOf(p, level);
+    return (p.pixels * scale ** 2 * bitsPerPixel(level.quality ?? 95)) / 8;
+  };
+  const chosen = pictures.slice(0, SAMPLED);
+  // Many pictures even out each other's errors, so each one needs a smaller part.
+  const pixels = Math.round(
+    Math.max(60_000, Math.min(500_000, 1_600_000 / (chosen.length || 1))),
+  );
+  return {
+    rest,
+    any: pictures.length > 0,
+    /** Bytes all pictures would take at this level, before any correction. */
+    async measure(level: CompressLevel): Promise<number> {
+      const sizes: number[] = [];
+      let measured = 0,
+        guessed = 0;
+      await inParallel(
+        chosen.map((p, i) => ({ p, i })),
+        { limit: parallel, capacity: Infinity, weight: () => 1 },
+        async ({ p, i }) => {
+          const { width, height, channels, raw, data } = p.raster;
+          const layers = await layersOf(
+            session,
+            p.ref,
+            p.stream,
+            p.raster,
+            level,
+            (level.quality ?? 100) >= WHOLE_QUALITY ? undefined : read,
+          );
+          if (layers) {
+            const plan = layerPlan(layers, p.shown!, level);
+            const { paper } = layers;
+            const soft = await sample(
+              paper.data,
+              plan.quality,
+              plan.side,
+              { ...sizeOnly(paper), channels: 3 },
+              pixels,
+            ).catch(() => null);
+            const mask = inkBytes(
+              session,
+              p.ref,
+              layers,
+              plan.width,
+              plan.height,
+            );
+            // Coloured ink adds one small picture of its own.
+            sizes[i] = Math.min(
+              p.bytes,
+              mask.length + (soft ?? 20_000) + (layers.solid ? 0 : 4000),
+            );
+            return;
+          }
+          const n = await sample(
+            data,
+            level.quality!,
+            sideLimit(p.raster, level.maxDim, p.shown),
+            raw ? { width, height, channels } : undefined,
+            pixels,
+          ).catch(() => null);
+          if (n !== null) {
+            measured += n;
+            guessed += formula(p, level);
+          }
+          sizes[i] = Math.min(p.bytes, n ?? p.bytes);
+        },
+      );
+      const ratio = guessed ? measured / guessed : 1;
+      return (
+        sizes.reduce((sum, n) => sum + n, 0) +
+        pictures
+          .slice(SAMPLED)
+          .reduce((n, p) => n + Math.min(p.bytes, ratio * formula(p, level)), 0)
+      );
+    },
+  };
+}
+
+/** A point on the ladder. 2.5 is halfway between the second and the third step. */
+function levelAt(ladder: readonly CompressLevel[], at: number): CompressLevel {
+  const i = Math.min(ladder.length - 1, Math.floor(at));
+  return i === at
+    ? ladder[i]!
+    : interpolateLevel(ladder[i + 1]!, ladder[i]!, 1 - (at - i));
+}
+
+/**
+ * Finds the gentlest level that fits. Samples describe how size changes along the ladder, a full
+ * trial confirms the choice, and its real size corrects the samples for the next aim. Usually one
+ * or two full trials instead of four to six. Null = nothing on the ladder is likely to fit.
+ */
+async function aimForTarget<T extends { bytes: Uint8Array; recoded: number }>(
+  target: number,
+  model: Awaited<ReturnType<typeof sampler>>,
+  trial: (level: CompressLevel) => Promise<T>,
+  adjust: (level: CompressLevel) => CompressLevel,
+  effort: import("@/core/compress/targetSize").Effort,
+): Promise<T | null> {
+  const end = LADDER.length - 1;
+  const passes = effort === "maximum" ? 5 : effort === "fast" ? 2 : 3;
+  const enough = target * (effort === "maximum" ? 0.985 : 0.88);
+  /** Sampled sizes by place on the ladder. They stay valid when the aim changes. */
+  const curve = new Map<number, number>();
+  const known = new Map<string, number>();
+  const at = (place: number) => adjust(levelAt(LADDER, place));
+  // Neighbouring places can round to the same level, which is measured once.
+  const same = (a: number, b: number) =>
+    JSON.stringify(at(a)) === JSON.stringify(at(b));
+  const sampled = async (place: number) => {
+    const key = JSON.stringify(at(place));
+    const size =
+      curve.get(place) ??
+      known.get(key) ??
+      Math.max(1, await model.measure(at(place)));
+    known.set(key, size);
+    curve.set(place, size);
+    return size;
+  };
+  /** The gentlest place whose sampled size is at most `goal`. Null = there is none. */
+  const place = async (goal: number, from: number): Promise<number | null> => {
+    // From the middle outwards: the gentlest levels take longest to sample and rarely fit.
+    let found = Math.max(from, START);
+    if ((await sampled(found)) > goal) {
+      found = end;
+      if ((await sampled(end)) > goal) return null;
+    } else
+      while (found > from) {
+        const gentler = Math.max(from, Math.ceil(found) - 1);
+        if ((await sampled(gentler)) > goal) break;
+        found = gentler;
+      }
+    if (found === from) return from;
+    for (let i = 0; i < 6; i++) {
+      const spots = [...curve.keys()].sort((a, b) => a - b);
+      const over = spots.filter((at) => at >= from && curve.get(at)! > goal);
+      const lo = Math.max(from, ...over);
+      found = Math.min(...spots.filter((at) => at > lo));
+      const size = curve.get(found)!;
+      if (size > goal * 0.95 || found - lo < 0.08) break;
+      // Sizes fall roughly evenly on a log scale, so aim there instead of halving.
+      const above = Math.log(curve.get(lo)!);
+      const share = (above - Math.log(goal * 0.98)) / (above - Math.log(size));
+      const next = lo + (found - lo) * Math.max(0.1, Math.min(0.9, share));
+      // Whole steps can be reused by later aims, but one that is known already adds nothing.
+      const step = Math.round(next);
+      const spot = found - lo > 1.5 && !curve.has(step) ? step : next;
+      if (same(spot, lo) || same(spot, found)) break;
+      await sampled(spot);
+    }
+    return found;
+  };
+  let best: T | null = null;
+  let trust = 1,
+    margin = 0.95,
+    from = 1;
+  let last: number | null = null;
+  for (let pass = 0; pass < passes; pass++) {
+    const goal = (target * margin - model.rest) / trust;
+    let next = goal > 0 ? await place(goal, from) : null;
+    if (next === null) {
+      // The strongest level is worth one try when the samples say it only just misses.
+      if (best || (await sampled(end)) > goal * 1.15) break;
+      next = end;
+    }
+    if (last !== null) {
+      // After a miss, move on until the level is really another one.
+      while (!best && next < end && same(next, last))
+        next = Math.min(end, next + 0.1);
+      const now = at(next),
+        before = at(last);
+      const points = Math.abs((now.quality ?? 95) - (before.quality ?? 95));
+      // One or two points of quality can't be seen, but cost another full pass.
+      if (
+        now.maxDim === before.maxDim &&
+        points < (best && effort !== "maximum" ? 3 : 1)
+      )
+        break;
+    }
+    last = next;
+    const result = await trial(at(next));
+    const size = result.bytes.length;
+    if (result.recoded)
+      trust = Math.max(
+        0.4,
+        Math.min(2.5, (size - model.rest) / (await sampled(next))),
+      );
+    if (size <= target) {
+      if (!best || size > best.bytes.length) best = result;
+      if (effort === "fast" || next <= 1 || !result.recoded || size >= enough)
+        break;
+      margin = 0.97;
+    } else {
+      // Too big: this level is out, and the next aim keeps more distance.
+      from = Math.min(end, Math.max(from, next + 0.06));
+      margin = 0.95 - 0.02 * pass;
+    }
+  }
+  return best;
+}
+
 export const PDF_PRESETS = DOC_PRESETS;
 const LADDER = PDF_LADDER;
+/** Where the search for a size starts: quality 75 at the original resolution. */
+const START = Math.max(
+  1,
+  LADDER.findIndex((l) => l.quality === 75),
+);
 export { PDF_STRONGEST };
 
 /** A level `t` of the way from `a` (stronger) towards `b` (gentler). */
@@ -865,9 +1373,11 @@ export async function compressPdf(
     level?: CompressLevel;
     targetBytes?: number;
     qpdf?: Qpdf;
+    pixels?: PixelReader;
     downsample?: boolean;
     effort?: import("@/core/compress/targetSize").Effort;
     parallel?: number;
+    sample?: JpegSampler;
   },
   recode: JpegRecoder,
   progress: Progress = noop,
@@ -898,6 +1408,10 @@ export async function compressPdf(
     const r = await compressOnce(input, level, recode, opts.qpdf, {
       shared: session,
       parallel: opts.parallel,
+      pixels:
+        target && (level.quality ?? 100) >= WHOLE_QUALITY
+          ? undefined
+          : opts.pixels,
       done: report,
     });
     attempts++;
@@ -909,16 +1423,31 @@ export async function compressPdf(
         level.quality === null ? base.info.sizes.images > 0 : r.images > 0,
     };
   };
-  const { best, index } = await searchLevels(
-    target,
-    opts.level ?? PDF_PRESETS.balanced,
-    trial,
-    {
-      effort: opts.effort,
-      ladder: LADDER,
-      predict: model && ((level) => model.predict(adjust(level))),
-    },
-  );
+  let aimed: Awaited<ReturnType<typeof trial>> | null = null;
+  if (model && opts.sample) {
+    const pictures = await sampler(
+      session,
+      input,
+      opts.sample,
+      opts.parallel ?? 1,
+      opts.pixels,
+    );
+    if (pictures.any)
+      aimed = await aimForTarget(
+        target!,
+        pictures,
+        trial,
+        adjust,
+        opts.effort ?? "balanced",
+      );
+  }
+  const { best, index } = aimed
+    ? { best: aimed, index: 0 }
+    : await searchLevels(target, opts.level ?? PDF_PRESETS.balanced, trial, {
+        effort: opts.effort,
+        ladder: LADDER,
+        predict: model && ((level) => model.predict(adjust(level))),
+      });
   let b = best;
   if (target && b.bytes.length <= target && index > 1) {
     const prev = adjust(LADDER[index - 1]!);
@@ -989,9 +1518,13 @@ export async function compressPdf(
     opts.targetBytes !== undefined && outBytes.length > opts.targetBytes;
   const notes = [
     b.recoded
-      ? `${b.recoded} images re-encoded at quality ${b.level.quality}${b.level.maxDim ? ", longest side at most " + b.level.maxDim + "px" : ""}.`
-      : "Structural trials completed without re-encoding images.",
+      ? `${plural(b.recoded, "picture")} compressed again at quality ${b.level.quality} of 100${b.resized && b.level.maxDim ? `, at most ${b.level.maxDim.toLocaleString("en-US")} pixels on the long side` : ""}. Text and line art are unchanged.`
+      : "Repacked without changing any picture.",
   ];
+  if (b.layered && !useOriginal)
+    notes.push(
+      `${plural(b.layered, "scanned page")} split into sharp writing and a softer background. Photos on ${b.layered === 1 ? "it" : "them"} stay in the background.`,
+    );
   if (useOriginal)
     notes.unshift(
       "No additional size reduction was found with the current preservation settings. Returning the original file.",
@@ -1014,7 +1547,7 @@ export async function compressPdf(
     );
   if (base.failed)
     notes.push(
-      "qpdf could not validate a rewrite. Used the remaining structural trials.",
+      "This PDF could not be fully restructured, so a simpler repack was used.",
     );
   return {
     outputs: [pdfOut(`${stem(input.name)}-compressed.pdf`, outBytes)],

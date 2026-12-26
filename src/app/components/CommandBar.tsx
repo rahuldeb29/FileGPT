@@ -57,12 +57,52 @@ function completions(text: string, files: readonly string[]): string[] {
   );
 }
 
+function usePromptExample(examples: string[] | undefined, paused: boolean) {
+  const [example, setExample] = useState(examples?.[0]);
+  useEffect(() => {
+    if (!examples?.length || paused) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let timer: number;
+    let index = 0;
+    let length = 0;
+    let deleting = false;
+
+    const tick = () => {
+      length += deleting ? -1 : 1;
+      setExample(examples[index].slice(0, length));
+      const complete = length === examples[index].length;
+      if (length === 0) {
+        index = (index + 1) % examples.length;
+        deleting = false;
+      } else if (complete) {
+        deleting = true;
+      }
+      timer = window.setTimeout(tick, complete ? 3000 : deleting ? 30 : 65);
+    };
+    const start = () => {
+      window.clearTimeout(timer);
+      length = examples[index].length;
+      deleting = true;
+      setExample(examples[index]);
+      if (!motion.matches) timer = window.setTimeout(tick, 3000);
+    };
+    start();
+    motion.addEventListener("change", start);
+    return () => {
+      window.clearTimeout(timer);
+      motion.removeEventListener("change", start);
+    };
+  }, [examples, paused]);
+  return paused ? examples?.[0] : example;
+}
+
 export function CommandBar({
   run,
   context = NOTHING,
   settle,
   accept,
   placeholder,
+  promptExamples,
   initial = "",
   autoRun = false,
   disabled = false,
@@ -87,6 +127,7 @@ export function CommandBar({
   /** Continues from the last completed step of a workflow that stopped early. */
   accept?: (outcome: Outcome) => void;
   placeholder?: string;
+  promptExamples?: string[];
   initial?: string;
   autoRun?: boolean;
   disabled?: boolean;
@@ -125,6 +166,8 @@ export function CommandBar({
   const answers = useRef<Record<string, string>>({});
   const form = useRef<HTMLFormElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
+  const [focused, setFocused] = useState(false);
+  const example = usePromptExample(promptExamples, focused || !!text);
   useEffect(() => {
     const field = area.current;
     if (!field || CSS.supports("field-sizing", "content")) return;
@@ -285,8 +328,12 @@ export function CommandBar({
             aria-autocomplete={files.length ? "list" : undefined}
             aria-controls={choosing ? list : undefined}
             aria-activedescendant={choosing ? list + at : undefined}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             placeholder={
-              placeholder ?? "What would you like to do with your files?"
+              promptExamples
+                ? `Try “${example ?? promptExamples[0]}”`
+                : placeholder ?? "What would you like to do with your files?"
             }
             onPaste={(e) => {
               const list = Array.from(e.clipboardData.files);

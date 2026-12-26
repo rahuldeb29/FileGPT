@@ -71,6 +71,11 @@ const LEAD =
 const DOUBT = /^(?:no|nope|wait|hmm+|hm|oops|sorry|actually)\b/;
 const COMPLAINT =
   /^(?:(?:(?:that|it)(?:'s| is)) )?(?:still )?(?:a bit |way |much |a little )?(?:too (?:small|big|large|much|little|low|high|wide|tall|narrow|short)|not enough) /;
+/** "smaller, 400": the direction says it is a correction, the number says to what. */
+const NUDGE =
+  /^(?:(?:even|a bit|much|way|a little|still) )?(?:smaller|lighter|bigger|larger|less|more|lower|higher)(?: than that)?(?= (?:please |to |at |by )*(?:size:|px:|\d))/;
+/** "wrong page, 8": names what the number after it means. */
+const WRONG = /^(?:the )?wrong (page|slide|size|width|height|format)(?: |$)/;
 const TAIL = / (?:though|tho|please|instead|thanks|then|again)$/;
 
 /** The step with its page number replaced, when it has exactly one. */
@@ -239,9 +244,14 @@ export function revise(
     .join(" ")
     .trim();
   let marked = false,
-    strong = false;
+    strong = false,
+    wrong = "";
   for (;;) {
-    const next = said.replace(COMPLAINT, "");
+    const next = said
+      .replace(COMPLAINT, "")
+      .replace(NUDGE, "")
+      .replace(WRONG, (_, what: string) => ((wrong = what), ""))
+      .trimStart();
     if (next !== said) marked = true;
     const lead = LEAD.exec(next)?.[0] ?? "";
     if (DOUBT.test(lead)) marked = true;
@@ -260,6 +270,10 @@ export function revise(
     strong = true;
   }
   if (!said) return null;
+  if (/^(?:page|slide)$/.test(wrong) && /^(?:\d+|last)$/.test(said)) {
+    said = "page " + said;
+    strong = true;
+  }
 
   // "bring that page back"
   const removes = (s: Step) =>

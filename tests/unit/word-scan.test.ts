@@ -169,5 +169,8 @@ describe("scanned pages", () => {
     const sign = scanContent(0, 595, 842, scan(line(1, 80, 104, "STOP")));
     expect(mergeScan(typed, sign, new Set())).toBe(false);
     expect(typed.words).toHaveLength(0);
+    // The same word alone on plain paper is a scanned heading.
+    expect(mergeScan(typed, sign, new Set(), true)).toBe(true);
+    expect(typed.words.map((w) => w.text)).toEqual(["STOP"]);
   });
 });

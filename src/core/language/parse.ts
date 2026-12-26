@@ -31,6 +31,8 @@ export interface Spot {
   /** One position for each of several things. */
   pages?: Position[];
   rel?: "before" | "after";
+  /** Pages forward (or back, when negative) from where it is now. */
+  by?: number;
   anchor?: string;
   doc?: Noun;
   every?: boolean;
@@ -42,6 +44,13 @@ type Body =
   | { do: "insert"; things: Noun[]; spots: Spot[] }
   | { do: "move"; things?: Noun[]; pages?: Pages; spot: Spot }
   | { do: "remove"; pages?: Pages; things?: Noun[] }
+  | {
+      do: "found";
+      find: "blank" | "duplicate" | "titled";
+      title?: string;
+      things: Noun[];
+      spot?: Spot;
+    }
   | {
       do: "keep";
       pages: Pages;
@@ -546,7 +555,14 @@ function clean(words_: readonly string[]): string[] {
         continue;
       }
     }
-    const hit = FILLER.find((f) => f.every((w, n) => list[i + n] === w));
+    const hit = FILLER.find(
+      (f) =>
+        f.every((w, n) => list[i + n] === w) &&
+        // “the thank you slide” is a slide, not politeness.
+        !(
+          f[0] === "thank" && /^(?:slide|page)$/.test(list[i + f.length] ?? "")
+        ),
+    );
     if (hit) i += hit.length;
     else out.push(list[i++]!);
   }
@@ -2423,7 +2439,113 @@ function shorten(r: Reader): Body | null {
     };
   });
 }
+/** Adjectives a page or row can be picked by, once its content has been read. */
+const EMPTY = ["blank", "empty"];
+const REPEATED = [
+  "duplicate",
+  "duplicated",
+  "repeated",
+  "repeating",
+  "identical",
+  "repeat",
+];
+const PAGES = ["pages", "page", "slides", "slide"];
+const ROWS = ["rows", "row", "lines", "line", "entries", "records"];
+
+/** "all the blank pages", "empty and duplicate rows", "slides that are repeated". */
+function unwanted(r: Reader): Body[] | null {
+  return r.try(() => {
+    while (r.eat("all", "the", "any", "every", "each", "of", "completely"));
+    const kinds = new Set<"blank" | "duplicate">();
+    const adjectives = () => {
+      for (;;) {
+        r.eat("completely", "totally", "fully", "any", "all", "the");
+        if (r.eat(...EMPTY)) kinds.add("blank");
+        else if (r.eat(...REPEATED)) kinds.add("duplicate");
+        else return;
+        r.eat("and also", "and", "or", ",");
+      }
+    };
+    adjectives();
+    const early = kinds.size > 0;
+    const what = r.eat(...PAGES) ? "pages" : r.eat(...ROWS) ? "rows" : null;
+    if (!what) return null;
+    if (!early) {
+      if (!r.eat("that are", "which are", "that is", "which is")) return null;
+      adjectives();
+      if (!kinds.size) return null;
+    } else {
+      // "the blank pages and the duplicate pages"
+      r.try(() => {
+        const before = kinds.size;
+        if (!r.eat("and", "or", ",")) return null;
+        adjectives();
+        return (
+          kinds.size > before && r.eat(...(what === "pages" ? PAGES : ROWS))
+        );
+      });
+    }
+    const list = from(r);
+    if (!list.length) r.eat("in here", "from here", "in it", "from it");
+    if (what === "rows")
+      return [
+        {
+          do: "tool",
+          tool: "clean",
+          things: list,
+          params: {
+            empty: kinds.has("blank"),
+            duplicates: kinds.has("duplicate"),
+          },
+        },
+      ];
+    return [...kinds].map((find) => ({ do: "found", find, things: list }));
+  });
+}
+
+/** Words before "slide" that say which one by place, state or kind, not by its title. */
+const NOT_TITLE = new Set(
+  words(
+    `first last next previous second third other others another same this that these those every
+     each all any both either selected current blank empty duplicate duplicated repeated repeating
+     identical new whole entire single middle final opening ending beginning end start front back
+     image images logo video audio document presentation pdf file files spreadsheet zip word excel
+     one two three four five six seven eight nine ten and or of in on at to from with without
+     title master hidden only few couple some more extra unwanted unused it its me my out off
+     a an some many most several random wrong extra odd even everything anything nothing something after before between except excluding until till through
+     than as by for up down above below under over about into onto near inside outside which who
+     what where when is are was has have be not no if so then them they their there here onwards
+     background text page pages slide slides size number numbers landscape portrait`,
+  ),
+);
+/** "the conclusion slide", "the slide titled “Next steps”". */
+function titled(r: Reader): string | null {
+  return r.try(() => {
+    r.eat("the", "my", "our");
+    if (r.eat("slide", "page")) {
+      if (!r.eat("titled", "called", "named", "with the title", "with title"))
+        return null;
+      return r.string();
+    }
+    const quoted = r.string();
+    if (quoted) return r.eat("slide", "page") ? quoted : null;
+    const said: string[] = [];
+    while (
+      said.length < 5 &&
+      /^[a-z][a-z'&-]*$/.test(r.word) &&
+      !NOT_TITLE.has(r.word) &&
+      !r.vocabulary.has(r.word)
+    )
+      said.push(r.words[r.i++]!);
+    return said.length && r.eat("slide", "page") ? said.join(" ") : null;
+  });
+}
+
 function remove(r: Reader): Body | Body[] | null {
+  const picked = unwanted(r);
+  if (picked) return picked;
+  const title = titled(r);
+  if (title) return { do: "found", find: "titled", title, things: from(r) };
   const target = (...names: string[]) =>
     r.try(() => {
       while (
@@ -2508,16 +2630,14 @@ function remove(r: Reader): Body | Body[] | null {
   const comments = target("comments", "comment");
   if (comments)
     return { do: "tool", tool: "comments", things: comments, params: {} };
-  const rows = target(
-    "duplicates",
-    "duplicate rows",
-    "duplicate lines",
-    "empty rows",
-    "blank rows",
-    "duplicate entries",
-    "duplicated rows",
-  );
-  if (rows) return { do: "tool", tool: "clean", things: rows, params: {} };
+  const repeats = target("duplicates", "repeats", "duplicate entries");
+  if (repeats)
+    return {
+      do: "tool",
+      tool: "clean",
+      things: repeats,
+      params: { empty: false, duplicates: true },
+    };
   for (const what of [
     "watermark",
     "watermarks",
@@ -2577,6 +2697,21 @@ function remove(r: Reader): Body | Body[] | null {
 }
 
 function insert(r: Reader, verb: string): Body | Body[] | null {
+  // "put the summary slide at the end" moves a slide that is already there.
+  const own = r.try(() => {
+    if (!/^(?:put|place|stick)$/.test(verb)) return null;
+    const title = titled(r);
+    const s = title ? (spot(r) ?? bareSpot(r) ?? edge(r)) : null;
+    return title && s?.page !== undefined && !s.anchor ? { title, s } : null;
+  });
+  if (own)
+    return {
+      do: "found",
+      find: "titled",
+      title: own.title,
+      things: [],
+      spot: own.s,
+    };
   const blank = r.try(() => {
     r.eat("a", "an", "the", "one");
     const n = r.number() ?? 1;
@@ -2860,6 +2995,15 @@ function move(r: Reader, verb: string): Body | Body[] | null {
     );
   if (pages) {
     then();
+    const step = steps(r);
+    if (step) {
+      const at = pages.ranges[0]?.[0];
+      if (typeof at !== "number" || at < 1 || pages.ranges.length > 1)
+        throw new Trouble("Which position should it move to?");
+      if (at + step < 1)
+        throw new Trouble(`Page ${at} can’t move that far towards the start.`);
+      return { do: "move", pages, spot: { as: "to", page: at + step } };
+    }
     const way = r.eat("up", "down");
     if (way) {
       r.eat(
@@ -2892,6 +3036,17 @@ function move(r: Reader, verb: string): Body | Body[] | null {
     const s = spot(r);
     if (s) return { do: "move", things: [], spot: s };
   }
+  const title = titled(r);
+  if (title) {
+    const list = r.at("in", "of", "from") ? from(r) : [];
+    then();
+    const s = spot(r) ?? bareSpot(r) ?? edge(r);
+    if (!s || s.page === undefined)
+      throw new Trouble(
+        "Where should it go? Name a position, such as “position 2” or “the end”.",
+      );
+    return { do: "found", find: "titled", title, things: list, spot: s };
+  }
   const list = r.nouns();
   if (!list.length) return null;
   then();
@@ -2903,6 +3058,8 @@ function move(r: Reader, verb: string): Body | Body[] | null {
     return way && ends(r) ? (way as "left" | "right") : null;
   });
   if (nudge) return { do: "nudge", things: list, way: nudge };
+  const step = steps(r);
+  if (step) return { do: "move", things: list, spot: { as: "to", by: step } };
   const s = spot(r, list.length > 1) ?? bareSpot(r) ?? edge(r);
   if (!s)
     throw new Trouble(
@@ -2910,6 +3067,45 @@ function move(r: Reader, verb: string): Body | Body[] | null {
     );
   return { do: "move", things: list, spot: s };
 }
+/** "one page forward", "2 slides back", "to the next page": later pages count up. */
+const steps = (r: Reader): number | null =>
+  r.try(() => {
+    const way = (w: string) =>
+      /^(?:forward|forwards|ahead|later|further|next|after)$/.test(w)
+        ? 1
+        : /^(?:back|backward|backwards|earlier|previous|before)$/.test(w)
+          ? -1
+          : 0;
+    if (r.eat("to the", "onto the", "on to the", "to")) {
+      const sign = way(r.word);
+      if (!sign || !/^(?:next|previous)$/.test(r.word)) return null;
+      r.i++;
+      return r.eat("page", "slide") && ends(r) ? sign : null;
+    }
+    // "forward by one page"
+    let sign = way(r.word);
+    if (sign) r.i++;
+    r.eat("by");
+    // "the image one page forward": the noun may have taken "one" along.
+    const taken =
+      !sign && /^(?:page|slide)$/.test(r.word) && r.words[r.i - 1] === "one";
+    const n =
+      taken || /^(?:one|a|an)$/.test(r.word)
+        ? 1
+        : /^\d{1,3}$/.test(r.word)
+          ? Number(r.word)
+          : 0;
+    if (!n) return null;
+    if (!taken) r.i++;
+    if (!r.eat("page", "pages", "slide", "slides", "position", "positions"))
+      return null;
+    if (!sign) {
+      sign = way(r.word);
+      if (!sign) return null;
+      r.i++;
+    }
+    return ends(r) ? sign * n : null;
+  });
 const edgeAhead = (r: Reader) => /^(?:1th|last)$/.test(r.word);
 
 function swap(r: Reader): Body | null {
@@ -2974,6 +3170,23 @@ function compress(r: Reader): Body | Body[] | null {
     "the size down",
     "size",
   );
+  // Pictures are what document compression changes. Text and drawings stay as they are.
+  const inside = r.try(() => {
+    r.eat("only", "just");
+    r.eat("all the", "the", "all");
+    if (!r.eat("images", "image")) return null;
+    r.eat("only");
+    if (!r.eat("inside", "in", "within", "of", "from")) return null;
+    const list = r.nouns();
+    return list.length &&
+      list.every((n) => n.base !== "zip" && n.base !== "image")
+      ? list
+      : null;
+  });
+  if (inside) {
+    r.eat("only");
+    return { do: "compress", things: inside, ...amount(r) };
+  }
   const early = sized ? null : amount(r);
   if (sized === undefined) r.eat("the quality of");
   const list = r.nouns();
@@ -3649,14 +3862,33 @@ function versatile(r: Reader, verb: string): Body | Body[] | null {
         : null;
     });
     if (archive) return { do: "unzip", things: archive };
-    if (
-      r.try(
-        () => (
-          r.eat("the", "all the"),
-          r.eat("audio", "sound", "tables", "table", "data")
-        ),
-      )
-    )
+    const tables = r.try(() => {
+      r.eat("all the", "all", "the", "every", "any");
+      if (!r.eat("tables", "table", "tabular data")) return null;
+      const list = from(r, "inside");
+      r.eat(
+        "to excel",
+        "into excel",
+        "as excel",
+        "in excel",
+        "to a spreadsheet",
+        "into a spreadsheet",
+        "to spreadsheet",
+        "as a spreadsheet",
+        "as spreadsheet",
+        "to an excel file",
+        "into an excel file",
+      );
+      return { list };
+    });
+    if (tables)
+      return {
+        do: "tool",
+        tool: "pdf-to-excel",
+        things: tables.list,
+        params: {},
+      };
+    if (r.try(() => (r.eat("the", "all the"), r.eat("audio", "sound", "data"))))
       throw new Unsupported(
         "FileGPT can’t extract that from a file yet. Your files are unchanged.",
       );

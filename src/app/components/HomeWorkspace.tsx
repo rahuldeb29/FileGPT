@@ -2,12 +2,19 @@
 import { download } from "@/lib/download";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
+import { onNewWorkspace } from "@/lib/sidebar";
 import { isImageFormat, type DetectedFile } from "@/core/contracts/file";
 import type { OperationId } from "@/core/contracts/operation";
 import { detectBlob } from "@/core/detect/detect";
 import { opsForFiles, docOp } from "@/core/docs/ops";
-import { formatBytes, LIMITS } from "@/core/limits";
+import { countLabel, formatBytes, LIMITS } from "@/core/limits";
 import type { ParamValues } from "@/core/registry/defaults";
 import { rememberTool } from "@/lib/toolHistory";
 import { registry } from "@/core/registry/registry";
@@ -26,9 +33,18 @@ import type { DocItem } from "./DocWorkbench";
 import type { InlineWorkspace } from "./Workbench";
 import { FilePreview } from "./FilePreview";
 import { CommandBar, type Ready } from "./CommandBar";
+import { warmPages } from "@/lib/warm";
 import { JobCard } from "./JobCard";
 import { ToolIcon } from "./ToolIcon";
 import { Attachments } from "./Attachments";
+
+const promptExamples = [
+  "Make this PDF smaller than 1 MB",
+  "Combine these PDFs",
+  "Resize this to 800 px wide",
+  "Remove the background",
+  "Convert this PDF to PNG",
+];
 
 const loading = () => (
   <p role="status" className="p-4 text-sm text-muted">
@@ -123,30 +139,34 @@ const priority = [
   "pdf-merge",
   "pptx-merge",
   "compress-target",
-  "convert-webp",
-  "convert-jpeg",
   "resize",
-  "image-crop",
+  "convert-webp",
   "image-background",
+  "image-crop",
   "images-to-pdf",
+  "convert-jpeg",
   "image-remove-metadata",
   "pdf-compress",
   "pdf-edit",
   "pdf-to-word",
   "pdf-organize",
-  "pdf-split",
   "pdf-extract-pages",
+  "pdf-split",
   "pdf-protect",
   "pdf-ocr",
   "pptx-compress",
   "pptx-to-pdf",
   "pptx-extract-images",
 ];
+/** Suggestions shown before "More", which has to hide at least three to be worth a press. */
+const FEW = 5;
+const HIDDEN = 3;
 const rank = (id: string) =>
   priority.includes(id) ? priority.indexOf(id) : id === "zip-create" ? 100 : 90;
 const action =
   "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:border-line-strong disabled:opacity-40";
 export async function inspect(item: Entry): Promise<Entry> {
+  if (/\.pdf$/i.test(item.file.name)) warmPages();
   try {
     const d = await detectDoc(item.file);
     if (!d.ok) return { ...item, error: d.message };
@@ -248,6 +268,7 @@ export function HomeWorkspace({
   const [past, history] = useState<Version[]>([]);
   const [future, redo] = useState<Version[]>([]);
   const [tool, open] = useState("");
+  const [allActions, showAll] = useState(false);
   const [drafts, retain] = useState<
     { key: string; id: string; items: Entry[] }[]
   >([]);
@@ -398,6 +419,12 @@ export function HomeWorkspace({
     cache.current.clear();
     back();
   };
+  const fresh = useRef<HTMLDialogElement>(null);
+  const startNew = useEffectEvent(() => {
+    if (items.length) fresh.current?.showModal();
+    else startOver();
+  });
+  useEffect(() => onNewWorkspace(() => startNew()), []);
   const change = (s: Selection) => {
     cancel();
     select(s);
@@ -711,7 +738,8 @@ export function HomeWorkspace({
       if (match && available) {
         a.closest("dialog")?.close();
         event.preventDefault();
-        event.stopPropagation();
+        // Still reaches the link, so the menu or dialog it sits in can close. A prevented click
+        // does not navigate.
         pick(match.id);
       }
     };
@@ -736,6 +764,7 @@ export function HomeWorkspace({
         ? ready.filter((i) => i.made && !i.pages)
         : ready
       : [];
+  const offers = choices.filter((c) => c.id !== "pdf-compose");
   const actions = !items.length ? (
     <>
       {[
@@ -794,8 +823,8 @@ export function HomeWorkspace({
           {running ? "Processing..." : "Combine as PDF"}
         </button>
       )}
-      {choices
-        .filter((c) => c.id !== "pdf-compose")
+      {offers
+        .slice(0, allActions || offers.length < FEW + HIDDEN ? undefined : FEW)
         .map(({ id, tool: t }) => (
           <button
             type="button"
@@ -814,6 +843,17 @@ export function HomeWorkspace({
                   : t.name}
           </button>
         ))}
+      {offers.length >= FEW + HIDDEN && (
+        <button
+          type="button"
+          data-more
+          data-testid="more-actions"
+          aria-expanded={allActions}
+          onClick={() => showAll(!allActions)}
+        >
+          {allActions ? "Show fewer" : `${offers.length - FEW} more`}
+        </button>
+      )}
     </>
   ) : null;
   return (
@@ -982,6 +1022,7 @@ export function HomeWorkspace({
           actions={actions}
           draft={draft}
           emptyDropzone={!items.length}
+          promptExamples={!items.length ? promptExamples : undefined}
           attachments={
             show ? (
               <Attachments
@@ -1043,8 +1084,12 @@ export function HomeWorkspace({
           results={downloads.map((i) => ({
             id: i.id,
             file: i.file,
+            count: countLabel(i),
             before: (memory.base ?? past.at(-1)?.selection.items)?.find(
-              (o) => artifactId(o) === artifactId(i),
+              (o) =>
+                artifactId(o) === artifactId(i) &&
+                // Sizes compare only between versions of the same sort of file.
+                (o.kind === i.kind || (o.pixel && i.pixel)),
             )?.file.size,
           }))}
           actions={
@@ -1134,6 +1179,40 @@ export function HomeWorkspace({
         <p className="text-xs text-muted">Last request · {recent[0]}</p>
       )}
       {message && <p role="alert">{message}</p>}
+      <dialog
+        ref={fresh}
+        aria-label="New workspace"
+        className="panel m-auto w-[min(25rem,calc(100vw-2rem))]"
+      >
+        <div className="panel-title">
+          <h2>Start a new workspace?</h2>
+        </div>
+        <div className="help">
+          <p>
+            The files and results here will be cleared. Download what you want
+            to keep first.
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              className="mac-btn h-10 px-4"
+              onClick={() => fresh.current?.close()}
+            >
+              Keep working
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => {
+                fresh.current?.close();
+                startOver();
+              }}
+            >
+              Start new
+            </button>
+          </div>
+        </div>
+      </dialog>
     </section>
   );
 }

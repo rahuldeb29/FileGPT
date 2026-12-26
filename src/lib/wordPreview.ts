@@ -1,4 +1,43 @@
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+
+/** Stand-ins for "this page" and "all pages" until the preview knows its pages. */
+const MARKS = { PAGE: "\uE0F1", NUMPAGES: "\uE0F2" };
+const FIELD =
+  /(<w:instrText[^>]*>\s*(PAGE|NUMPAGES)\b[^<]*<\/w:instrText>(?:(?!fldCharType="end")[^])*?fldCharType="separate"\/>(?:(?!fldCharType="end")[^])*?<w:t(?: [^>]*)?>)[^<]*/g;
+
+/**
+ * docx-preview prints a page-number field as the text stored in the file, which is the same on
+ * every page. This copy, for the preview only, marks those places so `numberPages` can fill them.
+ */
+export function markPageFields(bytes: Uint8Array): Uint8Array {
+  const part = /^word\/(?:header|footer)\d*\.xml$/;
+  const changed: Record<string, Uint8Array> = {};
+  const parts = unzipSync(bytes, { filter: (f) => part.test(f.name) });
+  for (const [name, data] of Object.entries(parts)) {
+    const xml = strFromU8(data);
+    const marked = xml.replace(
+      FIELD,
+      (_, before: string, field: keyof typeof MARKS) => before + MARKS[field],
+    );
+    if (marked !== xml) changed[name] = strToU8(marked);
+  }
+  if (!Object.keys(changed).length) return bytes;
+  return zipSync({ ...unzipSync(bytes), ...changed }, { level: 0 });
+}
+/** Writes each page's own number where `markPageFields` left a mark. */
+export function numberPages(container: HTMLElement): void {
+  const pages = [...container.querySelectorAll("section.docx")];
+  pages.forEach((page, i) => {
+    const walk = page.ownerDocument.createTreeWalker(page, 4 /* text */);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const text = node.nodeValue ?? "";
+      if (/[\uE0F1\uE0F2]/.test(text))
+        node.nodeValue = text
+          .replaceAll(MARKS.PAGE, String(i + 1))
+          .replaceAll(MARKS.NUMPAGES, String(pages.length));
+    }
+  });
+}
 
 // docx-preview does not implement Word's page frames or horizontal scaling,
 // and treats wrapNone as relative to the paragraph. Read these properties

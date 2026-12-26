@@ -5,6 +5,7 @@ import {
   Fragment,
   useDeferredValue,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -22,6 +23,7 @@ import {
   PlugIcon,
   SearchIcon,
   SettingsIcon,
+  SidebarIcon,
   UploadIcon,
 } from "./icons";
 import { MenuTool } from "./MegaMenu";
@@ -38,7 +40,7 @@ interface Action {
 const press = (selector: string) =>
   document.querySelector<HTMLElement>(selector)?.click();
 
-const ACTIONS: readonly Action[] = [
+const actionsWith = (openSettings: () => void): readonly Action[] => [
   {
     label: "Choose files",
     words: "open add upload attach browse",
@@ -48,20 +50,26 @@ const ACTIONS: readonly Action[] = [
         "#workbench input[type=file]",
       );
       if (picker) picker.click();
-      else press("header a.brand");
+      else press("a.brand");
     },
   },
   {
     label: "Switch between light and dark",
     words: "theme mode appearance night",
     icon: <MoonIcon size={16} />,
-    run: () => press("header [data-testid=theme-toggle]"),
+    run: () => press("[data-testid=theme-toggle]"),
   },
   {
     label: "Open settings",
     words: "preferences playback live fast instant",
     icon: <SettingsIcon size={16} />,
-    run: () => press("header [aria-label=Settings]"),
+    run: openSettings,
+  },
+  {
+    label: "Show or hide the sidebar",
+    words: "navigation menu collapse expand rail ctrl b",
+    icon: <SidebarIcon size={16} />,
+    run: () => press("[data-testid=nav-toggle]"),
   },
   {
     label: "FileGPT Assistant",
@@ -78,20 +86,24 @@ const ACTIONS: readonly Action[] = [
 ];
 
 const noop = () => () => {};
+const OPEN = "forge-search";
+export const openSearch = () => window.dispatchEvent(new Event(OPEN));
+export const useSearchShortcut = () =>
+  useSyncExternalStore(
+    noop,
+    () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"),
+    () => "Ctrl K",
+  );
 
 /**
  * Tool and action search (Ctrl/⌘ K). A native modal <dialog>, so focus trapping, Escape and the
  * backdrop come from the browser.
  */
-export function SearchDialog() {
+export function SearchDialog({ openSettings }: { openSettings(): void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
   const [active, highlight] = useState(0);
-  const shortcut = useSyncExternalStore(
-    noop,
-    () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"),
-    () => "Ctrl K",
-  );
+  const every = useMemo(() => actionsWith(openSettings), [openSettings]);
   const { pinned, recent } = useToolHistory();
   const own = [...new Set([...pinned, ...recent])]
     .map((slug) => AVAILABLE_TOOLS.find((t) => t.slug === slug))
@@ -104,7 +116,7 @@ export function SearchDialog() {
   const tools = words.length
     ? searchTools(asked, AVAILABLE_TOOLS)
     : [...own, ...POPULAR_TOOLS.filter((t) => !own.includes(t))];
-  const actions = ACTIONS.filter((a) =>
+  const actions = every.filter((a) =>
     words.every((w) => (a.label + " " + a.words).toLowerCase().includes(w)),
   );
   const total = tools.length + actions.length;
@@ -133,7 +145,11 @@ export function SearchDialog() {
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(OPEN, open);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN, open);
+    };
   }, []);
 
   const choose = () =>
@@ -158,139 +174,124 @@ export function SearchDialog() {
   });
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={open}
-        data-testid="search-open"
-        title={`Search tools (${shortcut})`}
-        aria-label="Search tools"
-        className="forge-icon search-open"
-      >
-        <SearchIcon size={17} />
-        <span>Search</span>
-        <kbd>{shortcut}</kbd>
-      </button>
-
-      <dialog
-        ref={ref}
-        aria-label="Search tools"
-        className="palette"
-        onClick={(e) => {
-          if (e.target === ref.current) close();
+    <dialog
+      ref={ref}
+      aria-label="Search tools"
+      className="palette"
+      onClick={(e) => {
+        if (e.target === ref.current) close();
+      }}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (asked === query) choose();
+          else waiting.current = true;
         }}
       >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (asked === query) choose();
-            else waiting.current = true;
+        <SearchIcon size={19} />
+        <label htmlFor="global-search" className="sr-only">
+          Search tools
+        </label>
+        <input
+          id="global-search"
+          autoFocus
+          type="search"
+          value={query}
+          aria-controls="search-results"
+          aria-autocomplete="list"
+          aria-activedescendant={total ? "match-" + active : undefined}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+              // Native search fields otherwise consume the first Escape to clear the query.
+              event.preventDefault();
+              close();
+              return;
+            }
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              move(active + (event.key === "ArrowDown" ? 1 : -1));
+            }
           }}
-        >
-          <SearchIcon size={19} />
-          <label htmlFor="global-search" className="sr-only">
-            Search tools
-          </label>
-          <input
-            id="global-search"
-            autoFocus
-            type="search"
-            value={query}
-            aria-controls="search-results"
-            aria-autocomplete="list"
-            aria-activedescendant={total ? "match-" + active : undefined}
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && !event.nativeEvent.isComposing) {
-                // Native search fields otherwise consume the first Escape to clear the query.
-                event.preventDefault();
-                close();
-                return;
-              }
-              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                event.preventDefault();
-                move(active + (event.key === "ArrowDown" ? 1 : -1));
-              }
-            }}
-            onChange={(e) => {
-              setQuery(e.currentTarget.value);
-              highlight(0);
-              ref.current?.querySelector("ul")?.scrollTo(0, 0);
-            }}
-            placeholder="Search tools and actions"
-          />
-          <button type="button" onClick={close} aria-label="Close search">
-            <kbd>Esc</kbd>
-          </button>
-        </form>
-        <p className="sr-only" role="status">
-          {words.length
-            ? `${total} ${total === 1 ? "match" : "matches"}`
-            : own.length
-              ? "Your tools and popular tools"
-              : "Popular tools"}
-        </p>
-        <ul id="search-results" role="listbox" aria-label="Results">
-          {!total && (
-            <li role="presentation" className="empty">
-              Nothing matches “{query}”.
-            </li>
-          )}
-          {tools.length > 0 && (
-            <li role="presentation" className="label">
-              {words.length
-                ? "Tools"
-                : own.length
-                  ? "Favourite and recent"
-                  : "Popular tools"}
-            </li>
-          )}
-          {tools.map((t, index) => (
-            <Fragment key={t.slug}>
-              {!words.length && own.length > 0 && index === own.length && (
-                <li role="presentation" className="label">
-                  Popular tools
-                </li>
-              )}
-              <li {...option(index)}>
-                <MenuTool tool={t} onNavigate={close} />
-                <small>{categoryLabel(t.category)}</small>
+          onChange={(e) => {
+            setQuery(e.currentTarget.value);
+            highlight(0);
+            ref.current?.querySelector("ul")?.scrollTo(0, 0);
+          }}
+          placeholder="Search tools and actions"
+        />
+        <button type="button" onClick={close} aria-label="Close search">
+          <kbd>Esc</kbd>
+        </button>
+      </form>
+      <p className="sr-only" role="status">
+        {words.length
+          ? `${total} ${total === 1 ? "match" : "matches"}`
+          : own.length
+            ? "Your tools and popular tools"
+            : "Popular tools"}
+      </p>
+      <ul id="search-results" role="listbox" aria-label="Results">
+        {!total && (
+          <li role="presentation" className="empty">
+            Nothing matches “{query}”.
+          </li>
+        )}
+        {tools.length > 0 && (
+          <li role="presentation" className="label">
+            {words.length
+              ? "Tools"
+              : own.length
+                ? "Favourite and recent"
+                : "Popular tools"}
+          </li>
+        )}
+        {tools.map((t, index) => (
+          <Fragment key={t.slug}>
+            {!words.length && own.length > 0 && index === own.length && (
+              <li role="presentation" className="label">
+                Popular tools
               </li>
-            </Fragment>
-          ))}
-          {actions.length > 0 && (
-            <li role="presentation" className="label">
-              Actions
+            )}
+            <li {...option(index)}>
+              <MenuTool tool={t} onNavigate={close} />
+              <small>{categoryLabel(t.category)}</small>
             </li>
-          )}
-          {actions.map((a, n) => (
-            <li key={a.label} {...option(tools.length + n)}>
-              {a.href ? (
-                <Link href={a.href} onClick={close} className="menu-tool">
-                  <i>{a.icon}</i>
-                  {a.label}
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  className="menu-tool"
-                  onClick={() => {
-                    close();
-                    a.run?.();
-                  }}
-                >
-                  <i>{a.icon}</i>
-                  {a.label}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        <footer aria-hidden>
-          <kbd>↑</kbd>
-          <kbd>↓</kbd> Move
-          <kbd>Enter</kbd> Open
-        </footer>
-      </dialog>
-    </>
+          </Fragment>
+        ))}
+        {actions.length > 0 && (
+          <li role="presentation" className="label">
+            Actions
+          </li>
+        )}
+        {actions.map((a, n) => (
+          <li key={a.label} {...option(tools.length + n)}>
+            {a.href ? (
+              <Link href={a.href} onClick={close} className="menu-tool">
+                <i>{a.icon}</i>
+                {a.label}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="menu-tool"
+                onClick={() => {
+                  close();
+                  a.run?.();
+                }}
+              >
+                <i>{a.icon}</i>
+                {a.label}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <footer aria-hidden>
+        <kbd>↑</kbd>
+        <kbd>↓</kbd> Move
+        <kbd>Enter</kbd> Open
+      </footer>
+    </dialog>
   );
 }

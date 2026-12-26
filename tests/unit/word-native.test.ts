@@ -1,3 +1,5 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { markPageFields } from "@/lib/wordPreview";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import fontkit from "@pdf-lib/fontkit";
@@ -130,12 +132,31 @@ test("repeated page numbers move to a live footer", async () => {
   const footer = getXml(pkg, "word/footer.xml")!;
   expect(footer).toContain(" PAGE ");
   expect(footer).toContain(" NUMPAGES ");
+  // Readers that show the stored text start at page 1.
+  expect(visible(footer)).toBe("Page 1 of 3");
   expect(visible(getXml(pkg, "word/header.xml")!)).toBe("Annual report");
   const body = visible(getXml(pkg, "word/document.xml")!);
   expect(body).toContain("Paragraph 3.8");
   expect(body).not.toContain("Annual report");
   expect(body).not.toContain("Page 2");
 }, 30000);
+
+test("the preview copy marks page numbers and leaves other files alone", async () => {
+  const footer = (field: string) =>
+    `<w:ftr><w:p><w:r><w:t>Page </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${field} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>7</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t> end</w:t></w:r></w:p></w:ftr>`;
+  const pack = (xml: string) =>
+    zipSync({ "word/footer1.xml": strToU8(xml), "a.png": new Uint8Array(9) });
+  const read = (bytes: Uint8Array) =>
+    visible(strFromU8(unzipSync(bytes)["word/footer1.xml"]!));
+  const marked = markPageFields(pack(footer("PAGE")));
+  expect(read(marked)).toBe("Page \uE0F1 end");
+  expect(unzipSync(marked)["a.png"]).toHaveLength(9);
+  expect(read(markPageFields(pack(footer("NUMPAGES"))))).toBe(
+    "Page \uE0F2 end",
+  );
+  const other = pack(footer("DATE"));
+  expect(markPageFields(other)).toBe(other);
+});
 
 test("Latin Modern text keeps its font, which travels inside the document", async () => {
   const pkg = await convert(async (doc) => {

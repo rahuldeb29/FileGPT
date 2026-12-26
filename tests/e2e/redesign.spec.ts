@@ -93,7 +93,7 @@ test("responsive workspace, keyboard search and saved appearance", async ({
   await page
     .locator("#tools")
     .evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
-  await expect(page.getByTestId("card-merge-pdf")).toBeInViewport();
+  await expect(page.getByTestId("common-merge-pdf")).toBeInViewport();
   await capture(page, "tools");
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await page.getByTestId("theme-toggle").first().click();
@@ -355,6 +355,7 @@ test("favourite and recent tools come first and can be cleared", async ({
   await page.goto("/");
   const own = page.getByTestId("tools-own");
   await expect(own.getByTestId("card-split-pdf")).toBeVisible();
+  await page.getByTestId("open-pdf").click();
   const pin = page
     .getByTestId("tools-available")
     .getByRole("button", { name: "Favourite Compress PDF", exact: true });

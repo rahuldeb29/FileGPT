@@ -8,6 +8,7 @@ import {
   hasIngestHandler,
   ingestFiles,
 } from "@/lib/ingest";
+import { warmForDrag } from "@/lib/warm";
 import { UploadIcon } from "./icons";
 
 /** No `dragover` for this long means the drag ended somewhere we weren't told about. */
@@ -67,6 +68,7 @@ export function GlobalFileDrop() {
       // Without this the browser would open the file in place of the page.
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+      if (!shown) warmForDrag(e.dataTransfer?.items);
       show();
     };
     const onLeave = (e: DragEvent) => {

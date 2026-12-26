@@ -240,6 +240,8 @@ export async function pdfWord(
   const relationships: string[] = [];
   let pictureCount = 0,
     ocrPages = 0,
+    /** Pages whose text in Word really came from OCR. */
+    readPages = 0,
     count = 0,
     mediaSize = 0;
   const model: LayoutDocument = { pages: [] };
@@ -286,9 +288,12 @@ export async function pdfWord(
               content,
               scanContent(i, width, height, scan),
               new Set(scans.map((s) => s.z)),
+              scan.textOnly,
             )
-          )
+          ) {
+            readPages++;
             checkConfidence(scan.runs, i);
+          }
         }
         if ((count += content.words.length) > 200000)
           throw Error("Too many text runs.");
@@ -323,6 +328,7 @@ export async function pdfWord(
       });
       signal.throwIfAborted();
       if (scan.runs.length && a.kind !== "unsupported") {
+        readPages++;
         checkConfidence(scan.runs, i);
         const content = scanContent(i, a.width, a.height, scan);
         if ((count += content.words.length) > 200000)
@@ -340,6 +346,7 @@ export async function pdfWord(
               w.x + w.width / 2 <= r.x + r.width + 2,
           ),
       );
+      if (extra.length) readPages++;
       checkConfidence(extra, i);
       words = words.concat(extra);
       angle = scan.angle;
@@ -618,9 +625,11 @@ export async function pdfWord(
   options.notes?.push(
     visual
       ? "Image-based Visual Copy. Text is not editable."
-      : ocrPages
-        ? "Local OCR used on " + ocrPages + " page(s). Typography is estimated."
-        : "Native text extraction.",
+      : readPages
+        ? "Text on " +
+          (readPages === 1 ? "1 page" : readPages + " pages") +
+          " was read from a scan on this device. Its font is estimated."
+        : "The text in Word is the PDF's own text, ready to edit.",
     ...warnings,
   );
   if (relationships.length) {

@@ -722,7 +722,7 @@ export const DOC_OPS: readonly DocOp[] = [
     mcp: "convert",
     description:
       "Convert native and scanned PDFs into editable Word documents.",
-    lead: "Use native text where possible and local OCR for scans. OCR loads about 4 MB of engine files plus 2 to 3 MB of language data from this app. Review fonts and reading order.",
+    lead: "Text stays editable. Scanned pages are read on this device, which loads about 7 MB the first time. Check fonts and tables in Word afterwards.",
     accepts: PDF,
     outputs: ["docx"],
     runtime: "main",
@@ -744,6 +744,24 @@ export const DOC_OPS: readonly DocOp[] = [
       ]),
       pagesField(),
     ],
+  }),
+  op({
+    id: "pdf-to-excel",
+    slug: "pdf-to-excel",
+    name: "PDF to Excel",
+    category: "pdf",
+    intent: "convert",
+    glyph: "convert",
+    letters: "XLS",
+    mcp: "convert",
+    description: "Copy the tables of a PDF into an Excel workbook.",
+    lead: "Finds the tables in a PDF and puts each one on its own sheet. Text outside tables stays behind. For scanned pages, use OCR PDF first.",
+    accepts: PDF,
+    outputs: ["xlsx"],
+    runtime: "main",
+    params: z.object({ pages: z.string().max(500).default("") }),
+    fields: [pagesField()],
+    keywords: ["tables", "xlsx", "spreadsheet", "extract"],
   }),
   op({
     id: "pdf-to-text",
@@ -1403,6 +1421,30 @@ export const DOC_OPS: readonly DocOp[] = [
     params: z.object({}),
     fields: [],
     keywords: ["metadata", "privacy"],
+  }),
+  op({
+    id: "xlsx-remove-rows",
+    slug: "excel-remove-rows",
+    name: "Remove Excel Rows",
+    category: "excel",
+    intent: "edit",
+    glyph: "edit",
+    mcp: "edit",
+    description: "Remove empty or repeated rows from every sheet.",
+    lead: "Removes empty or repeated rows. Formulas, merged cells, filters and charts follow the rows they belong to.",
+    accepts: ["xlsx"],
+    outputs: ["xlsx"],
+    params: z
+      .object({
+        empty: z.boolean().default(true),
+        duplicates: z.boolean().default(false),
+      })
+      .refine((p) => p.empty || p.duplicates, "Choose which rows to remove."),
+    fields: [
+      toggle("empty", "Remove empty rows"),
+      toggle("duplicates", "Remove repeated rows", "Keeps the first of each."),
+    ],
+    keywords: ["dedupe", "duplicates", "blank rows", "clean"],
   }),
   /* ---------------- Archives */
   op({

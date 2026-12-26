@@ -10,6 +10,9 @@ A set counts as unseen only on its first run. After that it is used for fixing, 
 | --- | ---: | ---: | ---: | --- |
 | `unseen4` | 107 | 72 (67.3%) | 1 | Written for the set |
 | `unseen5` | 67 | 49 (73.1%) | 4 scored, 1 real | 12 public question titles, 55 written for the set |
+| `unseen6` | 70 | 46 (65.7%) | 0 | 10 copied from the owner's brief, 60 written for the set |
+| `unseen7` | 33 | 29 (87.9%) | 1 (3%) | Titles other people wrote on public forums and help pages |
+| `unseen8` | 40 | 34 (85%) | 1 (2.5%) | Written for the set: blank, repeated and titled pages, rows, tables |
 
 `unseen4` ran before `clauses.ts` and `revise.ts` existed. `unseen5` ran after them. The sets contain different requests, so the difference between the two scores isn't a measured improvement.
 
@@ -22,6 +25,16 @@ A set counts as unseen only on its first run. After that it is used for fixing, 
 | Corrections to the request before | 10 of 10 |
 
 **The goal of 95% on clear supported requests isn't met for new wording.** Everyday requests reached 53% on their first run. Most misses ask a question instead of doing the wrong thing.
+
+`unseen7` is the most independent set: 33 titles from community.adobe.com, learn.microsoft.com, discussions.apple.com, forums.macrumors.com, signnow.com, pythonware.com, wps.com and how-to guides, copied as written. Only the labels are ours. On its first run:
+
+| Measure | `unseen7` |
+| --- | ---: |
+| Exact plan on the first attempt | 87.9% |
+| Wrong operation | 3.0% |
+| Asked although the request was clear | 18.8% |
+
+The parser from before the December 24 rules scores the same 87.9% on `unseen7`. Those rules help chat-style requests like the ones in `unseen6`. They did not raise first-attempt accuracy on titles by other people. Six of the ten requests from the owner's brief worked on their first run. All ten work now.
 
 Four `unseen5` plans were scored as wrong:
 
@@ -43,6 +56,11 @@ The same assistant wrote the parser, most of the requests and all the labels. Ex
 | `unseen3` | 88.9%, before 82.8% | 1.0% |
 | `unseen4` | 106 of 107 | 0 |
 | `unseen5` | 56 of 67 | 4 scored, 0 known real |
+| `unseen6` | 70 of 70 | 0 |
+| `unseen7` | 32 of 33 | 1 scored. It converts both files to PDF and merges them. The label expected a question |
+| `unseen8` | 37 of 40 | 0. The other three ask a question |
+
+The wrong plan on the first run of `unseen8` was "remove duplicates" on a spreadsheet, which removed its metadata. It now removes repeated rows. The three open misses are "there are some blank pages in this pdf, kindly remove them", "this deck has repeated slides, delete them" and "only shrink the pictures inside the pdf, dont touch the text".
 
 ## What changed
 

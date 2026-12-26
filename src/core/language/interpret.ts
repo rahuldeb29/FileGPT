@@ -229,6 +229,8 @@ class World {
     steps: Plan;
     placed: readonly Placed[];
   } | null = null;
+  /** An undo or redo led to a state that isn't recorded here, so nothing can be counted from it. */
+  private adrift = false;
   /** Files kept out by this instruction itself. */
   private pinned = 0;
   /** The placed picture a phrase means, even when its file has left the workspace. */
@@ -263,6 +265,17 @@ class World {
     contradiction(frames);
     for (const [i, f] of frames.entries()) this.frame(f, frames, i);
     return this.finish();
+  }
+
+  /** What follows "undo that and …" starts from the files as they were before that request. */
+  private rewind(op: "undo" | "redo") {
+    const { last } = this.context;
+    const back = op === "undo" && !this.plan.length && last?.revisable;
+    this.plan.push({ op });
+    if (back) {
+      this.files = [...last.files];
+      this.placed = [...(last.placed ?? [])];
+    } else this.adrift = true;
   }
 
   /** Runs steps that were planned before, on files with the same ids. */
@@ -585,7 +598,15 @@ class World {
         ...this.mentioned,
         ...(this.mentioned.length ? [] : focus.map((a) => a.id)),
       ]);
-      const rest = found.filter((a) => !used.has(a.id));
+      let rest = found.filter((a) => !used.has(a.id));
+      // "Add the first picture, and the other one …": another of the same sort.
+      const last = this.files.find((a) => a.id === this.mentioned.at(-1));
+      if (!noun.base && last) {
+        const alike = rest.filter((a) =>
+          picture(last) ? picture(a) : a.kind === last.kind,
+        );
+        if (alike.length) rest = alike;
+      }
       if (rest.length) found = rest;
       else
         throw new Trouble(
@@ -803,7 +824,7 @@ class World {
         return;
       case "undo":
       case "redo":
-        this.plan.push({ op: f.do });
+        this.rewind(f.do);
         return;
       case "repeat":
         return this.repeat(f.things);
@@ -843,6 +864,8 @@ class World {
       }
       case "keep":
         return this.keep(f, frames, i);
+      case "found":
+        return this.found(f);
       case "remove":
         return this.remove(f, seq);
       case "move":
@@ -1073,6 +1096,38 @@ class World {
       return this.emit({ op: "extract", pages: spec(ranges) }, doc && [doc]);
     this.emit({ op: "retain", ranges }, doc && [doc]);
     if (f.pdf && doc?.kind === "pptx") this.emit({ op: "pdf" }, [doc]);
+  }
+
+  /** Pages picked by what is on them. The file is read when the step runs. */
+  private found(f: Extract<Frame, { do: "found" }>) {
+    if (!this.knows) throw new Trouble("Attach the PDF or presentation first.");
+    const docs = this.subject(
+      f.things,
+      (a) => DOCS.includes(a.kind),
+      "changed page by page",
+    );
+    const slides = docs.filter((a) => a.kind === "pptx");
+    const on =
+      !f.things.length && /\bslides?\b/.test(f.raw) && slides.length
+        ? slides
+        : docs;
+    if (f.find !== "titled")
+      return this.emit({ op: "found", find: f.find }, on);
+    if (on.length > 1)
+      throw new Trouble(
+        `Which file is “${f.title}” in: ${list(on.map((a) => a.name))}?`,
+      );
+    this.emit(
+      {
+        op: "found",
+        find: "titled",
+        title: f.title,
+        ...(f.spot
+          ? { to: f.spot.page, as: f.spot.rel ?? ("to" as const) }
+          : {}),
+      },
+      on,
+    );
   }
 
   private remove(
@@ -1588,6 +1643,8 @@ class World {
     seq: { sequential?: boolean },
   ): void {
     const spot = f.spot;
+    if (spot.by && (!this.knows || !this.placed.length || this.adrift))
+      throw new Trouble("Which page should it move to? Give its number.");
     if (!f.pages) {
       const noun = f.things?.[0];
       const position = /\bposition\b/.test(f.raw);
@@ -1618,10 +1675,29 @@ class World {
         );
       }
       const isPicture =
-        !noun || noun.pronoun || noun.near || this.pick(noun).every(picture);
+        !noun ||
+        noun.pronoun ||
+        noun.near ||
+        // "the image", when only one has been placed, is that one.
+        (noun.base === "image" &&
+          !noun.other &&
+          new Set(this.placed.map((p) => p.image)).size === 1) ||
+        this.pick(noun).every(picture);
       if (this.placed.length && isPicture) {
         const image = this.placedImage(noun);
         let page = spot.page;
+        if (spot.by) {
+          const from = this.placed.findLast(
+            (p) => p.image === this.images()[Number(image) - 1]?.id,
+          );
+          const pages = this.files.find((a) => a.kind === "pdf")?.pages;
+          if (!from) throw new Trouble("Which page should the image move to?");
+          page = from.page + spot.by;
+          if (page < 1 || (pages && page > pages))
+            throw new Trouble(
+              `The image is on page ${from.page}${pages ? ` of ${pages}` : ""}, so it can’t move that far.`,
+            );
+        }
         const id = this.images()[Number(image) - 1]?.id;
         const now = this.placed.findLast((p) => p.image === id);
         if (!now)
@@ -2356,17 +2432,58 @@ class World {
           { op: "tool", id: "json-format", params: {} },
           this.subject(f.things, kind("json"), "formatted"),
         );
+      case "pdf-to-excel":
+        return this.emit(
+          { op: "tool", id: tool, params },
+          this.subject(f.things, kind("pdf"), "searched for tables"),
+        );
       case "clean": {
+        // "Remove empty rows" names its rows. "Clean this file" doesn't.
+        const rows =
+          "empty" in params
+            ? { empty: !!params.empty, duplicates: !!params.duplicates }
+            : null;
+        // "Remove duplicates" from a PDF or presentation means its pages.
+        if (
+          rows &&
+          !rows.empty &&
+          this.knows &&
+          !/\b(?:rows?|lines?|entries|records)\b/.test(f.raw) &&
+          !this.files.some((a) => a.kind === "csv" || a.kind === "xlsx") &&
+          this.files.some((a) => DOCS.includes(a.kind))
+        )
+          return this.found({ ...f, do: "found", find: "duplicate" });
         const files = this.subject(
           f.things,
-          (a) => a.kind === "csv" || OFFICE.includes(a.kind),
-          "cleaned",
+          rows
+            ? (a) => a.kind === "csv" || a.kind === "xlsx"
+            : (a) => a.kind === "csv" || OFFICE.includes(a.kind),
+          rows ? "cleaned of rows" : "cleaned",
         );
         const csv = files.filter((a) => a.kind === "csv"),
           rest = files.filter((a) => a.kind !== "csv");
         if (csv.length)
-          this.emit({ op: "tool", id: "csv-clean", params: {} }, csv);
-        if (rest.length) this.emit({ op: "metadata" }, rest);
+          this.emit(
+            {
+              op: "tool",
+              id: "csv-clean",
+              params: rows
+                ? {
+                    trim: false,
+                    dropEmpty: rows.empty,
+                    dedupe: rows.duplicates,
+                  }
+                : {},
+            },
+            csv,
+          );
+        if (rest.length)
+          this.emit(
+            rows
+              ? { op: "tool", id: "xlsx-remove-rows", params: rows }
+              : { op: "metadata" },
+            rest,
+          );
         if (!this.knows) throw new Trouble("Attach the file to clean first.");
         return;
       }

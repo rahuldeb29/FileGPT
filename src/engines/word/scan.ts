@@ -384,6 +384,8 @@ export function mergeScan(
   page: PageContent,
   scan: PageContent,
   scanned: Set<number>,
+  /** The scan holds words and nothing else, so even one word is text and not a photo. */
+  textOnly = false,
 ): boolean {
   const extra = scan.words.filter(
     (w) =>
@@ -395,7 +397,7 @@ export function mergeScan(
       ),
   );
   // A photo with a word or two on it stays a photo.
-  if (extra.length < 5) return false;
+  if (extra.length < (textOnly ? 1 : 5)) return false;
   page.words.push(...extra);
   page.paths.push(...scan.paths);
   page.images = page.images.filter((i) => !scanned.has(i.z));

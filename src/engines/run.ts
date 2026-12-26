@@ -12,6 +12,7 @@ import {
 } from "@/core/contracts/job";
 import { sniffUniversal, type UKind } from "@/core/docs/kinds";
 import { docOp } from "@/core/docs/ops";
+import { DOC_STRONGEST, PDF_STRONGEST } from "@/core/compress/levels";
 import { formatBytes } from "@/core/limits";
 import type {
   EngineInput,
@@ -33,7 +34,25 @@ export interface Platform {
     quality: number,
     maxDim: number | null,
     raw?: { width: number; height: number; channels: 1 | 3 },
+    /** Twice as fast for a slightly larger file. For searches that encode many times. */
+    sequential?: boolean,
   ): Promise<{ bytes: Uint8Array; width: number; height: number } | null>;
+  /**
+   * About how many bytes `recodeJpeg` would return, measured on a small part of the picture.
+   * It only chooses which level to encode next. Null = can't be sampled.
+   */
+  sampleJpeg?(
+    bytes: Uint8Array,
+    quality: number,
+    maxDim: number | null,
+    raw: { width: number; height: number; channels: 1 | 3 } | undefined,
+    /** How many of the picture's own pixels to look at. */
+    pixels: number,
+  ): Promise<number | null>;
+  /** The picture's own pixels, for work that looks at them. Null = can't be decoded. */
+  readPixels?(
+    bytes: Uint8Array,
+  ): Promise<import("./scanLayers").Samples | null>;
   transformImage(
     bytes: Uint8Array,
     kind: "jpeg" | "png" | "webp",
@@ -64,6 +83,7 @@ export async function measureCompressLevel(
           await import("./pdf")
         ).compressOnce(input, level, platform.recodeJpeg, platform.qpdf, {
           parallel: platform.parallel,
+          pixels: platform.readPixels,
         })
       : await (
           await import("./officeCompress")
@@ -164,6 +184,17 @@ async function execute(
   progress: Progress,
 ): Promise<EngineResult> {
   const one = inputs[0]!;
+  /**
+   * A search for a size limit encodes every picture several times, so it uses the quick way. The
+   * strongest level is always encoded in full: it decides whether a limit can be met at all.
+   */
+  const floor = (id === "pdf-compress" ? PDF_STRONGEST : DOC_STRONGEST)
+    .quality!;
+  const search: Platform["recodeJpeg"] =
+    p.effort === "maximum"
+      ? platform.recodeJpeg
+      : (bytes, quality, maxDim, raw) =>
+          platform.recodeJpeg(bytes, quality, maxDim, raw, quality > floor);
   switch (id) {
     case "docx-to-pdf":
     case "pptx-to-pdf":
@@ -228,8 +259,10 @@ async function execute(
               downsample: p.downsample !== false,
               effort: p.effort as import("@/core/compress/targetSize").Effort,
               targetBytes: Math.max(1, Math.floor(Number(p.targetKB) * 1024)),
+              sample: platform.sampleJpeg,
+              pixels: platform.readPixels,
             },
-            platform.recodeJpeg,
+            search,
             progress,
           )
         : pdf.compressPdf(
@@ -239,6 +272,7 @@ async function execute(
               parallel: platform.parallel,
               downsample: p.downsample !== false,
               level: compressLevel(p, pdf.PDF_PRESETS),
+              pixels: platform.readPixels,
             },
             platform.recodeJpeg,
             progress,
@@ -259,7 +293,7 @@ async function execute(
               retainOutput: platform.retainOfficeOutput,
             }
           : { level: compressLevel(p, oc.OFFICE_PRESETS) },
-        platform,
+        p.preset === "custom" ? { ...platform, recodeJpeg: search } : platform,
         progress,
       );
     }
@@ -379,6 +413,8 @@ async function execute(
       return (await import("./office")).cleanOffice(one, "xlsx", {
         comments: false,
       });
+    case "xlsx-remove-rows":
+      return (await import("./sheetRows")).removeRows(one, p as never);
     case "xlsx-merge":
       return (await import("./sheet")).mergeWorkbooks(inputs, progress);
     case "xlsx-consolidate":

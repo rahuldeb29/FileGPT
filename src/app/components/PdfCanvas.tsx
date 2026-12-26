@@ -9,7 +9,7 @@ import {
 } from "react";
 import { original } from "@/core/layers";
 import type { Layer, Snapshot, Box } from "@/core/layers";
-import { openPdf, renderPage } from "@/lib/pdfRender";
+import { missesPicture, renderPage, sharePdf } from "@/lib/pdfRender";
 
 function geometry(box: Box): CSSProperties {
   return {
@@ -211,13 +211,13 @@ export function PdfCanvas({
     view = useRef<HTMLDivElement>(null);
   const [opened, set] = useState<{
     bytes: Uint8Array;
-    reader: Awaited<ReturnType<typeof openPdf>>;
+    reader: Awaited<ReturnType<typeof sharePdf>>;
   }>();
   const count = state.pages.length;
   const current = Math.max(0, Math.min(index, count - 1));
   useEffect(() => {
     let live = true;
-    const opened = openPdf(state.bytes);
+    const opened = sharePdf(state.bytes);
     void opened
       .then((reader) => {
         if (live) {
@@ -314,7 +314,11 @@ export function PdfCanvas({
       if (live && view.current) {
         view.current.replaceChildren(canvas);
         view.current.dataset.rendered = String(current + 1);
-        fail("");
+        fail(
+          missesPicture(canvas)
+            ? "A picture on this page can't be shown here. It is still in the file."
+            : "",
+        );
       }
     })().catch(() => {
       if (live) fail("This page could not be rendered.");

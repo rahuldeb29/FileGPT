@@ -38,7 +38,121 @@ const rule = (source: string, change: Change): [RegExp, Change] => [
   change,
 ];
 
+/** Several files at once, however they are pointed at. */
+const ALL = `(?:(?:these|those|them|both|everything|all(?: of)?(?: these| those| them)?|the)(?: \\d+)?(?: (?:${KIND})s)?)`;
+const ANY = `(?:(?:all|both|every)(?: of)? )?(?:${THING}|${IT})`;
+/** The word right before a verb that turns it into something else than a request. */
+const ASKED =
+  "(?<!\\b(?:don't|dont|not|never|no|to|should|can|can't|cannot|without|or) )";
+/** What can't be the text of a stamp. */
+const A_WORD = `(?!(?:${IT}|\\S+:\\S+|${KIND}s?|logo|signature|stamp|numbers?|watermark|text|word|something|anything|the|an?|my|our) )`;
+
 const RULES: [RegExp, Change][] = [
+  // "Photo size reduce to 25 kb", "… online", "… please help asap"
+  rule(
+    `${START}(?:the |my |this )?(${KIND}) (?:file )?size (?:reduce|reduction|compress)(?= |$)`,
+    "reduce $1 size",
+  ),
+  rule("(?<=\\S )online(?= ?(?:[,;.] )?$)", ""),
+  rule(
+    "(?<=\\S )(?:[,;.] )?(?:please )?help(?: me| out)*(?: asap| urgently| urgent)?(?= ?(?:[,;.] )?$)",
+    "",
+  ),
+  rule("^(pdf|file|image|document)'s (?=(?:way |much |far )?too )", "$1 is "),
+  rule(
+    `^(${THING}) (?:is|are) (?:just |still |way |far |much |a bit |really )*too (?:big|large|heavy|huge) (?:for|to)(?: (?!(?:[,;.]|and|then|but|so) )(?!\\S*[\\d:])\\S+){1,5}? ?(?:[,;.] )?$`,
+    "compress $1",
+  ),
+  // "its sideways", "whats left"
+  rule(
+    `${START}its (?=(?:too|very|so|way|really|quite|still|just|a bit|not|all|sideways|upside|blurry|huge|heavy|big|large|tilted|crooked|rotated|wrong|blank|empty) )`,
+    "it is ",
+  ),
+  rule(
+    "(?<=\\S )its (?=(?:just |still |way |far |much |a bit |really )*(?:too|so|very) (?:big|large|heavy|huge|bulky)(?: |$))",
+    "it is ",
+  ),
+  // "convert what is left": the result of the step before.
+  rule(
+    "(?<=\\S )(?:whats|what's|what is|whatever is|whatever's) (?:left|remaining)(?: over)?(?= |$)",
+    "it",
+  ),
+  // "add page nos", "page no 4"
+  rule(
+    "\\bpage (?:nos?|nums?)(?: \\.)?(?= ?(?:$|(?:[,;.]|and|then|but|at|in|on|to) ))",
+    "page numbers",
+  ),
+  rule("\\b(page|slide) (?:no|num|number)(?: \\.)? (?=\\d)", "$1 "),
+  // "pages 4 5 and 6". A turn keeps its angle: "rotate pages 4 5 90".
+  rule("\\b(pages|slides) (\\d+(?: \\d+)+)(?= |$)", (kind, list) => {
+    const n = list.split(" ");
+    return `${kind} ${/^(?:90|180|270)$/.test(n.at(-1)!) ? list : n.join(" , ")}`;
+  }),
+  // A limit by any other name.
+  rule(
+    "\\b(?:upto|up to|till|until|not more than|no more than) (?=size:)",
+    "below ",
+  ),
+  // "It is too big for the portal" after a request is why, not what.
+  rule(
+    `(?<=\\S )(?:[,;.] )?(?:because |since |as )?(?:it|this|that|they) (?:is|are) (?:just |still |way |far |much |a bit |really )*(?:too|so|very) (?:big|large|heavy|huge|bulky)(?: (?:for|to)(?: (?!(?:[,;.]|and|then|but|so) )(?!\\S*[\\d:])\\S+){1,5}?)?${END}`,
+    "",
+  ),
+  // "WhatsApp allows only 16 MB, reduce the video"
+  rule(
+    `${START}(?:(?:the|my|our|their) )?(?:(?![,;.] )(?!\\S*[\\d:])\\S+ ){1,3}?(?:only |just )?(?:allows?|accepts?|takes|permits?|supports?|lets me (?:send|upload))(?: (?:only|just|files|a file|below|under|a max(?:imum)? of|max(?:imum)?|at most|of))* (size:\\S+)(?: (?:files?|max(?:imum)?|only|per file|attachments?|each))*(?: (?:[,;.]|so|and))* (?=${VERB}\\b)`,
+    "the limit is $1 , ",
+  ),
+  rule("\\b(this|that|my|the|these|those) snap(s?)(?= |$)", "$1 image$2"),
+  // "need this in png", "want pdf of this", "make all these images webp"
+  rule(
+    `${START}(?:(?:i|we) )?(?:need|want|require) (${ANY}) (?:in|as|into|to) (?:an? )?(${FORMAT})(?: format| form| file)?${END}`,
+    "convert $1 to $2",
+  ),
+  rule(
+    `${START}(?:(?:i|we) )?(?:need|want|require) (?:an? |the )?(${FORMAT})(?: file| version| copy)? (?:of|from|out of) (${THING}|${IT})${END}`,
+    "convert $2 to $1",
+  ),
+  rule(
+    `${START}(?:make|turn|change|get) (${ANY}) (${FORMAT})${END}`,
+    "convert $1 to $2",
+  ),
+  // "make one file out of these two"
+  rule(
+    `${START}(?:make|create|build|give me|get) (?:one|1|a single|1 single|one single|1 combined|a combined) (file|pdf|document|presentation|spreadsheet) (?:out of|from|with|of|using) (${ALL})${END}`,
+    "combine $2 into 1 $1",
+  ),
+  // "join both, the appendix should be at the end"
+  rule(
+    "(?<=\\b(?:merge|combine|join|stitch) .*)[,;.] (?:and |but )?((?:(?![,;.] )(?:file:\\d+|(?!\\S*\\d)\\S+) ){1,4}?)(?:should|must|has to|needs to|goes|comes)(?: (?:be|come|go|stay))? (?:at )?(?:the )?(?:very )?(end|last|1th|start|beginning|top)(?= |$)",
+    (what, where) =>
+      `, put ${what.trim()} at the ${/end|last/.test(where) ? "end" : "beginning"}`,
+  ),
+  // "slide 7 should be slide 3"
+  rule(
+    `${START}(?:the )?(page|slide) (\\d+) (?:should|must|needs to|has to|ought to|is supposed to) (?:be|become|go to|come at|sit at|go at|move to) (?:the )?(?:(?:page|slide|position|number|at|as) )*(\\d+|1th|last)(?: (?:page|slide|one))?${END}`,
+    (kind, from, to) =>
+      `move ${kind} ${from} to ${/^\d+$/.test(to) ? "position " + to : "the " + (to === "last" ? "end" : "beginning")}`,
+  ),
+  // "move the image one page forward": the number counts pages, it doesn't name the image.
+  rule(
+    "(?<=\\b(?:move|shift|push|bring) (?:(?![,;.] )\\S+ ){1,5}?)(?<!\\bby )(one|an?|\\d+) (pages?|slides?) (?=(?:forwards?|ahead|later|further|backwards?|back|earlier)(?: |$))",
+    "by $1 $2 ",
+  ),
+  // "to after page 2" is "after page 2".
+  rule(
+    "\\bto (?=(?:right |just |immediately )?(?:after|before|behind) (?:the )?(?:page|slide|\\d|1th|last))",
+    "",
+  ),
+  rule(
+    `${START}(?:(?:cut|reduce|make|shrink|resize|scale|bring) )?(?:(?:it|them|this|these) )?(?:(?:down )?to )?half (?:of )?(?:(?:the|its|their) )?(?:dimensions?|width and height|resolution|pixels?|pixel size)${END}`,
+    "resize to pct:50",
+  ),
+  // A word written across the pages is a watermark.
+  rule(
+    `${START}(?:put|add|place|write|print|type|stamp) (?:the (?:word|text) )?${A_WORD}(\\S+) (?:diagonally )?(?:across|all over) (?:all|every|each|all the|the)(?: single)? pages?${END}`,
+    "stamp $1 across every page",
+  ),
   // "3, 7 n 9"
   rule("(?<=\\S )n (?=\\S)", "and "),
   // "Tool to split pages": a search phrase for the action itself.
@@ -131,10 +245,16 @@ const RULES: [RegExp, Change][] = [
     `${START}(?:flip|rotate|turn|fix) (${PAGES}|${THING}) (?:, )?(?:because |since |as )?(?:it is|its|they are) upside down${END}`,
     "rotate $1 upside down",
   ),
-  // "It is wrong, do this to it": the pronoun means the thing the remark was about.
+  // "It is wrong, do this to it": the pronoun means the thing the remark was about. The comma is
+  // often left out. What someone says not to do never becomes a request.
   rule(
-    `${START}(${PAGES}|${THING}) (?:is|are|was|were|came out|come out|looks?|seems?|feels?) ${REMARK}${JOIN}(${VERB}|get rid of|bring|get) ${IT}(?= |$)`,
+    `${START}(${PAGES}|${THING}) (?:is|are|was|were|came out|come out|looks?|seems?|feels?) ${REMARK}(?:${JOIN})?${ASKED}(${VERB}|get rid of|bring|get) ${IT}(?= |$)`,
     (thing, _remark, verb) => `${verb} ${thing}`,
+  ),
+  // "It is sideways, turn it clockwise": still the same file, so only the remark goes.
+  rule(
+    `${START}(?:it|this|that|they|these|those) (?:is|are|was|were|came out|looks?|seems?) ${REMARK}(?:${JOIN})?${ASKED}(?=(?:${VERB}|get rid of|bring|get) (?:it|them)(?: |$))`,
+    "",
   ),
   // "Don't compress it, just remove page 2"
   rule(
@@ -143,7 +263,7 @@ const RULES: [RegExp, Change][] = [
   ),
   // An exception said as a request of its own.
   rule(
-    `(?<=\\S )[,;.] (?:but |and )?(?:skip|ignore|leave out|not) (?!(?:more|over|above|bigger|larger|less|exceeding|beyond) |(?:the )?(?:pages?|slides?|\\S*\\d))${SOME}${END}`,
+    `(?<=\\S )(?:[,;.] (?:but |and )?(?:skip|ignore|leave out|not)|(?:but|and) (?:skip|ignore|leave out)) (?!(?:more|over|above|bigger|larger|less|exceeding|beyond) |(?:the )?(?:pages?|slides?|(?!file:)\\S*\\d))${SOME}${END}`,
     "except $1",
   ),
   rule(

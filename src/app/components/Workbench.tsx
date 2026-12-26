@@ -480,7 +480,7 @@ export function Workbench({
               )}
             </div>
 
-            <div className="min-w-0 rounded-2xl border border-line bg-surface p-4 sm:p-5 lg:sticky lg:top-20">
+            <div className="min-w-0 rounded-2xl border border-line bg-surface p-4 sm:p-5 lg:sticky lg:top-5">
               {state.status === "done" ? (
                 <DownloadResult
                   result={state.result}
