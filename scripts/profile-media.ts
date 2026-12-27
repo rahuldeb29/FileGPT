@@ -160,7 +160,7 @@ async function profile(browser: Browser, name: Work) {
     }).observe({ type: "longtask" });
   });
   try {
-    await page.goto("http://127.0.0.1:3120/");
+    await page.goto(process.env.PROFILE_URL ?? "http://127.0.0.1:3120/");
     await page.locator("html[data-drop-ready]").waitFor({ state: "attached" });
     await page.getByTestId("file-input").setInputFiles(files);
     await page
