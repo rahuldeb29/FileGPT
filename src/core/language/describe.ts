@@ -87,9 +87,12 @@ export function describeStep(step: Step, files: readonly Artifact[]): string {
     case "slideImage":
       return `Place ${names(files, step, (f) => isImageFormat(f.kind))} on slide ${step.slide}`;
     case "compress":
-      return step.targetKB
-        ? `Compress ${all} below ${sizeText(step.targetKB)}`
-        : `Compress ${all}${{ lossless: " without losing quality", light: ", keeping high quality", auto: "", strong: " as small as possible" }[step.level ?? "auto"]}`;
+      return (
+        (step.targetKB
+          ? `Compress ${all} below ${sizeText(step.targetKB)}`
+          : `Compress ${all}${{ lossless: " without losing quality", light: ", keeping high quality", auto: "", strong: " as small as possible" }[step.level ?? "auto"]}`) +
+        (step.preserveResolution ? " without changing resolution" : "")
+      );
     case "resize":
       return `Resize ${all} to ${
         step.width && step.height

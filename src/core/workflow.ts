@@ -133,6 +133,12 @@ export function stagesOf(plan: Plan): Plan[] {
 /** Resolves one stage against the files that exist when it starts. */
 export function planStage(files: readonly Artifact[], steps: Plan) {
   const step = steps[0]!;
+  for (const id of step.on ?? []) {
+    if (!files.some((f) => f.id === id || f.group === id))
+      throw Error(
+        "A requested file is missing from this step. Select it again.",
+      );
+  }
   const kinds = files.map((f) => f.kind);
   const chosen = step.on
     ? files.flatMap((f, i) =>
@@ -419,7 +425,10 @@ export function planStage(files: readonly Artifact[], steps: Plan) {
       level = s.level ?? "auto";
     if (isImageFormat(kind)) {
       if (s.targetKB)
-        return pixels("compress-target", i, { targetKB: s.targetKB });
+        return pixels("compress-target", i, {
+          targetKB: s.targetKB,
+          ...(s.preserveResolution ? { allowResize: false } : {}),
+        });
       if (level === "lossless" && kind === "jpeg")
         return document("image-remove-metadata", [i], {}, [kind]);
       return pixels(

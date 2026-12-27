@@ -54,6 +54,7 @@ async function main() {
   );
 
   const browser = await chromium.launch();
+  console.log("Chromium", browser.version());
   const load: number[] = [],
     scripts: number[] = [],
     identify: number[] = [],
@@ -69,6 +70,8 @@ async function main() {
     });
     const page = await tab.newPage();
     const session = await tab.newCDPSession(page);
+    await session.send("Performance.enable");
+    await session.send("Profiler.enable");
     await session.send("Network.enable");
     let bytes = 0;
     const types = new Map<string, string>();
@@ -115,10 +118,21 @@ async function main() {
     for (const list of [cold, warm]) {
       const field = page.getByTestId("command");
       await field.fill(ASK);
+      await session.send("Profiler.start");
+      const metrics = async () =>
+        (await session.send("Performance.getMetrics")).metrics.find(
+          (m) => m.name === "TaskDuration",
+        )!.value;
+      const startCPU = await metrics();
+      let peak = 0;
       t = performance.now();
       await field.press("Enter");
       const seen = new Set<string>();
       for (;;) {
+        peak = Math.max(
+          peak,
+          (await session.send("Runtime.getHeapUsage")).usedSize,
+        );
         for (const label of await page
           .locator("[data-compression] small")
           .allInnerTexts())
@@ -132,6 +146,16 @@ async function main() {
         await page.waitForTimeout(25);
       }
       list.push(performance.now() - t);
+      const { profile } = await session.send("Profiler.stop");
+      console.log(list === cold ? "cold" : "repeat", {
+        pageCPUms: Math.round(((await metrics()) - startCPU) * 1000),
+        sampledPageHeapMiB: Math.round(peak / 1048576),
+        hot: profile.nodes
+          .filter((n) => n.callFrame.functionName !== "(idle)")
+          .sort((a, b) => (b.hitCount ?? 0) - (a.hitCount ?? 0))
+          .slice(0, 4)
+          .map((n) => [n.callFrame.functionName, n.hitCount]),
+      });
       if (list === cold) {
         tries.push(seen.size);
         await field.fill("Undo");

@@ -1,5 +1,28 @@
 # FileGPT — tasks
 
+## 2026-12-27 · Processing and language checkpoint
+
+- [x] Profile the existing workspace, document and media fixtures. Repeat
+  on the same device. [Timings and caveats](docs/PERFORMANCE.md).
+- [x] Bind typed mentions to stable workspace identities, handle missing
+  copies and relative page positions, and verify real export signatures.
+- [x] Bound concurrent assistant jobs, reuse small image workers, detach
+  abort handlers, share document reads and cache encoded layers per command.
+- [x] Compare native, JS and Rust/WASM PNG encoding. Evaluate lexical
+  retrieval separately from the saved local model evidence.
+- [ ] Resume with the 16 incorrect ready decisions on the frozen evaluation.
+  Develop independent minimal reproductions. If the actual prompts are
+  inspected, retire that matrix and freeze a fresh set before tuning.
+- [ ] Repeat 50-file resize on an idle laptop. Profile the 20 MB scan's
+  627 MiB RSS and the large JPEG's CPU cost. Collect a natural 10 MB photo
+  and physical mobile measurements. Test additional WASM kernels and learned
+  embeddings only against measured costs and output quality.
+- [ ] Verify decode fusion across consecutive image operations and a
+  single-document edit and compression path with intermediate undo. The
+  current layer cache still serializes each committed version.
+- [ ] Compare editable resume line reconstruction in Word against the
+  [rendered baseline](docs/PROFILE_DOCUMENTS.md) before changing layout.
+
 ## 2026-12-22 · Premium product brief
 
 Resume here. Phases follow the order in the brief.

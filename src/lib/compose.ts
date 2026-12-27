@@ -32,6 +32,7 @@ async function encode(
   w: number,
   h: number,
   quality: number,
+  opaque: boolean,
 ) {
   const scale = Math.min(
     1,
@@ -44,13 +45,15 @@ async function encode(
   const ctx = canvas.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
   let alpha = false;
-  for (let i = 3; i < pixels.length; i += 4)
-    if (pixels[i] < 255) {
-      alpha = true;
-      break;
-    }
+  if (!opaque) {
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let i = 3; i < pixels.length; i += 4)
+      if (pixels[i] < 255) {
+        alpha = true;
+        break;
+      }
+  }
   const blob = await new Promise<Blob>((ok, fail) =>
     canvas.toBlob(
       (b) => (b ? ok(b) : fail(Error("Image encoding failed."))),
@@ -62,11 +65,49 @@ async function encode(
   return { alpha, bytes: await blob.arrayBuffer() };
 }
 
+// The bitmap map and quality mode are fixed for the lifetime of a command.
+// PDFImage objects belong to a specific document, so share only encoded bytes.
+function layerEncoder(images: Source[]) {
+  const opaque = new Set(
+    images
+      .filter(
+        ({ bytes }) => bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255,
+      )
+      .map((i) => i.id),
+  );
+  const cache = new Map<string, Awaited<ReturnType<typeof encode>>>();
+  let used = 0;
+  return async (
+    id: string,
+    bitmap: ImageBitmap,
+    w: number,
+    h: number,
+    quality: number,
+  ) => {
+    const key = JSON.stringify([id, w, h, quality]);
+    const hit = cache.get(key);
+    if (hit) return hit;
+    const result = await encode(bitmap, w, h, quality, opaque.has(id));
+    const size = result.bytes.byteLength;
+    if (size <= 16 * 1024 * 1024) {
+      while (used + size > 16 * 1024 * 1024) {
+        const oldest = cache.keys().next().value!;
+        used -= cache.get(oldest)!.bytes.byteLength;
+        cache.delete(oldest);
+      }
+      cache.set(key, result);
+      used += size;
+    }
+    return result;
+  };
+}
+
 // Rebuild from the pristine source. An edit can never leave the old image underneath it.
 async function exportLayers(
   base: Source,
   state: Snapshot,
   bitmaps: Map<string, ImageBitmap>,
+  encoded: ReturnType<typeof layerEncoder>,
   signal: AbortSignal,
   low = false,
 ) {
@@ -99,7 +140,8 @@ async function exportLayers(
       let asset = cache.get(key);
       if (!asset) {
         const factor = low ? 0.75 : 2;
-        const result = await encode(
+        const result = await encoded(
+          l.source,
           bitmaps.get(l.source)!,
           width * factor,
           height * factor,
@@ -186,6 +228,7 @@ export async function compose(
     ],
   });
   const bitmaps = new Map<string, ImageBitmap>();
+  const encoded = layerEncoder(images);
   let state = start;
   const reader = changes.length || low ? await openPdf(base.bytes) : null;
   try {
@@ -282,14 +325,21 @@ export async function compose(
         signal.throwIfAborted();
         state = {
           ...next,
-          bytes: await exportLayers(base, next, bitmaps, signal, low),
+          bytes: await exportLayers(base, next, bitmaps, encoded, signal, low),
         };
         emit({ type: "commit", change, state });
       }
       if (low && !changes.length)
         state = {
           ...state,
-          bytes: await exportLayers(base, state, bitmaps, signal, true),
+          bytes: await exportLayers(
+            base,
+            state,
+            bitmaps,
+            encoded,
+            signal,
+            true,
+          ),
         };
     }
     if (compress) {

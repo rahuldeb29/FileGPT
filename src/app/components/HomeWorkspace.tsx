@@ -33,6 +33,7 @@ import type { DocItem } from "./DocWorkbench";
 import type { InlineWorkspace } from "./Workbench";
 import { FilePreview } from "./FilePreview";
 import { CommandBar, type Ready } from "./CommandBar";
+import type { MentionDraft } from "./mentionDraft";
 import { warmPages } from "@/lib/warm";
 import { JobCard } from "./JobCard";
 import { ToolIcon } from "./ToolIcon";
@@ -403,7 +404,10 @@ export function HomeWorkspace({
   }, [items]);
   const local = useState(initialCommand ?? "");
   const draft = instruction ?? local;
+  // Keep identity bindings across switches between the standard and live composers.
+  const references = useState<MentionDraft>({ text: "", mentions: [] });
   const startOver = () => {
+    references[1]({ text: "", mentions: [] });
     draft[1]("");
     cancel();
     reset?.();
@@ -518,8 +522,18 @@ export function HomeWorkspace({
   /* ---------------------------------------------------------- instructions */
 
   const workspace = items.filter(usable);
+  // Match versions by artifact identity, even after a rename or reorder.
+  // A made entry without an earlier source is not an original.
+  const uploads = new Map<string, Entry>();
+  for (const version of past)
+    for (const item of version.selection.items)
+      if (!item.made && usable(item)) uploads.set(artifactId(item), item);
+  const originals = workspace.map(
+    (item) => uploads.get(artifactId(item)) ?? item,
+  );
   const contextWith = (seen: ReadonlyMap<File, string | undefined>) => ({
     files: workspace.map((i) => describe(i, seen.get(i.file))),
+    originals: originals.map((i) => describe(i, seen.get(i.file))),
     focus: memory.focus.length ? memory.focus : ready.map(artifactId),
     placed: memory.placed,
     last: memory.last && {
@@ -631,8 +645,23 @@ export function HomeWorkspace({
     edited?: Edited,
   ) {
     // A correction replaces the last change instead of adding to it.
-    const start = reading?.over ? memory.base : workspace;
+    let start =
+      reading?.sourceVersion === "original"
+        ? originals
+        : reading?.over
+          ? memory.base
+          : workspace;
     if (!start) throw Error("Undo the last change first, then try again.");
+    if (reading?.sourceVersion) {
+      // Reading an older version of one attachment must never roll back its neighbours.
+      const targets = new Set(plan.flatMap((step) => step.on ?? []));
+      const latest = new Map(workspace.map((item) => [artifactId(item), item]));
+      start = start.map((item) =>
+        targets.size && !targets.has(artifactId(item))
+          ? (latest.get(artifactId(item)) ?? item)
+          : item,
+      );
+    }
     const id = ++generation.current;
     const controller = new AbortController();
     request.current = controller;
@@ -1053,7 +1082,7 @@ export function HomeWorkspace({
               ready.filter((i) => i.pages).map((i) => i.id),
             );
           }}
-          files={workspace.map((i) => i.file.name)}
+          references={references}
           add={inline.add}
           stop={running ? cancel : undefined}
           key={mixed ? "mixed:" + key : "command:" + tool}

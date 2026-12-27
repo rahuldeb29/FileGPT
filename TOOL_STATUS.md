@@ -1,5 +1,14 @@
 # Tool status
 
+## Processing verification, 27 December 2026
+
+- [Production browser checks](docs/PERFORMANCE.md) cover WebP, image batches,
+  target compression, foreground extraction and local audio conversion.
+- [Document exports](docs/PROFILE_DOCUMENTS.md) cover PDF, DOCX and PPTX.
+  The resume retains editable text but still has significant line wrapping differences.
+- [Attachment planning](docs/REGISTRY_AUDIT.md) and [browser exports](docs/REGISTRY_EXPORTS.md)
+  are distinct checks. A matched intent alone does not guarantee a correct file.
+
 ## Premium workspace
 
 - The composer supports file suggestions, keyboard selection and multi-line requests. Live PDF pages refit when the prompt grows. The organizer uses source thumbnails and groups page controls with the preview.

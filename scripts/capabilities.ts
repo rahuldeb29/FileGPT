@@ -65,6 +65,9 @@ operation, or if a new operation is missing from this list. Reaching an operatio
 about the quality of its output. TOOL_STATUS.md lists what was exported and inspected, and the
 limits of each format. The [saved model comparison](LOCAL_MODEL_EVALUATION.md) explains
 why the assistant uses the deterministic parser. No model download is needed for instructions.
+The [registry audit](REGISTRY_AUDIT.md) tracks attachment and follow-up plans. The
+[export audit](REGISTRY_EXPORTS.md) checks downloads separately. See the
+[frozen evaluation](HOLDOUT.md) for plan accuracy on a different set of prompts.
 
 ${table}
 `,

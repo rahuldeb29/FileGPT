@@ -77,7 +77,13 @@ type Body =
       ratio?: number;
       again?: boolean;
     }
-  | { do: "grow"; things: Noun[]; way: "smaller" | "larger"; spot?: Spot }
+  | {
+      do: "grow";
+      things: Noun[];
+      way: "smaller" | "larger";
+      spot?: Spot;
+      ambiguousSize?: boolean;
+    }
   | { do: "nudge"; things: Noun[]; way: "left" | "right" }
   | {
       do: "resize";
@@ -99,7 +105,8 @@ type Body =
       do: "convert";
       things: Noun[];
       pages?: Pages;
-      format: Format;
+      /** Missing when an explicit conversion asks us to collect this slot. */
+      format?: Format;
       single?: boolean;
       separate?: boolean;
       ocr?: boolean;
@@ -146,7 +153,7 @@ type Body =
   | { do: "half"; things: Noun[] }
   /** "My upload limit is 2 MB": applies to the compression asked for next. */
   | { do: "limit"; kb: number }
-  | { do: "quality"; level: Level }
+  | { do: "quality"; level: Level; preserveResolution?: boolean }
   | { do: "note"; text: string };
 export type Frame = Body & {
   /** Said with "then": applies to the result of the step before it. */
@@ -385,7 +392,6 @@ export function parse(lexed: Lexed, vocabulary: ReadonlySet<string>): Frame[] {
           "but",
           "also",
           "while",
-          "or",
           "with that",
           "at the same time",
           "additionally",
@@ -409,6 +415,10 @@ export function parse(lexed: Lexed, vocabulary: ReadonlySet<string>): Frame[] {
   while (!r.done) {
     const separated = separator();
     if (r.done) break;
+    if (r.at("or"))
+      throw new Trouble(
+        "Which alternative should I use? Choose one before running the request.",
+      );
     const start = r.i;
     // "after merging them, compress …", "once merged, …"
     if (r.at("after", "once", "when", "by") && verbOf(r.peek())) {
@@ -426,7 +436,7 @@ export function parse(lexed: Lexed, vocabulary: ReadonlySet<string>): Frame[] {
     } else if (r.at("first") && verbOf(r.peek())) r.i++;
     else if (r.word === "1th" && verbOf(r.peek())) r.i++;
     const before = r.i;
-    const bodies = statement(r, frames);
+    const bodies = statement(r, frames, seq);
     if (!bodies?.length) {
       const rest = plain(r, start);
       const word = r.words.find(
@@ -504,10 +514,94 @@ const CONTRACTED: Record<string, string[]> = {
   "it's": ["it", "is"],
   "they're": ["they", "are"],
 };
+// Match complete clauses only after tokenization. A quoted value or a bound
+// attachment is one opaque token, and unrecognized tails still reach validation.
+function bilingual(input: readonly string[]): readonly string[] {
+  if (!input.includes("karo") && !input.includes("kar")) return input;
+  const command = input.join(" ").replace(/(?: \.)+$/, "");
+  const subject = "(pdf|image|file|photo|document|file:\\d+)";
+  const size = new RegExp(
+    "^(?:is )?" +
+      subject +
+      " ka size (size:[\\d.]+) se (?:kam|kum) (?:karo|kar do)$",
+  ).exec(command);
+  if (size) return ["compress", size[1]!, "below", size[2]!];
+  const format = new RegExp(
+    "^(?:is )?" + subject + " ko ([a-z]+) (?:me|mein) convert (?:karo|kar do)$",
+  ).exec(command);
+  if (format) return ["convert", format[1]!, "to", format[2]!];
+  const merge =
+    /^(?:ye |in )?dono (pdf|file|document)s? merge (?:karo|kar do)$/.exec(
+      command,
+    );
+  if (merge) return ["merge", "both", merge[1] + "s"];
+  return input;
+}
 function clean(words_: readonly string[]): string[] {
-  const list = words_.flatMap((w) => CONTRACTED[w] ?? [w]);
+  const list = bilingual(words_).flatMap((w) => CONTRACTED[w] ?? [w]);
   const out: string[] = [];
   for (let i = 0; i < list.length;) {
+    if (list[i] === "slide" && list[i + 1] === "presentation") {
+      out.push("presentation");
+      i += 2;
+      continue;
+    }
+    // Only in a conversion clause. "Switch pages 1 and 3" is still a swap.
+    if (list[i] === "switch" || list[i] === "render") {
+      const clause = list
+        .slice(i + 1)
+        .join(" ")
+        .split(/ (?:,|\.|and|then) /)[0]!;
+      if (
+        /\b(?:as|to|into) (?:an? )?(?:pngs?|jpgs?|webp|pdf|word|spreadsheet|presentation|csv|txt)(?: |$)/.test(
+          clause,
+        ) &&
+        !/\b(?:pages?|slides?)\b/.test(clause)
+      ) {
+        out.push("convert");
+        i++;
+        continue;
+      }
+    }
+    if (
+      list[i] === "export" &&
+      /^(?:the |all the )?tables?\b/.test(list.slice(i + 1, i + 4).join(" "))
+    ) {
+      out.push("extract");
+      i++;
+      continue;
+    }
+    if (
+      list[i] === "set" &&
+      /^(?:the )?(?:width|height) of /.test(list.slice(i + 1, i + 5).join(" "))
+    ) {
+      const axis = i + (list[i + 1] === "the" ? 2 : 1);
+      const to = list.indexOf("to", axis + 2);
+      if (
+        to > axis + 2 &&
+        /^px:\d+$/.test(list[to + 1] ?? "") &&
+        !list.slice(axis + 2, to).some((w) => /^(?:and|then|[,.])$/.test(w))
+      ) {
+        out.push(
+          "resize",
+          ...list.slice(axis + 2, to),
+          "to",
+          list[to + 1]!,
+          list[axis] === "width" ? "wide" : "tall",
+        );
+        i = to + 2;
+        continue;
+      }
+    }
+    if (
+      list[i] === "mess" &&
+      list[i + 1] === "up" &&
+      /^(?:don't|not)$/.test(list[i - 1] ?? "")
+    ) {
+      out.push("ruin");
+      i += 2;
+      continue;
+    }
     if (
       !out.length &&
       /^(?:well|so|no|nope|wait|hmm|hold|right|great|perfect|nice|good|cool|yes)$/.test(
@@ -566,6 +660,25 @@ function clean(words_: readonly string[]): string[] {
     if (hit) i += hit.length;
     else out.push(list[i++]!);
   }
+  // Conversational suffixes are accepted only at the end of an action.
+  // Keep "once merged" and all parameters in the command stream.
+  const end = out.length - (out.at(-1) === "." ? 1 : 0);
+  if (
+    out[end - 1] === "once" &&
+    out.slice(0, end - 1).some((w) => VERB_LIKE.has(w)) &&
+    !out.some((w) =>
+      /^(?:replace|write|find|rename|watermark|password|str:.*)$/.test(w),
+    )
+  )
+    out.splice(end - 1, 1);
+  const last = out.length - (out.at(-1) === "." ? 1 : 0);
+  if (
+    last >= 4 &&
+    out[last - 3] === "," &&
+    out[last - 2] === "for" &&
+    /^(?:file|gone):/.test(out[last - 1]!)
+  )
+    out.splice(last - 3, 2);
   return out;
 }
 /** Words as the person would recognise them, for a question. */
@@ -619,7 +732,7 @@ function constraint(r: Reader): Body | null {
         // "keep it sharp and make it a PDF"
         if (verbOf(n) && !/^(?:keep|preserve|retain|maintain)$/.test(n)) break;
       }
-      if (QUALITY.has(w)) quality = true;
+      if (QUALITY.has(w) || w === "dimensions") quality = true;
       else if (REST.has(w)) rest = true;
       else if (FORMAT_WORDS.has(w)) format = true;
       else if (!GLUE.has(w) && w !== "also") return null;
@@ -651,7 +764,9 @@ function constraint(r: Reader): Body | null {
         return null;
       return { do: "note", text: "Everything else stays as it was." };
     }
-    if (/resolution|ratio|proportions/.test(said) && /don't|without/.test(said))
+    if (/resolution|dimensions/.test(said))
+      return { do: "quality", level: "light", preserveResolution: true };
+    if (/ratio|proportions/.test(said) && /don't|without/.test(said))
       return { do: "quality", level: "light" };
     if (quality)
       return {
@@ -770,7 +885,22 @@ function reason(r: Reader): boolean {
   });
 }
 
-function statement(r: Reader, frames: Frame[]): Body[] | null {
+function statement(
+  r: Reader,
+  frames: Frame[],
+  sequential: boolean,
+): Body[] | null {
+  if (
+    r.at("rename") &&
+    r.words.slice(r.i + 1).some((w) => w === "sheet" || w === "sheets")
+  )
+    throw new Unsupported(
+      "Open Organize Sheets to rename sheets and arrange them in order.",
+    );
+  if (r.at("edit text", "edit the text"))
+    throw new Unsupported(
+      "Open Edit PDF to change text on a page. In Word, try “replace ‘old’ with ‘new’”.",
+    );
   if (reason(r)) return [{ do: "note", text: "" }];
   const problem = r.try(() => {
     // "the PDF is too big": says which file matters, not what to do.
@@ -833,9 +963,142 @@ function statement(r: Reader, frames: Frame[]): Body[] | null {
   if (pin) return [pin];
   const rule = constraint(r);
   if (rule) return [rule];
-  const body = command(r, frames);
+  // A topic is a subject, not a command. Keep its references out of the
+  // verb grammar so "A, resize it" and "resize A" build the same frame.
+  const topic = r.try(() => {
+    const take = r.eat("take", "use", "using", "for", "select");
+    const nouns = r.nouns();
+    if (!nouns.length) return null;
+    r.eat(",");
+    if (take) r.eat("and", "then", "and then");
+    return verbOf(r.word) ||
+      r.at(
+        "pretty print",
+        "run ocr on",
+        "recognize text in",
+        "recognize the text in",
+      )
+      ? nouns
+      : null;
+  });
+  const body =
+    command(r, frames) ??
+    r.try<Body>(() => {
+      const target = r.format();
+      if (!target) return null;
+      const source = r.eat("for", "from", "of") ? r.nouns() : undefined;
+      if (source?.length === 0 || (!ends(r) && !/^(file|gone):/.test(r.word)))
+        return null;
+      return {
+        do: "convert",
+        things: source ?? [],
+        format: target.format,
+        single: target.single,
+        separate: target.plural,
+      };
+    });
+  if (!body && r.at("convert", "export", "save", "change")) {
+    r.i++;
+    const inputs = r.nouns();
+    const preposition = r.eat("to", "as", "into", "in");
+    if (ends(r)) {
+      if (topic && inputs.some((n) => !n.pronoun))
+        throw new Trouble("Which source file should I convert?");
+      return [{ do: "convert", things: topic ?? inputs }];
+    }
+    if (
+      preposition &&
+      /^[a-z0-9]+$/.test(r.word) &&
+      (!r.peek() || r.peek() === ".")
+    )
+      throw new Unsupported(
+        `I don’t recognise “${r.word}” as an output format. Choose a supported format from the file’s conversion tools.`,
+      );
+  }
   if (!body) return null;
   const list = Array.isArray(body) ? body : [body];
+  const tail = /^(file|gone):/.test(r.word) ? r.nouns() : [];
+  if (topic || tail.length) {
+    const action = list[0]!;
+    if (topic && tail.length)
+      throw new Trouble(
+        "Which action should use the named file? Put the name just after the action.",
+      );
+    const subjects = topic ?? tail;
+    const generic = (n: Noun) =>
+      !n.files.length &&
+      !n.gone.length &&
+      !n.hints.length &&
+      !n.ordinal &&
+      !n.except.length &&
+      !n.other &&
+      !n.original &&
+      !n.previous &&
+      !n.result &&
+      !n.color &&
+      !n.size &&
+      !n.count;
+    if ("pages" in action && action.pages) {
+      if (
+        subjects.length !== 1 ||
+        (action.pages.source && !generic(action.pages.source))
+      )
+        throw new Trouble("Which document contains those pages?");
+      action.pages.source = subjects[0];
+    } else if (
+      action.do === "insert" &&
+      action.spots.some((s) => s.doc?.pronoun)
+    ) {
+      if (subjects.length !== 1)
+        throw new Trouble("Which document should receive the image?");
+      for (const spot of action.spots)
+        if (spot.doc?.pronoun) spot.doc = subjects[0];
+    } else if (
+      "things" in action &&
+      (!action.things?.length ||
+        (action.things.length === 1 && generic(action.things[0]!)))
+    ) {
+      const kind = action.things?.[0]?.base;
+      if (kind && NOUNS[kind]?.length)
+        for (const subject of subjects) {
+          if (
+            subject.base &&
+            subject.base !== kind &&
+            NOUNS[subject.base]?.length
+          )
+            throw new Trouble("Which file type should I use?");
+          subject.base = kind;
+        }
+      // A trailing attachment scopes a dependent chain with a leading
+      // pronoun. Bind the input once and let later steps use its output.
+      const first = frames[0];
+      if (
+        tail.length &&
+        sequential &&
+        first &&
+        "things" in first &&
+        first.things?.length === 1 &&
+        first.things[0]?.pronoun &&
+        generic(first.things[0]) &&
+        frames
+          .slice(1)
+          .every(
+            (f) =>
+              f.seq &&
+              "things" in f &&
+              (!f.things?.length ||
+                f.things.every((n) => n.pronoun && generic(n))),
+          )
+      ) {
+        first.things = subjects;
+        action.things = [];
+      } else action.things = subjects;
+    } else {
+      throw new Trouble(
+        "I found different file references for this action. Which files should I use?",
+      );
+    }
+  }
   // "… to 800 px wide except the logo": the exception belongs to the files just named.
   const except = r.exceptions();
   r.eat("again", "as well", "altogether", "completely", "entirely", "only");
@@ -1695,6 +1958,8 @@ const from = (r: Reader, ...with_: string[]): Noun[] =>
 
 function command(r: Reader, frames: Frame[]): Body | Body[] | null {
   const start = r.i;
+  if (r.eat("pretty print"))
+    return { do: "tool", tool: "format", things: things(r), params: {} };
   // "let the red image become the last page"
   if (r.eat("let", "have") && !r.done) return verbless(r, frames);
   // "find “Mr.” and replace it with “Dr.”"
@@ -2604,6 +2869,8 @@ function remove(r: Reader): Body | Body[] | null {
     "author info",
     "properties",
     "location data",
+    "location info",
+    "location information",
     "gps data",
     "gps location",
     "gps coordinates",
@@ -3161,6 +3428,8 @@ function compress(r: Reader): Body | Body[] | null {
     "file size of",
     "size of",
     "the weight of",
+    "file weight",
+    "the file weight",
     "the file size",
     "the size",
     "file size",
@@ -3187,7 +3456,9 @@ function compress(r: Reader): Body | Body[] | null {
     r.eat("only");
     return { do: "compress", things: inside, ...amount(r) };
   }
-  const early = sized ? null : amount(r);
+  // A pronoun before a size is the source. Let the noun reader consume it
+  // before looking for an amount, or a singular request could affect all files.
+  const early = sized || r.at("it", "them") ? null : amount(r);
   if (sized === undefined) r.eat("the quality of");
   const list = r.nouns();
   if (!list.length) r.eat("file size", "size");
@@ -3857,7 +4128,12 @@ function versatile(r: Reader, verb: string): Body | Body[] | null {
       if (list.length && list.every((n) => n.base === "zip" || n.files.length))
         return list;
       const direct = r.nouns();
-      return direct.length && direct.every((n) => n.base === "zip")
+      return direct.length &&
+        ends(r) &&
+        direct.every(
+          (n) =>
+            n.base === "zip" || n.files.length || n.gone.length || n.pronoun,
+        )
         ? direct
         : null;
     });
@@ -4033,6 +4309,18 @@ function versatile(r: Reader, verb: string): Body | Body[] | null {
   }
   // "change “Draft” to “Final”"
   if (verb === "change") {
+    if (
+      r.eat(
+        "its format",
+        "their format",
+        "the format",
+        "the file format",
+        "format",
+      )
+    ) {
+      const subjects = r.eat("of", "for") ? r.nouns() : [];
+      return become(r, subjects, verb);
+    }
     const text = r.try(() => {
       r.eat("the", "all", "every");
       r.eat("word", "text", "name", "phrase");
@@ -4055,12 +4343,7 @@ function versatile(r: Reader, verb: string): Body | Body[] | null {
     const body = become(r, list, verb);
     if (body) return body;
   }
-  if (
-    !r.eat("to", "into", "as", "in", "as a", "over to") &&
-    !list.length &&
-    !r.format()
-  )
-    return null;
+  r.eat("to", "into", "as", "in", "as a", "over to");
   const f = r.format();
   if (!f) return null;
   dpi(r);
@@ -4121,8 +4404,9 @@ function become(r: Reader, list: Noun[], verb: string): Body | Body[] | null {
     return got?.kb || got?.ratio || got?.level === "strong" ? got : null;
   });
   if (a) return { do: "compress", things: list, ...a };
+  const ambiguousSize = r.word === "smaller";
   if (r.eat("smaller", "lighter", "tiny", "small", "tinier", "less heavy")) {
-    r.eat("still", "again", "in size", "in file size");
+    const qualified = r.eat("still", "again", "in size", "in file size");
     const more = amount(r);
     if (more?.kb || more?.ratio || more?.level)
       return { do: "compress", things: list, ...more };
@@ -4131,6 +4415,7 @@ function become(r: Reader, list: Noun[], verb: string): Body | Body[] | null {
       do: "grow",
       things: list,
       way: "smaller",
+      ambiguousSize: ambiguousSize && !qualified,
       ...(s ? { spot: s } : {}),
     };
   }

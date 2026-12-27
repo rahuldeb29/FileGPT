@@ -9,11 +9,20 @@
 import { distance, known, numberWord, spell, VARIANTS } from "./lexicon";
 
 export interface Named {
+  readonly id?: string;
   readonly name: string;
   /** Earlier names of the same file, such as the one it was added with. */
   readonly aliases?: readonly string[];
 }
+/** UTF-16 offsets into the unmodified composer draft, including the @. */
+export interface AttachmentMention {
+  readonly start: number;
+  readonly end: number;
+  readonly id: string;
+}
 export interface Lexed {
+  readonly ambiguous?: { name: string; indices: number[]; start: number };
+  readonly stale?: boolean;
   /** Canonical words separated by single spaces. */
   readonly words: string[];
   /** Quoted text, by `str:n`. */
@@ -71,7 +80,7 @@ function names(files: readonly Named[]) {
     // The same name twice is ambiguous: leave it for the resolver to ask about.
     const again = n
       ? named.some((f) => f.name === name && f.index !== index)
-      : files.findIndex((f) => f.name === name) !== index;
+      : files.some((f, i) => i !== index && f.name === name);
     if (again) return;
     list.push({
       re: new RegExp("^" + loose(name) + END, "iu"),
@@ -191,11 +200,19 @@ function quoted(text: string, at: number) {
   return null;
 }
 
-export function lex(text: string, files: readonly Named[]): Lexed {
+export function lex(
+  text: string,
+  files: readonly Named[],
+  mentions: readonly AttachmentMention[] = [],
+  answers?: Readonly<Record<string, string>>,
+): Lexed {
   const words: string[] = [],
     strings: string[] = [],
     gone: string[] = [];
   const list = names(files);
+  const bound = new Map(mentions.map((m) => [m.start, m]));
+  const stale = () => ({ words, strings, gone, stale: true });
+  if (bound.size !== mentions.length) return stale();
   // Parts of real file names are never "corrected".
   const parts = new Set(
     files.flatMap((f) =>
@@ -212,7 +229,13 @@ export function lex(text: string, files: readonly Named[]): Lexed {
     // A close, unique spelling of an attached name is that file.
     const key = name.toLowerCase();
     const scored = files
-      .map((f, i) => ({ i, d: distance(key, f.name.toLowerCase()) }))
+      .map((f, i) => ({
+        i,
+        d:
+          Math.abs(key.length - f.name.length) > 2
+            ? Infinity
+            : distance(key, f.name.toLowerCase()),
+      }))
       .filter(({ d }) => d <= (key.length > 8 ? 2 : 1));
     return scored.length === 1
       ? "file:" + scored[0]!.i
@@ -235,13 +258,74 @@ export function lex(text: string, files: readonly Named[]): Lexed {
     const mention = c === "@";
     const start = mention ? at + 1 : at;
     const quote = quoted(source, start);
+    const binding = bound.get(at);
+    if (binding) {
+      const index = files.findIndex((f) => f.id === binding.id);
+      const token = text.slice(at, binding.end);
+      if (
+        index < 0 ||
+        !mention ||
+        binding.end > text.length ||
+        (token !== "@" + JSON.stringify(files[index]!.name) &&
+          token !== "@" + files[index]!.name)
+      )
+        return stale();
+      words.push("file:" + index);
+      bound.delete(at);
+      at = binding.end;
+      continue;
+    }
+    // Typed mentions must resolve uniquely. A missing @name must never
+    // drift to a similarly spelled attachment after a removal.
+    if (mention || quote) {
+      const here = source.slice(start);
+      const matches = files.flatMap((f, i) =>
+        [f.name, ...(f.aliases ?? [])].flatMap((name) => {
+          const value = quote?.value ?? here.slice(0, name.length);
+          if (
+            !name ||
+            value.toLowerCase() !== name.toLowerCase() ||
+            (!quote &&
+              !/^(?:$|[\s,;!?)\]]|\.(?:\s|$))/.test(here.slice(name.length)))
+          )
+            return [];
+          return [{ i, name }];
+        }),
+      );
+      if (matches.length) {
+        const name = matches.reduce((a, b) =>
+          a.name.length >= b.name.length ? a : b,
+        ).name;
+        const indices = [
+          ...new Set(
+            matches
+              .filter((m) => m.name.length === name.length)
+              .map((m) => m.i),
+          ),
+        ];
+        const index =
+          indices.length === 1
+            ? indices[0]
+            : indices.find((i) => files[i]!.id === answers?.["mention:" + at]);
+        if (index === undefined)
+          return {
+            words,
+            strings,
+            gone,
+            ambiguous: { name, indices, start: at },
+          };
+        words.push("file:" + index);
+        at = quote?.end ?? start + name.length;
+        continue;
+      }
+    }
     if (quote) {
-      const index = find(quote.value.trim());
+      const index = mention ? -1 : find(quote.value.trim());
       words.push(
         index >= 0
           ? "file:" + index
           : mention
-            ? missing(quote.value)
+            ? "gone:" + (gone.push(quote.value) - 1)
             : "str:" + (strings.push(quote.value) - 1),
       );
       at = quote.end;
@@ -249,7 +333,7 @@ export function lex(text: string, files: readonly Named[]): Lexed {
     }
     const here = source.slice(start);
     const fresh = start === 0 || !/[\p{L}\d]/u.test(source[start - 1]!);
-    if (fresh || mention)
+    if (fresh && !mention)
       for (const { re, index } of list) {
         const m = re.exec(here);
         if (m) {
@@ -261,11 +345,10 @@ export function lex(text: string, files: readonly Named[]): Lexed {
     if (mention) {
       const m = /^[^\s,;]+/.exec(here);
       if (!m) {
-        at++;
-        continue;
+        return stale();
       }
       const name = m[0].replace(/[.!?]+$/, "");
-      words.push(missing(name));
+      words.push("gone:" + (gone.push(name) - 1));
       at = start + name.length;
       continue;
     }
@@ -367,7 +450,9 @@ export function lex(text: string, files: readonly Named[]): Lexed {
     } else if (c === ">") words.push("to");
     at++;
   }
-  return { words: numbers(words.filter(Boolean)), strings, gone };
+  return bound.size
+    ? stale()
+    : { words: numbers(words.filter(Boolean)), strings, gone };
 }
 
 const COUNTED =
@@ -380,6 +465,10 @@ function numbers(words: string[]): string[] {
   const out: string[] = [];
   for (let i = 0; i < words.length; i++) {
     const w = words[i]!;
+    // Both "second-last" and "second last" have lost the separator here.
+    // A comma, conjunction or numeric range is still an explicit token.
+    if (w === "last" && /^(?:[2-9]|[1-9]\d+)th$/.test(out.at(-1) ?? ""))
+      out.push("to");
     const n = numberWord(w);
     if (!n) {
       out.push(w);

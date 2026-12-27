@@ -13,6 +13,7 @@ import { UniversalDropzone } from "./UniversalDropzone";
 import {
   AlertIcon,
   AttachIcon,
+  CrossIcon,
   DownloadIcon,
   MentionIcon,
   SettingsIcon,
@@ -34,6 +35,11 @@ import { ProcessingStatus } from "./ProcessingStatus";
 import { formatBytes } from "@/core/limits";
 import { download } from "@/lib/download";
 import { WorkflowPicker } from "./WorkflowPicker";
+import {
+  rebaseMentions,
+  replaceMention,
+  type MentionDraft,
+} from "./mentionDraft";
 
 export type Ready = Extract<Reading, { status: "ready" }>;
 export type Run = (
@@ -42,20 +48,6 @@ export type Run = (
   reading: Ready,
 ) => void | Promise<void>;
 const NOTHING: Context = { files: [] };
-
-/** File names that could complete the `@name` being typed, best matches first. */
-function completions(text: string, files: readonly string[]): string[] {
-  const part = text.match(/@"?([^@"\n]*)$/)?.[1].toLowerCase();
-  if (part === undefined) return [];
-  const names = [...new Set(files)].filter(
-    (n) => n.toLowerCase().includes(part) && n.toLowerCase() !== part,
-  );
-  const starts = (n: string) => n.toLowerCase().startsWith(part);
-  return [...names.filter(starts), ...names.filter((n) => !starts(n))].slice(
-    0,
-    8,
-  );
-}
 
 function usePromptExample(examples: string[] | undefined, paused: boolean) {
   const [example, setExample] = useState(examples?.[0]);
@@ -109,7 +101,7 @@ export function CommandBar({
   suggestions = [],
   suggestionCategory = "images",
   save,
-  files = [],
+  references,
   add,
   stop,
   attachments,
@@ -133,7 +125,10 @@ export function CommandBar({
   disabled?: boolean;
   suggestions?: string[];
   suggestionCategory?: "images" | "pdf" | "powerpoint";
-  files?: string[];
+  references?: [
+    MentionDraft,
+    React.Dispatch<React.SetStateAction<MentionDraft>>,
+  ];
   add?: () => void;
   actions?: React.ReactNode;
   attachments?: React.ReactNode;
@@ -182,21 +177,52 @@ export function CommandBar({
   // The list belongs to the text it was opened for, so any edit reopens or moves it.
   const list = useId();
   const [picker, pickAt] = useState({ text: "", at: 0, closed: false });
-  const names = completions(text, files);
+  const [cursor, move] = useState(text.length);
+  const files = references ? context.files : [];
+  const mentions = useMemo(
+    () => (references ? rebaseMentions(references[0], text) : []),
+    [references, text],
+  );
+  const current = { text, mentions };
+  const bound = new Set(mentions.map((m) => m.id));
+  const prefix = text.slice(0, cursor);
+  const start = prefix.lastIndexOf("@");
+  const part = prefix.match(/(?:^|\s)@"?([^@"\n]*)$/)?.[1].toLowerCase();
+  const names =
+    part === undefined ||
+    mentions.some((m) => start >= m.start && start < m.end)
+      ? []
+      : files
+          .filter(
+            (f) => !bound.has(f.id) && f.name.toLowerCase().includes(part),
+          )
+          .sort(
+            (a, b) =>
+              Number(b.name.toLowerCase().startsWith(part)) -
+              Number(a.name.toLowerCase().startsWith(part)),
+          );
+  function label(file: (typeof files)[number]) {
+    return files.some((f) => f.id !== file.id && f.name === file.name)
+      ? file.name + " · " + (files.indexOf(file) + 1)
+      : file.name;
+  }
   const at = picker.text === text ? Math.min(picker.at, names.length - 1) : 0;
   const choosing = names.length > 0 && !(picker.text === text && picker.closed);
   useEffect(() => {
     if (choosing)
       document.getElementById(list + at)?.scrollIntoView({ block: "nearest" });
   }, [choosing, list, at]);
-  function mention(name: string) {
-    set(
-      text.slice(0, text.lastIndexOf("@")) +
-        "@" +
-        (name.includes(" ") ? JSON.stringify(name) : name) +
-        " ",
-    );
+  function edit(next: MentionDraft, caret: number) {
+    set(next.text);
+    references?.[1](next);
+    move(caret);
+    clear();
     area.current?.focus();
+    requestAnimationFrame(() => area.current?.setSelectionRange(caret, caret));
+  }
+  function mention(file: (typeof files)[number]) {
+    const next = replaceMention(current, start, cursor, file);
+    edit(next, cursor + next.text.length - text.length);
   }
   const submission = useRef(0);
   const sent = useRef(false);
@@ -209,12 +235,12 @@ export function CommandBar({
   // What the composer understands so far. It is the same reading that a submit would run.
   const typed = useDeferredValue(text);
   const understood = useMemo(() => {
-    if (!typed.trim() || !context.files.length) return [];
-    const reading = interpret(typed, context);
+    if (typed !== text || !typed.trim() || !context.files.length) return [];
+    const reading = interpret(typed, { ...context, mentions });
     return reading.status === "ready"
       ? describePlan(reading.plan, reading.over ?? context.files)
       : [];
-  }, [typed, context]);
+  }, [typed, text, context, mentions]);
   let plan: Plan = [];
   try {
     plan = parseCommand(text);
@@ -237,6 +263,7 @@ export function CommandBar({
       const facts = settle ? await settle(text) : context;
       const reading = interpret(text, {
         ...facts,
+        mentions,
         answers: { ...facts.answers, ...answers.current },
       });
       if (submission.current !== id) return;
@@ -248,6 +275,9 @@ export function CommandBar({
       if (submission.current !== id) return;
       answers.current = {};
       set((current) => (current === text ? "" : current));
+      references?.[1]((last) =>
+        last.text === text ? { text: "", mentions: [] } : last,
+      );
       if (!stop && !add) report("Applied · " + text);
       else if (reading.notes.length) report(reading.notes.join(" "));
     } catch (e) {
@@ -285,6 +315,7 @@ export function CommandBar({
         <WorkflowPicker
           hasDraft={!!text}
           insert={(instruction) => {
+            references?.[1]({ text: instruction, mentions: [] });
             set(instruction);
             clear();
             area.current?.focus();
@@ -301,6 +332,41 @@ export function CommandBar({
       )}
       <div className="forge-composer">
         {attachments}
+        {mentions.length > 0 && (
+          <ul className="mention-chips" aria-label="Referenced files">
+            {mentions.map((m) => {
+              const file = files.find((f) => f.id === m.id);
+              const name = file ? label(file) : text.slice(m.start, m.end);
+              return (
+                <li key={m.id} data-missing={!file}>
+                  <button
+                    type="button"
+                    title={name}
+                    aria-label={"Change reference to " + name}
+                    onClick={() =>
+                      edit(
+                        replaceMention(current, m.start, m.end, "edit"),
+                        m.start + 1,
+                      )
+                    }
+                  >
+                    {file ? "@" : "Removed · "}
+                    {name}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={"Remove reference to " + name}
+                    onClick={() =>
+                      edit(replaceMention(current, m.start, m.end), m.start)
+                    }
+                  >
+                    <CrossIcon size={14} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
         <form
           ref={form}
           onSubmit={async (e) => {
@@ -330,10 +396,11 @@ export function CommandBar({
             aria-activedescendant={choosing ? list + at : undefined}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
+            onSelect={(event) => move(event.currentTarget.selectionStart)}
             placeholder={
               promptExamples
                 ? `Try “${example ?? promptExamples[0]}”`
-                : placeholder ?? "What would you like to do with your files?"
+                : (placeholder ?? "What would you like to do with your files?")
             }
             onPaste={(e) => {
               const list = Array.from(e.clipboardData.files);
@@ -366,8 +433,13 @@ export function CommandBar({
               }
             }}
             value={text}
-            onChange={(e) => {
-              set(e.target.value);
+            onChange={({ currentTarget: { value, selectionStart } }) => {
+              references?.[1]({
+                text: value,
+                mentions: rebaseMentions(current, value, selectionStart),
+              });
+              move(selectionStart);
+              set(value);
               clear();
             }}
             maxLength={MAX_INSTRUCTION}
@@ -379,15 +451,15 @@ export function CommandBar({
               aria-label="Files"
               className="mention-list"
             >
-              {names.map((name, i) => (
+              {names.map((file, i) => (
                 <li
-                  key={name}
+                  key={file.id}
                   id={list + i}
                   role="option"
                   aria-selected={i === at}
                   style={
                     {
-                      "--file-tint": `var(--color-cat-${categoryForFile(undefined, name) ?? "images"})`,
+                      "--file-tint": `var(--color-cat-${categoryForFile(undefined, file.name) ?? "images"})`,
                     } as React.CSSProperties
                   }
                   onPointerMove={() => {
@@ -395,9 +467,9 @@ export function CommandBar({
                   }}
                   // Keep the caret in the text while choosing with a pointer.
                   onPointerDown={(e) => e.preventDefault()}
-                  onClick={() => mention(name)}
+                  onClick={() => mention(file)}
                 >
-                  {name}
+                  {label(file)}
                 </li>
               ))}
             </ul>
@@ -415,15 +487,15 @@ export function CommandBar({
                 Attach
               </button>
             )}
-            {!!files.length && (
+            {files.some((file) => !bound.has(file.id)) && (
               <button
                 type="button"
                 aria-label="Reference file"
                 title="Mention a file by name"
                 className="forge-icon"
                 onClick={() => {
-                  set(text + (text && !/\s$/.test(text) ? " @" : "@"));
-                  area.current?.focus();
+                  const value = text + (text && !/\s$/.test(text) ? " @" : "@");
+                  edit({ text: value, mentions }, value.length);
                 }}
               >
                 <MentionIcon size={18} />

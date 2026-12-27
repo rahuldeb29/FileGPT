@@ -1,5 +1,15 @@
 # Graph Report - FileForge  (2026-12-24)
 
+## Processing update, 27 December 2026
+
+The generated graph below predates the following changes. For the current
+workspace execution path follow `src/lib/assistant.ts` to `processingQueue.ts`,
+`workerClient.ts` and `docClient.ts`. The PDF layer cache lives inside
+`src/lib/compose.ts`. Follow composer identities from `mentionDraft.ts` through
+`HomeWorkspace.tsx`, `language/tokens.ts`, `language/interpret.ts` and
+`core/workflow.ts`. See [benchmarks](../docs/PERFORMANCE.md) and the
+[independent evaluation](../docs/HOLDOUT.md). The graph counts are unchanged.
+
 ## Corpus Check
 - 409 files · ~349,094 words
 - Verdict: corpus is large enough that graph structure adds value.

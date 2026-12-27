@@ -19,7 +19,7 @@ export const VARIANTS = new Map(
   xls:spreadsheet movie:video movies:videos clip:video clips:videos song:audio songs:audios
   track:audio recording:audio recordings:audios archive:zip archives:zips bg:background
   bgs:backgrounds backdrop:background centre:center grey:gray optimise:compress
-  optimize:compress organise:organize summarise:summarize colour:color colours:colors
+  optimize:compress organise:organize summarise:summarize recognise:recognize colour:color colours:colors
   thru:through til:until till:until pos:position w:with wo:without mv:move del:delete
   dup:duplicate yml:yaml markdown:md exif:metadata worksheet:sheet worksheets:sheets
   thx:thanks wanna:want gimme:give lemme:let aswell:also smol:small dont:don't doesnt:don't

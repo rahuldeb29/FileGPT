@@ -46,6 +46,19 @@ function setup() {
 afterEach(() => vi.useRealTimers());
 
 describe("WorkerClient", () => {
+  it("does not let a completed command cancel a reused worker", async () => {
+    const { client, workers } = setup();
+    const ac = new AbortController();
+    const first = client.run(job(), { signal: ac.signal });
+    const worker = workers[0]!;
+    worker.reply({ v: 1, type: "result", id: worker.sent[0]!.msg.id, result });
+    await first;
+    const next = client.run(job());
+    ac.abort();
+    expect(worker.terminated).toBe(false);
+    worker.reply({ v: 1, type: "result", id: worker.sent[1]!.msg.id, result });
+    await expect(next).resolves.toBe(result);
+  });
   it("posts a versioned run message and transfers the input buffer", async () => {
     const { client, workers } = setup();
     const j = job();
