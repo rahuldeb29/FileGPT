@@ -15,6 +15,7 @@ export function capacity(device: {
   };
 }
 export interface Cost {
+  rust?: boolean;
   bytes: number;
   pixels?: number;
   exclusive: boolean;
@@ -44,7 +45,8 @@ export class ProcessingQueue {
     signal.throwIfAborted();
     const { budget } = this.limits;
     // Encoded input/output plus decoded, destination and validation pixels.
-    const estimate = cost.bytes * 3 + (cost.pixels ?? 8_000_000) * 12;
+    const estimate =
+      cost.bytes * 3 + (cost.pixels ?? 8_000_000) * (cost.rust ? 32 : 12);
     const weight =
       cost.exclusive || cost.bytes > 4 * MiB
         ? budget

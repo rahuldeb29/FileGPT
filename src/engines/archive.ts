@@ -286,13 +286,14 @@ function gunzipBounded(bytes: Uint8Array): Uint8Array {
 export function extractArchive(
   input: EngineInput,
   kind: "zip" | "gz" | "tar",
+  inflated?: Uint8Array,
 ): EngineResult {
   let res: { outputs: EngineOutput[]; skipped: string[] };
   let label = kind.toUpperCase();
   if (kind === "zip") res = extractZipEntries(input.bytes);
   else if (kind === "tar") res = readTar(input.bytes);
   else {
-    const inner = gunzipBounded(input.bytes);
+    const inner = inflated ?? gunzipBounded(input.bytes);
     if (
       inner.length > 262 &&
       String.fromCharCode(...inner.subarray(257, 262)) === "ustar"

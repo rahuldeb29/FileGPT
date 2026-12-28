@@ -20,6 +20,8 @@ import {
 import { encode, render } from "./codecs";
 
 export interface RunContext {
+  trial?: import("@/core/contracts/job").JobRequest["trial"];
+  profile?: Record<string, number | boolean | string>;
   progress(stage: JobStage, fraction: number, message?: string): void;
 }
 
@@ -104,17 +106,30 @@ const resize: Runner<z.output<typeof resizeParams>> = async (
     );
   }
   ctx.progress("resizing", 0.2);
-  const img = render(
-    bmp,
-    size.width,
-    size.height,
-    output === "jpeg" ? p.background : undefined,
-  );
+  const background = output === "jpeg" ? p.background : undefined;
+  const started = performance.now();
+  const rust =
+    ctx.trial === "rust"
+      ? await import("./rustImage")
+          .then((m) => m.resizeRust(bmp, size.width, size.height, background))
+          .catch(() => undefined)
+      : undefined;
+  const img =
+    rust?.image ??
+    render(bmp, size.width, size.height, background, ctx.trial === "reuse");
+  const encoding = performance.now();
   ctx.progress("encoding", 0.5);
   const bytes = await encode(img, output, {
     quality: p.quality,
     optimise: true,
   });
+  if (ctx.profile)
+    Object.assign(ctx.profile, {
+      engine: rust ? "rust" : ctx.trial === "reuse" ? "reuse" : "canvas",
+      renderMs: encoding - started,
+      encodeMs: performance.now() - encoding,
+      ...rust?.metrics,
+    });
   return {
     bytes,
     width: size.width,

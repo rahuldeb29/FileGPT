@@ -1,0 +1,13 @@
+[package]
+name = "filegpt-compression"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+filegpt-core.workspace = true
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }

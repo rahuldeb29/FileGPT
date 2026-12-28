@@ -349,7 +349,17 @@ scope.addEventListener("message", (event) => {
       ? msg.inputs.map(reuse)
       : msg.inputs,
     msg.params,
-    platform,
+    msg.gzipTrial && msg.op === "archive-extract"
+      ? {
+          ...platform,
+          inflateGzip: async (bytes) => {
+            const compression = await import("./rustCompression").catch(
+              () => undefined,
+            );
+            return compression?.inflateGzip(bytes);
+          },
+        }
+      : platform,
     (fraction, message) =>
       scope.postMessage({ type: "progress", id, fraction, message }),
   )

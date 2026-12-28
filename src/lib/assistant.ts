@@ -1,7 +1,8 @@
 import { detectBytes, detectDoc } from "./detectDoc";
 import { runDocJob } from "./docClient";
 import { countPages, pageSizes } from "./measure";
-import type { WorkerClient } from "./workerClient";
+import { JobRejected, type WorkerClient } from "./workerClient";
+import { imageTrial, fusePngResize, resizeWorkPixels } from "./imageTrial";
 import { processingQueue } from "./processingQueue";
 import { isImageFormat } from "@/core/contracts/file";
 import type { UKind } from "@/core/docs/kinds";
@@ -62,6 +63,7 @@ export async function runPlan(
   signal?.addEventListener("abort", stop, { once: true });
   const notes: string[] = [];
   const touched = new Set<string>();
+  const trial = imageTrial();
   let items = [...input];
   let committed = false;
   const outcome = (): Outcome => ({
@@ -264,6 +266,7 @@ export async function runPlan(
     const out = await runner.run(
       {
         operation: task.id,
+        ...(task.id === "resize" && trial ? { trial } : {}),
         params: task.params,
         input: { name, format: kind, bytes: bytes.buffer },
       },
@@ -357,6 +360,47 @@ export async function runPlan(
       described = planStage(described, steps).files;
     }
     notify?.({ type: "started", labels });
+    // Both stages were validated above. No file or history event is committed
+    // until the single final export has passed the normal independent checks.
+    const fused =
+      trial === "rust" && input.length === 1
+        ? fusePngResize(input[0]!.artifact, stages)
+        : undefined;
+    if (fused) {
+      const source = input[0]!;
+      notify?.({ type: "step", index: 0, first: 0, count: 2 });
+      try {
+        const made = await processingQueue.run(
+          { bytes: source.file.size, exclusive: true, interactive: true },
+          controller.signal,
+          (runner) => image(fused.task, source, runner),
+        );
+        signal?.throwIfAborted();
+        notify?.({ type: "validating", index: 1 });
+        const intermediate = stem(made[0]!.name) + ".png";
+        const artifact = {
+          ...source.artifact,
+          aliases: [...(source.artifact.aliases ?? []), intermediate],
+        };
+        items = await accept(
+          fused.task,
+          made,
+          [{ ...source, artifact }],
+          fused.stage,
+        );
+        notify?.({ type: "committed", index: 1, through: 2 });
+        return outcome();
+      } catch (error) {
+        // Replay the ordinary stages to recover a valid intermediate if
+        // the last codec fails. Never retry a cancellation or timeout.
+        signal?.throwIfAborted();
+        if (
+          !(error instanceof JobRejected) ||
+          !["ENCODE_FAILED", "VALIDATION_FAILED"].includes(error.error.code)
+        )
+          throw error;
+      }
+    }
     for (const [index, steps] of stages.entries()) {
       signal?.throwIfAborted();
       notify?.({
@@ -408,10 +452,17 @@ export async function runPlan(
             continue;
           }
           const a = group[0]!.artifact;
+          const rust =
+            trial === "rust" && task.engine === "image" && task.id === "resize";
+          let pixels = a.width && a.height ? a.width * a.height : undefined;
+          if (rust && a.width && a.height) {
+            pixels = resizeWorkPixels(a.width, a.height, task.params);
+          }
           await processingQueue.run(
             {
               bytes: group.reduce((sum, item) => sum + item.file.size, 0),
-              pixels: a.width && a.height ? a.width * a.height : undefined,
+              pixels,
+              rust,
               exclusive: task.engine !== "image",
               interactive: working === 1,
             },

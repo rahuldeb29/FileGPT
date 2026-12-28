@@ -13,6 +13,7 @@ export type CompressibleKind = "pdf" | "pptx" | "docx" | "xlsx";
 export type DocWorkerRequest =
   | {
       type: "run";
+      gzipTrial?: boolean;
       id: number;
       op: string;
       inputs: RunInput[];

@@ -23,6 +23,7 @@ import type {
 
 /** Capabilities that need a platform (canvas in the browser worker, sharp in tests). */
 export interface Platform {
+  inflateGzip?(bytes: Uint8Array): Promise<Uint8Array | undefined>;
   /** The browser can present a validated file alongside an unmet Office target. */
   retainOfficeOutput?: boolean;
   /** Pictures the platform can encode at the same time. */
@@ -443,8 +444,16 @@ async function execute(
         inputs,
         Number(p.level ?? 6),
       );
-    case "archive-extract":
-      return (await import("./archive")).extractArchive(one, one.kind as "zip");
+    case "archive-extract": {
+      const archive = await import("./archive");
+      const inflated =
+        one.kind === "gz" ? await platform.inflateGzip?.(one.bytes) : undefined;
+      return archive.extractArchive(
+        one,
+        one.kind as "zip" | "gz" | "tar",
+        inflated,
+      );
+    }
     case "zip-merge":
       return (await import("./archive")).mergeZips(inputs);
     case "csv-to-json":

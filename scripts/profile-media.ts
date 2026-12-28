@@ -12,6 +12,7 @@ const names = [
   "jpeg",
   "convert20",
   "resize50",
+  "resize100",
   "background",
   "audio",
 ] as const;
@@ -21,6 +22,7 @@ const asks: Record<Work, string> = {
   jpeg: "Compress this image to under 5 MB",
   convert20: "Convert all images to WebP",
   resize50: "Resize all images to 320 pixels wide",
+  resize100: "Resize all images to 320 pixels wide",
   background: "Remove the background from this image",
   audio: "Convert this audio to MP3",
 };
@@ -71,7 +73,11 @@ async function inputs(name: Work) {
       file("audio.wav", readFileSync("tests/fixtures/docs/forge-audio.wav")),
     ];
   const files = [];
-  for (let i = 0; i < (name === "convert20" ? 20 : 50); i++)
+  for (
+    let i = 0;
+    i < (name === "convert20" ? 20 : name === "resize100" ? 100 : 50);
+    i++
+  )
     files.push(
       file(
         "frame-" + i + ".jpg",
@@ -121,6 +127,7 @@ async function verify(name: Work, bytes: Buffer) {
     jpeg: [4000, 2800, "jpeg"],
     convert20: [480, 360, "webp"],
     resize50: [320, 240, "jpeg"],
+    resize100: [320, 240, "jpeg"],
     background: [600, 500, "png"],
   };
   assert.deepEqual([width, height, format], expected[name]);
@@ -130,7 +137,7 @@ async function verify(name: Work, bytes: Buffer) {
   if (name === "jpeg") assert(bytes.length < 5 * 1024 * 1024);
 }
 
-async function profile(browser: Browser, name: Work) {
+async function profile(browser: Browser, name: Work, trial: string) {
   const files = await inputs(name);
   console.log(
     JSON.stringify({
@@ -141,6 +148,27 @@ async function profile(browser: Browser, name: Work) {
     }),
   );
   const page = await browser.newPage();
+  if (trial)
+    await page.addInitScript((engine) => {
+      sessionStorage.setItem("filegpt.imageTrial", engine);
+      const samples: Record<string, number | string | boolean>[] = [];
+      Object.assign(window, { samples });
+      const seen = new WeakSet<Worker>();
+      const send = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (
+        this: Worker,
+        ...args: unknown[]
+      ) {
+        if (!seen.has(this)) {
+          seen.add(this);
+          this.addEventListener("message", ({ data }) => {
+            if (data?.result?.stats?.profile)
+              samples.push(data.result.stats.profile);
+          });
+        }
+        return Reflect.apply(send, this, args);
+      };
+    }, trial);
   const cdp = await browser.newBrowserCDPSession();
   const cpu = async () =>
     new Map(
@@ -162,6 +190,20 @@ async function profile(browser: Browser, name: Work) {
   try {
     await page.goto(process.env.PROFILE_URL ?? "http://127.0.0.1:3120/");
     await page.locator("html[data-drop-ready]").waitFor({ state: "attached" });
+    console.log({
+      trial,
+      home: await page.evaluate(() => {
+        const resources = performance.getEntriesByType(
+          "resource",
+        ) as PerformanceResourceTiming[];
+        return {
+          scripts: resources
+            .filter((r) => r.name.includes(".js"))
+            .reduce((n, r) => n + r.transferSize, 0),
+          wasm: resources.filter((r) => r.name.includes(".wasm")).length,
+        };
+      }),
+    });
     await page.getByTestId("file-input").setInputFiles(files);
     await page
       .getByRole("button", { name: "Reference file", exact: true })
@@ -197,6 +239,37 @@ async function profile(browser: Browser, name: Work) {
         .waitFor({ timeout: 120000 });
       const elapsed = Math.round(performance.now() - start);
       const after = await cpu();
+      if (trial && name.startsWith("resize")) {
+        const samples = await page.evaluate(() =>
+          (
+            window as unknown as {
+              samples: Record<string, number | string | boolean>[];
+            }
+          ).samples.splice(0),
+        );
+        assert.equal(samples.length, files.length);
+        assert(
+          samples.every(
+            (s) => s.engine === (trial === "baseline" ? "canvas" : trial),
+          ),
+          JSON.stringify(samples[0]),
+        );
+        const totals = Object.fromEntries(
+          Object.keys(samples[0]!)
+            .filter((k) => k !== "engine")
+            .map((k) => [k, samples.reduce((n, s) => n + Number(s[k]), 0)]),
+        );
+        console.log(
+          JSON.stringify({
+            trial,
+            run,
+            totals,
+            peakLinearPerInstance: Math.max(
+              ...samples.map((s) => Number(s.linear ?? 0)),
+            ),
+          }),
+        );
+      }
       const long = await page.evaluate(
         () => (window as unknown as { records: number[] }).records,
       );
@@ -241,6 +314,7 @@ async function profile(browser: Browser, name: Work) {
           cpuMs,
           blockingMs: long.reduce((n, d) => n + Math.max(0, d - 50), 0),
           size,
+          digest: sha(Buffer.from([...digests].sort().join(""))),
         }),
       );
       times.push(elapsed);
@@ -271,7 +345,8 @@ async function main() {
       if (process.argv.length > 2 && !process.argv.slice(2).includes(name))
         continue;
       try {
-        await profile(browser, name);
+        for (const trial of (process.env.IMAGE_TRIALS ?? "").split(","))
+          await profile(browser, name, trial);
       } catch (e) {
         process.exitCode = 1;
         console.error(name, e);

@@ -1,0 +1,13 @@
+[package]
+name = "filegpt-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+filegpt-core.workspace = true
+filegpt-image.workspace = true

@@ -172,6 +172,14 @@ export function runDocJob(
     inputs: payload,
     params,
   };
+  if (op === "archive-extract" && inputs[0]?.kind === "gz") {
+    try {
+      req.gzipTrial =
+        window.sessionStorage.getItem("filegpt.gzipTrial") === "rust";
+    } catch {
+      // Storage may be disabled. Leave the default engine selected.
+    }
+  }
   worker.postMessage(
     req,
     reusable ? payload.map((i) => i.bytes.buffer as ArrayBuffer) : [],

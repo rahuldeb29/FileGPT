@@ -37,6 +37,8 @@ function context2d(canvas: OffscreenCanvas): OffscreenCanvasRenderingContext2D {
   return ctx;
 }
 
+let scratch: OffscreenCanvas | undefined;
+
 /**
  * Resample `source` to exactly width×height and return RGBA pixels.
  * When `background` is given the result is fully opaque (used for JPEG output).
@@ -46,6 +48,7 @@ export function render(
   width: number,
   height: number,
   background?: string,
+  reuse = false,
 ): ImageData {
   let current: ImageBitmap | OffscreenCanvas = source;
   let cw = source.width;
@@ -62,8 +65,17 @@ export function render(
     ch = nh;
   }
 
-  const canvas = new OffscreenCanvas(width, height);
+  // One bounded worker-local surface. getImageData returns independent bytes.
+  const keep = reuse && width * height <= 1_000_000;
+  const canvas =
+    keep && scratch?.width === width && scratch.height === height
+      ? scratch
+      : new OffscreenCanvas(width, height);
   const ctx = context2d(canvas);
+  if (keep) {
+    scratch = canvas;
+    ctx.clearRect(0, 0, width, height);
+  }
   if (background) {
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, width, height);

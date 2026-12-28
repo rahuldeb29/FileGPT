@@ -1,0 +1,43 @@
+name: Rust workers
+on:
+  push:
+    paths: &worker-paths
+      - "Cargo.*"
+      - "crates/**"
+      - "public/rust/**"
+      - "scripts/rust-assets.mjs"
+      - "src/worker/rust*"
+      - "src/lib/imageTrial.ts"
+      - "tests/unit/rust*.test.ts"
+      - ".github/workflows/rust-workers.yml"
+  pull_request:
+    paths: *worker-paths
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check distributed binaries
+        run: |
+          npm run rust:check
+          npm ci --ignore-scripts
+          node node_modules/vitest/vitest.mjs run tests/unit/rustImage.test.ts tests/unit/rustCompression.test.ts
+      - name: Check native and wasm32 code
+        env:
+          RUSTUP_TOOLCHAIN: 1.88.0
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+          cargo fmt --all --check
+          cargo test --locked --workspace
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked -p filegpt-compression -p filegpt-wasm --target wasm32-unknown-unknown -- -D warnings
+          npm run rust:build
+          node node_modules/vitest/vitest.mjs run tests/unit/rustImage.test.ts tests/unit/rustCompression.test.ts

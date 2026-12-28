@@ -1,6 +1,20 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  async headers() {
+    return [
+      {
+        source: "/rust/:engine(image|compression)-:hash([a-f0-9]{64}).wasm",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+          { key: "Content-Type", value: "application/wasm" },
+        ],
+      },
+    ];
+  },
   cacheComponents: true,
 
   partialPrefetching: true,

@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+/target/
 /public/qpdf/
 /public/ocr/
 /public/media-core/
