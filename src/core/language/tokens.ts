@@ -23,6 +23,7 @@ export interface AttachmentMention {
 export interface Lexed {
   readonly ambiguous?: { name: string; indices: number[]; start: number };
   readonly stale?: boolean;
+  readonly invalidNumber?: boolean;
   /** Canonical words separated by single spaces. */
   readonly words: string[];
   /** Quoted text, by `str:n`. */
@@ -111,7 +112,7 @@ const scaleOf = (unit: string) =>
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
 type Rule = [RegExp, (m: RegExpExecArray) => string];
-const NUMBER = "(\\d{1,3}(?:,\\d{3})+|\\d+(?:[.,]\\d+)?)";
+const NUMBER = "(\\d{1,3}(?:,\\d{3})+|\\d+(?:[.,]\\d+)?|\\.\\d+)";
 const value = (s: string) =>
   Number(
     /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, "") : s.replace(",", "."),
@@ -401,11 +402,23 @@ export function lex(
         continue;
       }
     }
+    // Names and quotes are already consumed. Don't silently drop a minus
+    // sign and run a positive request. Numeric page ranges keep their dash.
+    if (
+      (c === "-" || c === "−") &&
+      /^[-−]\s*\.?\d/.test(rest) &&
+      !/\d\s*$/.test(source.slice(0, at)) &&
+      (fresh || c === "−")
+    )
+      return { words, strings, gone, invalidNumber: true };
     for (const [re, make] of RULES) {
       const m = re.exec(rest);
       if (!m) continue;
       // "a" and "one" only count when a unit follows, which the pattern requires.
-      words.push(make(m));
+      const token = make(m);
+      if (/^dim:(?:0+x|\d+x0+$)/.test(token))
+        return { words, strings, gone, invalidNumber: true };
+      words.push(token);
       at += m[0].length;
       continue outer;
     }

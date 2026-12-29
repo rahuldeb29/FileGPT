@@ -10,13 +10,13 @@ const split = (s: string) => s.split(/\s+/).filter(Boolean);
 export const VARIANTS = new Map(
   split(`
   nd:and n:and &:and plus:and tht:that dat:that da:the teh:the ths:this wrd:word pls:please
-  plz:please plse:please u:you ur:your pg:page pgs:pages pge:page ppt:presentation
+  plz:please plse:please u:you ur:your rezise:resize pg:page pgs:pages pge:page ppt:presentation
   ppts:presentations pptx:presentation powerpoints:presentations powerpoint:presentation
   deck:presentation decks:presentations slideshow:presentation pic:image pics:images
   picture:image pictures:images photo:image photos:images photograph:image photographs:images
   foto:image fotos:images img:image imgs:images screenshot:image screenshots:images snapshot:image jpeg:jpg jpegs:jpgs
-  doc:document docs:documents workbook:spreadsheet workbooks:spreadsheets xlsx:spreadsheet
-  xls:spreadsheet movie:video movies:videos clip:video clips:videos song:audio songs:audios
+  doc:document docs:documents workbook:spreadsheet workbooks:spreadsheets
+  movie:video movies:videos clip:video clips:videos song:audio songs:audios
   track:audio recording:audio recordings:audios archive:zip archives:zips bg:background
   bgs:backgrounds backdrop:background centre:center grey:gray optimise:compress
   optimize:compress organise:organize summarise:summarize recognise:recognize colour:color colours:colors
@@ -73,7 +73,7 @@ const COMMON = new Set(
   water wheel whole whose within would write wrong yours zones ratio pixel phone month night
   noise north novel offer often heavy shows bigger biggest largest longest shortest finish
   alone along fuzzy blurry grainy crisp clear clean legible decent lossy minimum maximum rename
-  merged moved deleted removed added inserted placed rotated turned turning making saving
+  xls xlsx merged moved deleted removed added inserted placed rotated turned turning making saving
   mirrored flipped cropped replaced scaled resized changed charge chance grammar french spanish
   german english seconds minute minutes lock locked album mode more means email shift shape
   stick stack sticky image-only exported squares square large huge tiny switch slip slide slot
@@ -212,6 +212,7 @@ export const FORMATS: Readonly<Record<string, Format>> = {
   docx: "docx",
   presentation: "pptx",
   excel: "xlsx",
+  xlsx: "xlsx",
   spreadsheet: "xlsx",
   csv: "csv",
   tsv: "tsv",
@@ -290,6 +291,8 @@ export const NOUNS: Readonly<Record<string, readonly UKind[]>> = {
   ],
   spreadsheet: ["xlsx", "xls"],
   excel: ["xlsx", "xls"],
+  xls: ["xls"],
+  xlsx: ["xlsx"],
   csv: ["csv"],
   tsv: ["tsv"],
   json: ["json"],

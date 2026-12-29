@@ -98,6 +98,10 @@ export function interpret(text: string, context: Context): Reading {
     if (text.length > MAX_INSTRUCTION)
       throw new Trouble("Split this request into shorter steps.");
     const lexed = lex(text, context.files, context.mentions, context.answers);
+    if (lexed.invalidNumber)
+      throw new Trouble(
+        "Use positive numbers for sizes, dimensions and page numbers.",
+      );
     if (lexed.stale)
       throw new Trouble(
         "That attachment was removed or its mention changed. Select it again with @.",
@@ -250,6 +254,7 @@ function corrected(
   if (!last) return null;
   const before: Context = {
     files: last.files,
+    originals: context.originals,
     focus: last.focus,
     placed: last.placed,
   };
@@ -2436,6 +2441,18 @@ class World {
         "Merging needs at least two files. Attach another one.",
       );
     const kinds = new Set(files.map((a) => a.kind));
+    // An explicit target is a constraint. A combined PDF cannot stand in
+    // for an editable Office file or another requested format.
+    if (
+      f.format &&
+      f.format !== "pdf" &&
+      !(kinds.size === 1 &&
+        f.format === files[0]!.kind &&
+        OFFICE.includes(files[0]!.kind))
+    )
+      throw new Unsupported(
+        "These files can’t be merged into that format. Select matching Office files or ask for a combined PDF.",
+      );
     if (
       files.every((a) => picture(a) || a.kind === "gif" || a.kind === "bmp")
     ) {
@@ -2454,6 +2471,19 @@ class World {
       throw new Unsupported(
         "ZIP files can only be merged with other ZIP files.",
       );
+    if (
+      !f.format &&
+      !kinds.has("pdf") &&
+      files.every((a) => OFFICE.includes(a.kind))
+    ) {
+      const slot = "merge-format:" + this.plan.length;
+      if (this.context.answers?.[slot] !== "pdf")
+        throw new Ask(
+          "Combining different Office formats creates a PDF. Should I convert these files and merge them?",
+          slot,
+          [{ label: "Combine as PDF", value: "pdf" }],
+        );
+    }
     const rest = files.filter((a) => a.kind !== "pdf");
     if (rest.length) this.emit({ op: "pdf" }, rest);
     this.emit(

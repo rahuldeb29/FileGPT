@@ -517,19 +517,27 @@ const CONTRACTED: Record<string, string[]> = {
 // Match complete clauses only after tokenization. A quoted value or a bound
 // attachment is one opaque token, and unrecognized tails still reach validation.
 function bilingual(input: readonly string[]): readonly string[] {
-  if (!input.includes("karo") && !input.includes("kar")) return input;
+  if (
+    !input.includes("karo") &&
+    !input.includes("kar") &&
+    !input.includes("bana")
+  )
+    return input;
   const command = input.join(" ").replace(/(?: \.)+$/, "");
-  const subject = "(pdf|image|file|photo|document|file:\\d+)";
+  const subject =
+    "^(?:(?:sirf )?(?:is )?(pdf|image|file|document|file:\\d+)|all (pdfs|images|files|documents))";
+  const subjects = (match: RegExpExecArray) =>
+    match[1] ? [match[1]] : ["all", match[2]!];
   const size = new RegExp(
-    "^(?:is )?" +
-      subject +
-      " ka size (size:[\\d.]+) se (?:kam|kum) (?:karo|kar do)$",
+    subject +
+      " (?:ka size|ko) (size:[\\d.]+) (?:se (?:kam|kum)|tak compress) (?:karo|kar do)$",
   ).exec(command);
-  if (size) return ["compress", size[1]!, "below", size[2]!];
+  if (size) return ["compress", ...subjects(size), "below", size[3]!];
   const format = new RegExp(
-    "^(?:is )?" + subject + " ko ([a-z]+) (?:me|mein) convert (?:karo|kar do)$",
+    subject +
+      " ko ([a-z]+) (?:(?:me|mein) convert (?:karo|kar do)|bana do)$",
   ).exec(command);
-  if (format) return ["convert", format[1]!, "to", format[2]!];
+  if (format) return ["convert", ...subjects(format), "to", format[3]!];
   const merge =
     /^(?:ye |in )?dono (pdf|file|document)s? merge (?:karo|kar do)$/.exec(
       command,
@@ -2470,7 +2478,7 @@ function byVerb(
         (r.eat("down") ||
           r.at("the file size", "file size", "the size", "its size", "size"))
       )
-        return compress(r);
+        return compress(r, verb);
       if (verb === "cut" || verb === "trim") {
         const short = shorten(r);
         if (short) return short;
@@ -2547,9 +2555,8 @@ function byVerb(
     case "shrink":
     case "squeeze":
     case "lower":
-      return compress(r);
     case "reduce":
-      return compress(r);
+      return compress(r, verb);
     case "resize":
     case "scale":
       return resize(r);
@@ -3419,7 +3426,7 @@ function copy(r: Reader): Body | null {
   return { do: "copy", pages, spot: s };
 }
 
-function compress(r: Reader): Body | Body[] | null {
+function compress(r: Reader, verb: string): Body | Body[] | null {
   r.eat("down");
   // "reduce the size of the PDF", "reduce the file size"
   const sized = r.eat(
@@ -3461,8 +3468,9 @@ function compress(r: Reader): Body | Body[] | null {
   const early = sized || r.at("it", "them") ? null : amount(r);
   if (sized === undefined) r.eat("the quality of");
   const list = r.nouns();
-  if (!list.length) r.eat("file size", "size");
-  else r.eat("file size", "size", "'s size");
+  const suffix = list.length
+    ? r.eat("file size", "size", "'s size")
+    : r.eat("file size", "size");
   // "shrink this image to 800 px wide" is a resize
   if (
     r.try(() => {
@@ -3482,11 +3490,20 @@ function compress(r: Reader): Body | Body[] | null {
   const a = { ...early, ...amount(r) };
   // "for the exam portal" is where the file goes, not which file it is.
   const trailing = r.at("from", "in", "for") ? from(r) : [];
-  return {
-    do: "compress",
-    things: list.length ? list : trailing,
-    ...a,
-  };
+  const things = list.length ? list : trailing;
+  // "Cut the size in half" can mean dimensions or file size for a photo.
+  // Explicit compression and file-size requests already identify the unit.
+  if (
+    a.ratio === 0.5 &&
+    !a.kb &&
+    !a.level &&
+    verb !== "compress" &&
+    (sized ?? suffix)?.includes("size") &&
+    !sized?.includes("file") &&
+    !suffix?.includes("file")
+  )
+    return { do: "half", things };
+  return { do: "compress", things, ...a };
 }
 
 function resize(r: Reader): Body | null {
@@ -3883,7 +3900,7 @@ function merge(r: Reader, verb: string): Body | Body[] | null {
     if (!r.eat("into", "in", "as", "to")) return null;
     const f = r.format();
     if (f) {
-      if (f.format !== "txt") out.format = f.format;
+      out.format = f.format;
       return true;
     }
     r.eat("a", "one", "single", "1");

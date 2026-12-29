@@ -124,7 +124,11 @@ function substitute(
   strong: boolean,
   marked: boolean,
 ): Revision | null {
-  const value = VALUE.exec(said)?.[1];
+  // An explicit verb in a correction must agree with the value being
+  // changed. A fresh "compress the result" still goes to the normal parser.
+  const verb = /^(compress|resize|convert|save|export) /.exec(said)?.[1];
+  if (verb && !marked && !strong) return null;
+  const value = VALUE.exec(verb ? said.slice(verb.length + 1) : said)?.[1];
   if (!value) return null;
   const { plan } = last;
   const done = (next: Plan | null): Revision | null =>
@@ -136,8 +140,19 @@ function substitute(
       void _level;
       return { ...rest, targetKB: kb };
     });
-  let m = /^size:([\d.]+)$/.exec(value);
-  if (m) return marked ? done(limit(Number(m[1]))) : null;
+  let m =
+    /^(?:(?:less than|smaller than|at most|no more than) )?size:([\d.]+)$/.exec(
+      value,
+    );
+  if (m) {
+    if ((!marked && !strong) || (verb && verb !== "compress")) return null;
+    if (plan.filter((s) => s.op === "compress").length > 1)
+      return { do: "ask", message: "Which compression step should I change?" };
+    return done(limit(Number(m[1])));
+  }
+  if (verb === "compress") return null;
+  if (verb === "resize" && !/^(?:px:|dim:|\d)/.test(value)) return null;
+  if (verb && verb !== "resize" && !FORMATS[value]) return null;
   m = /^(?:px:)?(\d+)(?: (wide|width|high|height|tall))?$/.exec(value);
   if (m) {
     const n = Number(m[1]);
@@ -151,7 +166,7 @@ function substitute(
     if (resized) return done(resized);
     const before = plan.filter((s) => s.op === "compress");
     const kb = before.length === 1 && before[0]!.targetKB;
-    if (!kb || side || value.startsWith("px")) return null;
+    if (!kb || side || value.startsWith("px") || verb) return null;
     // "2 MB … make it 3" stays in megabytes, "500 KB … make it 300" in kilobytes.
     const whole = kb % 1024 === 0 && n < 100;
     if (!whole && n < 10)
@@ -257,6 +272,10 @@ export function revise(
     if (DOUBT.test(lead)) marked = true;
     if (next === said && !lead) break;
     said = next.slice(lead.length).trim();
+  }
+  if (said.startsWith("instead ")) {
+    said = said.slice("instead ".length);
+    strong = true;
   }
   for (
     let tail;
