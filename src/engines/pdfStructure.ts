@@ -2,6 +2,7 @@ import {
   EncryptedPDFError,
   PDFDocument,
   PDFDict,
+  PDFInvalidObject,
   PDFRawStream,
   PDFArray,
   PDFRef,
@@ -53,7 +54,9 @@ export function geometry(doc: PDFDocument) {
       ]),
   );
 }
-async function optimize(bytes: Uint8Array, qpdf?: Qpdf) {
+// The caller owns the selected mutable graph. Caching happens in openSession,
+// which also coordinates exclusive access to that graph between trials.
+export async function structural(bytes: Uint8Array, qpdf?: Qpdf) {
   const doc = await loadPdf({ name: "Input PDF", bytes });
   const info = inventory(doc, bytes);
   if (info.signed)
@@ -66,7 +69,8 @@ async function optimize(bytes: Uint8Array, qpdf?: Qpdf) {
   const shape = geometry(doc);
   let best = bytes,
     engine = "Original";
-  async function consider(data: Uint8Array, label: string) {
+  let selected: PDFDocument | undefined;
+  async function consider(data: Uint8Array, label: string, last: boolean) {
     const check = await PDFDocument.load(data, { updateMetadata: false });
     const next = inventory(check, data);
     if (
@@ -79,6 +83,8 @@ async function optimize(bytes: Uint8Array, qpdf?: Qpdf) {
     if (data.length < best.length) {
       best = data;
       engine = label;
+      // Do not retain a second parsed candidate during qpdf's own allocation.
+      if (last) selected = check;
     }
     return true;
   }
@@ -100,8 +106,20 @@ async function optimize(bytes: Uint8Array, qpdf?: Qpdf) {
         } else replace(v);
       });
   }
-  if (info.duplicates.size)
-    for (const [, o] of doc.context.enumerateIndirectObjects()) replace(o);
+  if (info.duplicates.size) {
+    const objects = doc.context.enumerateIndirectObjects();
+    for (const [, o] of objects) replace(o);
+    // pdf-lib serializes even unreachable objects. Retire redundant streams
+    // after rewiring dictionaries and arrays, unless opaque or indirect
+    // aliases could still contain references we didn't traverse.
+    if (
+      !objects.some(([, o]) => o instanceof PDFInvalidObject || o instanceof PDFRef) &&
+      !Object.values(doc.context.trailerInfo).some(
+        (o) => o instanceof PDFRef && info.duplicates.has(o),
+      )
+    )
+      for (const ref of info.duplicates.keys()) doc.context.delete(ref);
+  }
   let repacked = info.duplicates.size > 0;
   for (const [ref, o] of doc.context.enumerateIndirectObjects()) {
     const small =
@@ -118,7 +136,7 @@ async function optimize(bytes: Uint8Array, qpdf?: Qpdf) {
       useObjectStreams: true,
       updateFieldAppearances: false,
     });
-    if (await consider(candidate, "Object streams")) packed = candidate;
+    if (await consider(candidate, "Object streams", !qpdf)) packed = candidate;
   } catch {
     /* qpdf can still rewrite the original */
   }
@@ -137,15 +155,11 @@ async function optimize(bytes: Uint8Array, qpdf?: Qpdf) {
         ],
         input,
       );
-      failed = !(await consider(data, "qpdf + Flate 9"));
+      failed = !(await consider(data, "qpdf + Flate 9", true));
     } catch {
       failed = true;
     }
-  return { bytes: best, engine, shape, info, failed };
-}
-const saved = new WeakMap<Uint8Array, ReturnType<typeof optimize>>();
-export function structural(bytes: Uint8Array, qpdf?: Qpdf) {
-  if (!qpdf) return optimize(bytes);
-  if (!saved.has(bytes)) saved.set(bytes, optimize(bytes, qpdf));
-  return saved.get(bytes)!;
+  if (best === bytes && !repacked) selected = doc;
+  return { bytes: best, engine, shape, info, failed,
+    document: info.sizes.images ? selected : undefined };
 }

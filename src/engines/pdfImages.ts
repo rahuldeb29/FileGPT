@@ -9,6 +9,7 @@ import {
   PDFDict,
   PDFDocument,
   PDFHexString,
+  PDFInvalidObject,
   PDFName,
   PDFNumber,
   PDFRawStream,
@@ -170,6 +171,7 @@ function unfilter(stream: PDFRawStream, size: number) {
 /**
  * The encoded frame of a JPEG without its EXIF and ICC segments. PDF viewers ignore both, while
  * image decoders apply them, which would rotate or recolour the picture.
+ * The result may borrow the original stream. Callers must not mutate or transfer it.
  */
 export function plainJpeg(bytes: Uint8Array) {
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
@@ -203,7 +205,9 @@ export function plainJpeg(bytes: Uint8Array) {
     at = end;
   }
   if (!frame) return null;
-  const out = new Uint8Array(keep.reduce((n, p) => n + p.length, 0));
+  const length = keep.reduce((n, p) => n + p.length, 0);
+  if (length === bytes.length) return { bytes, ...frame };
+  const out = new Uint8Array(length);
   let to = 0;
   for (const part of keep) {
     out.set(part, to);
@@ -486,10 +490,11 @@ export function shrinkMask(
 }
 
 /** Pictures drawn on pages, without the masks that belong to other pictures. */
-export function pageImages(doc: PDFDocument) {
+export function pageImages(doc: PDFDocument, sharedMasks?: Set<PDFRef>) {
   const masks = new Set<PDFRef>();
   const found: [PDFRef, PDFRawStream][] = [];
-  for (const [ref, o] of doc.context.enumerateIndirectObjects()) {
+  const objects = doc.context.enumerateIndirectObjects();
+  for (const [ref, o] of objects) {
     if (!(o instanceof PDFRawStream)) continue;
     if (o.dict.lookup(N("Subtype")) !== N("Image")) continue;
     for (const k of ["SMask", "Mask"]) {
@@ -497,6 +502,35 @@ export function pageImages(doc: PDFDocument) {
       if (m instanceof PDFRef) masks.add(m);
     }
     found.push([ref, o]);
+  }
+  if (sharedMasks && masks.size) {
+    // Count edges in the selected graph, after structural deduplication.
+    // A gray mask can also be drawn directly, even through a nested Form.
+    // Never follow refs here. Each indirect object is visited once below.
+    const seen = new Set<PDFRef>();
+    const pending: (PDFObject | undefined)[] = Object.values(doc.context.trailerInfo);
+    for (const [, object] of objects) {
+      if (object instanceof PDFInvalidObject) {
+        // Opaque objects can hide consumers. Leave all masks untouched.
+        for (const ref of masks) sharedMasks.add(ref);
+        break;
+      }
+      pending.push(object);
+      while (pending.length) {
+        const value = pending.pop();
+        if (value instanceof PDFRef) {
+          if (!masks.has(value)) continue;
+          if (seen.has(value)) sharedMasks.add(value);
+          else seen.add(value);
+        } else if (value instanceof PDFArray) {
+          for (let i = 0; i < value.size(); i++) pending.push(value.get(i));
+        } else {
+          const dict = value instanceof PDFStream ? value.dict : value;
+          if (dict instanceof PDFDict)
+            for (const child of dict.values()) pending.push(child);
+        }
+      }
+    }
   }
   return found.filter(([ref]) => !masks.has(ref));
 }
