@@ -1,5 +1,18 @@
 # FileGPT — tasks
 
+## Continue from 8461ff7 · production acceptance
+
+Keep the existing interface, downloads, original files and tab-local controls.
+Use bounded previews and exact PDF samples. Never persist documents by default.
+The full Playwright project runs against a fresh production build on loopback.
+
+- [ ] Separate mixed scan regions and check exact pixels, searchable text, sizes and cost.
+- [ ] Paint only visible high-zoom image tiles. Check edges, zoom, pan, resize and reset at phone and desktop sizes.
+- [ ] Restore opted-in organizer edits with Rust replay against the same source. Test invalid data, undo and branching.
+- [ ] Check Office content and all worksheets with independent readers. Keep promotion subject to device evidence.
+- [ ] Rebuild and verify all Rust assets, unit tests, lint, types and production.
+- [ ] Run the unfiltered Playwright suite, investigate failures and save local checkpoints.
+
 ## Structure-aware processing · continuation of 4c7e218
 
 The recovered `intelligent-workspace` tree had five worker manifests. The

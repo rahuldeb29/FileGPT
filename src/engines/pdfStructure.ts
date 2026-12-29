@@ -150,6 +150,7 @@ export async function structural(bytes: Uint8Array, qpdf?: Qpdf,
       for (const ref of info.duplicates.keys()) doc.context.delete(ref);
   }
   let repacked = info.duplicates.size > 0;
+  const mixed = new Map<PDFRef, PDFRawStream>();
   let encoder: Awaited<ReturnType<typeof loadPdfScan>>;
   let remaining = 40_000_000;
   for (const [ref, o] of doc.context.enumerateIndirectObjects()) {
@@ -162,15 +163,24 @@ export async function structural(bytes: Uint8Array, qpdf?: Qpdf,
         try {
           encoder ??= await loadScan();
           if (!encoder) remaining = 0;
-          const indexed = encoder?.(o.contents, scan.width, scan.height, scan.flate);
-          if (indexed) {
+          const result = encoder?.(o.contents, scan.width, scan.height, scan.flate);
+          if (result) {
             const d = o.dict.clone(doc.context);
-            d.set(N("ColorSpace"), doc.context.obj([
-              "Indexed", "DeviceRGB", indexed.high, PDFHexString.of(indexed.lookup),
-            ]));
-            d.set(N("BitsPerComponent"), PDFNumber.of(indexed.bits));
+            if (result.kind === "mixed") {
+              d.set(N("DecodeParms"), doc.context.obj({
+                Predictor: 15, Colors: 3, Columns: scan.width, BitsPerComponent: 8,
+              }));
+              d.set(N("Filter"), N("FlateDecode"));
+              mixed.set(ref, PDFRawStream.of(d, result.data));
+              continue;
+            } else {
+              d.set(N("ColorSpace"), doc.context.obj([
+                "Indexed", "DeviceRGB", result.high, PDFHexString.of(result.lookup),
+              ]));
+              d.set(N("BitsPerComponent"), PDFNumber.of(result.bits));
+            }
             d.set(N("Filter"), N("FlateDecode"));
-            small = PDFRawStream.of(d, indexed.data);
+            small = PDFRawStream.of(d, result.data);
           }
         } catch {
           // A failed worker allocation or unavailable chunk cannot invalidate the PDF.
@@ -182,20 +192,22 @@ export async function structural(bytes: Uint8Array, qpdf?: Qpdf,
     doc.context.assign(ref, small);
     repacked = true;
   }
-  let packed = bytes;
-  try {
-    const candidate = await doc.save({
-      useObjectStreams: true,
-      updateFieldAppearances: false,
-    });
-    if (await consider(candidate, "Object streams", !qpdf)) packed = candidate;
-  } catch {
-    /* qpdf can still rewrite the original */
-  }
   let failed = false;
-  if (qpdf)
+  async function trial(layered: boolean) {
+    let packed = bytes;
     try {
-      const input = repacked ? packed : bytes;
+      const candidate = await doc.save({
+        useObjectStreams: true,
+        updateFieldAppearances: false,
+      });
+      if (await consider(candidate, layered ? "Mixed scan + object streams" : "Object streams", !qpdf))
+        packed = candidate;
+    } catch {
+      /* qpdf can still rewrite the original */
+    }
+    if (!qpdf || (layered && packed === bytes)) return;
+    try {
+      const input = repacked || layered ? packed : bytes;
       const data = await qpdf(
         [
           "--object-streams=generate",
@@ -207,11 +219,21 @@ export async function structural(bytes: Uint8Array, qpdf?: Qpdf,
         ],
         input,
       );
-      failed = !(await consider(data, "qpdf + Flate 9", true));
+      if (!(await consider(data, layered ? "Mixed scan + qpdf + Flate 9" : "qpdf + Flate 9", true)))
+        failed = true;
     } catch {
       failed = true;
     }
-  if (best === bytes && !repacked) selected = doc;
+  }
+  // Recompressing the original at Flate 9 can beat a locally shorter
+  // predicted stream. Compare both complete PDFs before choosing a graph.
+  await trial(false);
+  if (mixed.size) {
+    for (const [ref, image] of mixed) doc.context.assign(ref, image);
+    selected = undefined;
+    await trial(true);
+  }
+  if (best === bytes && !repacked && !mixed.size) selected = doc;
   return { bytes: best, engine, shape, info, failed,
     document: info.sizes.images ? selected : undefined };
 }

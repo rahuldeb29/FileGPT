@@ -1,4 +1,4 @@
-use super::{indexed_scan, MAX_BYTES};
+use super::{encode_scan, MAX_BYTES};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -48,7 +48,7 @@ pub extern "C" fn encode(width: usize, height: usize, flate: u32) -> u32 {
         if !std::mem::take(&mut s.ready) || flate > 1 {
             return 1;
         }
-        let Some(result) = indexed_scan(&s.input, width, height, flate == 1) else {
+        let Some(result) = encode_scan(&s.input, width, height, flate == 1) else {
             return 1;
         };
         s.output = result;

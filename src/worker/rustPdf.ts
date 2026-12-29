@@ -21,11 +21,18 @@ export function scanEncoder(instance: WebAssembly.Instance) {
     // next image and never expose worker scratch to pdf-lib or a download.
     const result = new Uint8Array(api.memory.buffer, api.output_ptr(), api.output_len());
     const bits = result[0], high = result[1];
+    if (bits === 0) {
+      if (result.length < 11 || result.length + 128 >= bytes.length) return;
+      const header = new DataView(result.buffer, result.byteOffset, 9);
+      const tone = header.getUint32(1, true), ink = header.getUint32(5, true);
+      if (!tone || !ink || tone + ink > Math.ceil(width / 32) * height) return;
+      return { kind: "mixed" as const, tone, ink, data: result.slice(9) };
+    }
     const start = 2 + (high + 1) * 3;
     if (![1, 2, 4, 8].includes(bits) || high >= 2 ** bits || start >= result.length) return;
     let lookup = "";
     for (let i = 2; i < start; i++) lookup += result[i].toString(16).padStart(2, "0");
-    return { bits, high, lookup, data: result.slice(start) };
+    return { kind: "indexed" as const, bits, high, lookup, data: result.slice(start) };
   };
 }
 

@@ -1,18 +1,19 @@
-//! Lossless, constant-colour scan layers. A full-resolution selector and
-//! the exact paper/ink colours become one standard PDF Indexed image.
+//! Lossless scan coding for indexed ink and mixed continuous-tone content.
 use flate2::{write::ZlibEncoder, Compression, Decompress, FlushDecompress, Status};
 use std::{collections::BTreeMap, io::Write};
 
+mod mixed;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
 const MAX_PIXELS: usize = 10_000_000;
 const MAX_BYTES: usize = MAX_PIXELS * 3;
 
-/// Output is a worker message, never a file. One depth byte, high index,
-/// RGB triples in index order, then a zlib stream of MSB-first selectors.
+/// Output is a worker message, never a file. A non-zero depth byte means
+/// high index, RGB triples, then zlib-compressed MSB-first selectors.
+/// Zero means a PNG predictor stream with the original RGB samples.
 /// Unsupported, malformed or unprofitable inputs leave the original alone.
-pub fn indexed_scan(encoded: &[u8], width: usize, height: usize, flate: bool) -> Option<Vec<u8>> {
+pub fn encode_scan(encoded: &[u8], width: usize, height: usize, flate: bool) -> Option<Vec<u8>> {
     let pixels = width.checked_mul(height)?;
     if !(1..=MAX_PIXELS).contains(&pixels) || encoded.len() > MAX_BYTES {
         return None;
@@ -45,7 +46,10 @@ pub fn indexed_scan(encoded: &[u8], width: usize, height: usize, flate: bool) ->
             palette.entry(colour.try_into().ok()?)
         {
             // Never quantize a photograph or replace a rare stamp colour.
-            entry.insert(index.try_into().ok()?);
+            if index == 256 {
+                return mixed::encode(samples, width, encoded.len());
+            }
+            entry.insert(index as u8);
             message.extend_from_slice(colour);
         }
     }
@@ -86,7 +90,7 @@ mod tests {
             let data: Vec<_> = (0..width * 32)
                 .flat_map(|x| [(x % colours) as u8, 42, 19])
                 .collect();
-            let packed = indexed_scan(&data, width, 32, false).unwrap();
+            let packed = encode_scan(&data, width, 32, false).unwrap();
             assert_eq!(packed[0], bits as u8);
             assert_eq!(packed[1] as usize + 1, colours);
             let mut mask = vec![];
@@ -110,16 +114,16 @@ mod tests {
         let data: Vec<_> = (0..100_000)
             .flat_map(|i| [i as u8, (i >> 8) as u8, 123])
             .collect();
-        assert!(indexed_scan(&data, 500, 200, false).is_none());
-        assert!(indexed_scan(&data, usize::MAX, 2, true).is_none());
+        assert!(encode_scan(&data, 500, 200, false).is_none());
+        assert!(encode_scan(&data, usize::MAX, 2, true).is_none());
         let mut encoder = ZlibEncoder::new(vec![], Compression::none());
         encoder.write_all(&vec![13; 300_000]).unwrap();
         let mut stream = encoder.finish().unwrap();
-        assert!(indexed_scan(&stream, 500, 200, true).is_some());
-        assert!(indexed_scan(&stream, 499, 200, true).is_none());
-        assert!(indexed_scan(&stream, 501, 200, true).is_none());
-        assert!(indexed_scan(&stream[..stream.len() - 1], 500, 200, true).is_none());
+        assert!(encode_scan(&stream, 500, 200, true).is_some());
+        assert!(encode_scan(&stream, 499, 200, true).is_none());
+        assert!(encode_scan(&stream, 501, 200, true).is_none());
+        assert!(encode_scan(&stream[..stream.len() - 1], 500, 200, true).is_none());
         stream.push(5);
-        assert!(indexed_scan(&stream, 500, 200, true).is_none());
+        assert!(encode_scan(&stream, 500, 200, true).is_none());
     }
 }
