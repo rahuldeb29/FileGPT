@@ -49,6 +49,20 @@ pub struct Crop {
     pub size: Size,
 }
 
+impl Crop {
+    fn validate(self, frame: Size) -> Result<(), Error> {
+        self.size.rgba_len()?;
+        if self.size.width > frame.width
+            || self.size.height > frame.height
+            || self.x > frame.width - self.size.width
+            || self.y > frame.height - self.size.height
+        {
+            return Err(Error::Plan);
+        }
+        Ok(())
+    }
+}
+
 /// Crop in source coordinates, resample, flip horizontally and then turn clockwise.
 /// Apply the optional RGB matte last, so filtering respects transparent edges.
 #[derive(Clone, Copy, Debug)]
@@ -65,14 +79,8 @@ pub struct Plan {
 impl Plan {
     pub fn validate(self) -> Result<Size, Error> {
         check(self.source, self.target)?;
-        let c = self.crop;
-        c.size.rgba_len()?;
-        if self.turns > 3
-            || c.x > self.source.width.saturating_sub(c.size.width)
-            || c.y > self.source.height.saturating_sub(c.size.height)
-            || c.size.width > self.source.width
-            || c.size.height > self.source.height
-        {
+        self.crop.validate(self.source)?;
+        if self.turns > 3 {
             return Err(Error::Plan);
         }
         Ok(if self.turns % 2 == 0 {
@@ -112,7 +120,7 @@ impl Pipeline {
         p: Plan,
         progress: Checkpoint<'_>,
     ) -> Result<&[u8], Error> {
-        self.run(input, p, progress, None)
+        self.run(input, p, progress, None, None)
     }
 
     /// Consume a disposable RGBA workspace. Its pixels may stay premultiplied
@@ -123,7 +131,22 @@ impl Pipeline {
         p: Plan,
         progress: Checkpoint<'_>,
     ) -> Result<&[u8], Error> {
+        self.process_owned_region(input, p, None, progress)
+    }
+
+    /// Select pixels *after* filtering and before mirror/turn/matte. Cropping
+    /// the source instead would change the contributions at the crop edges.
+    pub fn process_owned_region(
+        &mut self,
+        input: &mut [u8],
+        p: Plan,
+        region: Option<Crop>,
+        progress: Checkpoint<'_>,
+    ) -> Result<&[u8], Error> {
         p.validate()?;
+        if let Some(rect) = region {
+            rect.validate(p.target)?;
+        }
         if input.len() != p.source.rgba_len()? {
             return Err(Error::Buffer);
         }
@@ -139,7 +162,7 @@ impl Pipeline {
                 .multiply_alpha_inplace(&mut src)
                 .map_err(|_| Error::Processing)?;
         }
-        self.run(input, p, progress, Some(premultiply))
+        self.run(input, p, progress, Some(premultiply), region)
     }
 
     fn run(
@@ -148,6 +171,7 @@ impl Pipeline {
         p: Plan,
         progress: Checkpoint<'_>,
         owned_alpha: Option<bool>,
+        region: Option<Crop>,
     ) -> Result<&[u8], Error> {
         p.validate()?;
         if input.len() != p.source.rgba_len()? {
@@ -193,7 +217,34 @@ impl Pipeline {
             }
         }
         progress(if exact { 5 } else { 75 })?;
-        let pixels = if !exact && p.turns == 0 && !p.mirror {
+        let rect = region.unwrap_or(Crop {
+            x: 0,
+            y: 0,
+            size: p.target,
+        });
+        let (w, h) = (rect.size.width, rect.size.height);
+        let pixels = if !exact && p.turns % 2 == 0 {
+            // The scaled frame is disposable. Compact a subrectangle toward
+            // its front and handle both non-transposed reflections in place.
+            if rect.size != p.target {
+                let row = w as usize * 4;
+                for y in 0..h {
+                    let from = (4 * ((rect.y + y) * p.target.width + rect.x)) as usize;
+                    self.scaled.copy_within(from..from + row, row * y as usize);
+                }
+                self.scaled.truncate(rect.size.rgba_len()?);
+            }
+            if p.turns == 2 || p.mirror {
+                let (rgba, _) = self.scaled.as_chunks_mut::<4>();
+                if p.turns == 2 {
+                    rgba.reverse();
+                }
+                if p.mirror {
+                    for row in rgba.chunks_exact_mut(w as usize) {
+                        row.reverse();
+                    }
+                }
+            }
             &mut self.scaled
         } else {
             // At 1:1 read directly from the source rectangle, avoiding an
@@ -201,9 +252,10 @@ impl Pipeline {
             let (source, stride, offset) = if exact {
                 (input, p.source.width, crop.y * p.source.width + crop.x)
             } else {
-                (self.scaled.as_slice(), w, 0)
+                (self.scaled.as_slice(), p.target.width, 0)
             };
-            reserve(&mut self.turned, n)?;
+            let offset = offset + rect.y * stride + rect.x;
+            reserve(&mut self.turned, rect.size.rgba_len()?)?;
             for y in 0..h {
                 if y > 0 && y % 128 == 0 {
                     let base = if exact { 5 } else { 75 };

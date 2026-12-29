@@ -88,6 +88,8 @@ export interface JobInput {
 export interface JobRequest {
   /** Explicit per-tab evaluation only. No override uses the production engine. */
   readonly trial?: "rust" | "reuse" | "baseline";
+  /** Only for a fixed-quality JPEG resize trial. */
+  readonly sequentialJpeg?: boolean;
   readonly operation: OperationId;
   readonly params: unknown;
   readonly input: JobInput;

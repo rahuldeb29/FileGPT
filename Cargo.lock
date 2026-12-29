@@ -78,6 +78,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "filegpt-pdf"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+]
+
+[[package]]
+name = "filegpt-structure"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "flate2",
+]
+
+[[package]]
 name = "filegpt-wasm"
 version = "0.1.0"
 dependencies = [

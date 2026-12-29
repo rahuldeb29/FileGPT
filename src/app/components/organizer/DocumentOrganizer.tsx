@@ -58,6 +58,7 @@ import {
   undo,
   type History,
 } from "@/core/organizer/history";
+import { organizerJournal, type OrganizerEdit } from "@/core/organizer/journal";
 import {
   noSelection,
   pruneSelection,
@@ -190,8 +191,8 @@ export function DocumentOrganizer({
   onUseResults(files: File[]): void;
 }) {
   const [adapter] = useState(() => adapterFor(kind));
-  const [history, setHistory] = useState<History<OrgState>>(() =>
-    initHistory(emptyState(kind)),
+  const [history, setHistory] = useState<History<OrgState, OrganizerEdit>>(() =>
+    initHistory(emptyState(kind), organizerJournal),
   );
   const state = history.present.state;
   const [sources, setSources] = useState<ReadonlyMap<string, OrgSource>>(

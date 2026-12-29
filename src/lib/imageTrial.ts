@@ -20,12 +20,17 @@ export function resizeWorkPixels(
   return Math.max(width, dst.width) * Math.max(height, dst.height);
 }
 
-export function imageTrial(): JobRequest["trial"] {
+export function imageTrial():
+  Pick<JobRequest, "trial" | "sequentialJpeg"> | undefined {
   try {
     if (typeof window === "undefined") return;
     const value = window.sessionStorage.getItem("filegpt.imageTrial");
     if (value === "rust" || value === "reuse" || value === "baseline")
-      return value;
+      return {
+        trial: value,
+        sequentialJpeg:
+          window.sessionStorage.getItem("filegpt.jpegTrial") === "sequential",
+      };
   } catch {
     // Storage may be disabled. Keep the established path.
   }

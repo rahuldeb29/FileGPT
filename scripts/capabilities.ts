@@ -68,6 +68,9 @@ why the assistant uses the deterministic parser. No model download is needed for
 The [registry audit](REGISTRY_AUDIT.md) tracks attachment and follow-up plans. The
 [export audit](REGISTRY_EXPORTS.md) checks downloads separately. See the
 [frozen evaluation](HOLDOUT.md) for plan accuracy on a different set of prompts.
+The [Rust workers](RUST.md) can optimize eligible lossless PDF scans.
+Image transforms and PNG optimization, ZIP and GZIP extraction, Office package
+reuse and foreground masks are opt-in trials. They introduce no new commands.
 
 ${table}
 `,

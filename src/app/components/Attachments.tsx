@@ -45,12 +45,47 @@ function Thumb({ item }: { item: Entry }) {
   );
 }
 
+// Request only the pixels needed by the attachment strip. Keep the original
+// File untouched for full previews, jobs and undo.
+async function thumbnail(
+  file: File,
+  width: number,
+  height: number,
+  signal: AbortSignal,
+) {
+  const side = Math.min(160, Math.ceil(56 * devicePixelRatio));
+  if (Math.max(width, height) <= side) return file;
+  const bitmap = await createImageBitmap(file, {
+    ...(width >= height ? { resizeWidth: side } : { resizeHeight: side }),
+    resizeQuality: "high",
+  });
+  try {
+    signal.throwIfAborted();
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    try {
+      canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+      return await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob((blob) =>
+          blob ? resolve(blob) : reject(Error("Thumbnail unavailable")),
+        ),
+      );
+    } finally {
+      canvas.width = canvas.height = 0;
+    }
+  } finally {
+    bitmap.close();
+  }
+}
+
 function FileThumbnail({ item }: { item: Entry }) {
   const [failed, setFailed] = useState(false);
   const slot = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const node = slot.current;
     if (!node || !item.bytes) return;
+    const controller = new AbortController();
     let live = true;
     if (item.pixel) {
       const img = new Image();
@@ -59,11 +94,25 @@ function FileThumbnail({ item }: { item: Entry }) {
       img.onerror = () => {
         if (live) setFailed(true);
       };
-      img.src = URL.createObjectURL(item.file);
-      node.replaceChildren(img);
+      void thumbnail(
+        item.file,
+        item.pixel.width,
+        item.pixel.height,
+        controller.signal,
+      ).then(
+        (blob) => {
+          if (!live) return;
+          img.src = URL.createObjectURL(blob);
+          node.replaceChildren(img);
+        },
+        () => {
+          if (live) setFailed(true);
+        },
+      );
       return () => {
         live = false;
-        URL.revokeObjectURL(img.src);
+        controller.abort();
+        if (img.src) URL.revokeObjectURL(img.src);
       };
     }
     if (item.pages)
@@ -79,6 +128,8 @@ function FileThumbnail({ item }: { item: Entry }) {
                 pdf.doc,
                 0,
                 144 / Math.max(dims.width, dims.height),
+                undefined,
+                controller.signal,
               );
               if (live) node.replaceChildren(canvas);
             }
@@ -91,6 +142,7 @@ function FileThumbnail({ item }: { item: Entry }) {
         });
     return () => {
       live = false;
+      controller.abort();
     };
   }, [item]);
   if (failed)

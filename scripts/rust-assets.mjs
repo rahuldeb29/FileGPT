@@ -8,6 +8,8 @@ const crates = {
   image: "filegpt-wasm",
   compression: "filegpt-compression",
   mask: "filegpt-mask",
+  pdf: "filegpt-pdf",
+  structure: "filegpt-structure",
 };
 if (process.argv.includes("--build")) {
   execFileSync(
@@ -45,19 +47,30 @@ for (const [engine, crate] of Object.entries(crates)) {
   const api = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports;
   if (
     api.abi_version() !== 1 ||
-    (engine === "image"
-      ? api.preflight(3, 2, 2, 1) !== 0 || api.preflight(0, 1, 1, 1) === 0
-      : engine === "mask"
-        ? !api.rgba_ptr() ||
-          !api.tensor_ptr() ||
-          api.matte(1) === 0 ||
-          api.matte_rgba(1) === 0 ||
-          api.prepare_rgb() !== 0
-        : api.prepare(0xffffffff) === 0 ||
-          api.execute(2, 0, 6) === 0 ||
-          api.zip_open() >= 0 ||
-          api.zip_extract(0) === 0 ||
-          api.output_len() !== 0)
+    (engine === "structure"
+      ? api.prepare(16384, 16384) === 0 ||
+        api.execute(1, 256, 0) !== -1 ||
+        api.prepare(2, 2) !== 0 ||
+        api.execute(1, 256, 0) !== 1 ||
+        api.output_len() === 0
+      : engine === "pdf"
+        ? api.prepare(0xffffffff) === 0 ||
+          api.encode(0, 0, 0) === 0 ||
+          api.output_len() !== 0
+        : engine === "image"
+          ? api.preflight(3, 2, 2, 1) !== 0 || api.preflight(0, 1, 1, 1) === 0
+          : engine === "mask"
+            ? !api.rgba_ptr() ||
+              !api.tensor_ptr() ||
+              api.matte(1) === 0 ||
+              api.matte_rgba(1) === 0 ||
+              api.prepare_rgb() !== 0
+            : api.prepare(0xffffffff) === 0 ||
+              api.execute(2, 0, 6) === 0 ||
+              api.zip_open() >= 0 ||
+              api.office_start() === 0 ||
+              api.zip_extract(0) === 0 ||
+              api.output_len() !== 0)
   )
     throw Error("ABI mismatch for " + engine);
   console.log({

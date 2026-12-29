@@ -4,6 +4,9 @@ import {
   PDFDict,
   PDFInvalidObject,
   PDFRawStream,
+  PDFHexString,
+  PDFName,
+  PDFNumber,
   PDFArray,
   PDFRef,
   type PDFObject,
@@ -14,6 +17,31 @@ import type { Qpdf } from "./security";
 import { JobFailure, jobError } from "@/core/contracts/job";
 
 import type { EngineInput } from "./types";
+import type { loadPdfScan } from "@/worker/rustPdf";
+
+const N = PDFName.of;
+const scanKeys = new Set([
+  "Type", "Subtype", "Width", "Height", "BitsPerComponent", "ColorSpace", "Length", "Filter",
+].map(PDFName.of));
+
+// Only opaque, uninterpolated, eight-bit DeviceRGB XObjects reached from
+// resource dictionaries. No predictors, colour transforms, masks or tags.
+function scanSpec(stream: PDFRawStream) {
+  const d = stream.dict;
+  if (stream.contents.length < 2048 || stream.contents.length > 30_000_000 ||
+      d.keys().some(k => !scanKeys.has(k)) || d.get(N("Type")) !== N("XObject") ||
+      d.get(N("Subtype")) !== N("Image") || d.get(N("ColorSpace")) !== N("DeviceRGB"))
+    return;
+  const bits = d.get(N("BitsPerComponent")), filter = d.get(N("Filter"));
+  if (!(bits instanceof PDFNumber) || bits.asNumber() !== 8 ||
+      (filter && filter !== N("FlateDecode"))) return;
+  const w = d.get(N("Width")), h = d.get(N("Height"));
+  if (!(w instanceof PDFNumber) || !(h instanceof PDFNumber)) return;
+  const width = w.asNumber(), height = h.asNumber(), pixels = width * height;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 128 || height < 128 ||
+      pixels < 300_000 || pixels > 10_000_000) return;
+  return { width, height, pixels, flate: !!filter };
+}
 
 export async function loadPdf(input: EngineInput): Promise<PDFDocument> {
   try {
@@ -56,7 +84,8 @@ export function geometry(doc: PDFDocument) {
 }
 // The caller owns the selected mutable graph. Caching happens in openSession,
 // which also coordinates exclusive access to that graph between trials.
-export async function structural(bytes: Uint8Array, qpdf?: Qpdf) {
+export async function structural(bytes: Uint8Array, qpdf?: Qpdf,
+  loadScan: typeof loadPdfScan = async () => (await import("@/worker/rustPdf")).loadPdfScan()) {
   const doc = await loadPdf({ name: "Input PDF", bytes });
   const info = inventory(doc, bytes);
   if (info.signed)
@@ -88,7 +117,7 @@ export async function structural(bytes: Uint8Array, qpdf?: Qpdf) {
     }
     return true;
   }
-  // Repoint only byte-identical image/font streams with identical dictionaries.
+  // Repoint only resources with equivalent dictionaries and identical stream bytes.
   function replace(o: PDFObject) {
     if (o instanceof PDFRawStream) replace(o.dict);
     if (o instanceof PDFDict)
@@ -121,11 +150,34 @@ export async function structural(bytes: Uint8Array, qpdf?: Qpdf) {
       for (const ref of info.duplicates.keys()) doc.context.delete(ref);
   }
   let repacked = info.duplicates.size > 0;
+  let encoder: Awaited<ReturnType<typeof loadPdfScan>>;
+  let remaining = 40_000_000;
   for (const [ref, o] of doc.context.enumerateIndirectObjects()) {
-    const small =
-      o instanceof PDFRawStream && !info.duplicates.has(ref)
-        ? packOneBit(o)
-        : null;
+    if (!(o instanceof PDFRawStream) || info.duplicates.has(ref)) continue;
+    let small = packOneBit(o);
+    if (!small && remaining && info.scanRefs.has(ref)) {
+      const scan = scanSpec(o);
+      if (scan && scan.pixels <= remaining) {
+        remaining -= scan.pixels;
+        try {
+          encoder ??= await loadScan();
+          if (!encoder) remaining = 0;
+          const indexed = encoder?.(o.contents, scan.width, scan.height, scan.flate);
+          if (indexed) {
+            const d = o.dict.clone(doc.context);
+            d.set(N("ColorSpace"), doc.context.obj([
+              "Indexed", "DeviceRGB", indexed.high, PDFHexString.of(indexed.lookup),
+            ]));
+            d.set(N("BitsPerComponent"), PDFNumber.of(indexed.bits));
+            d.set(N("Filter"), N("FlateDecode"));
+            small = PDFRawStream.of(d, indexed.data);
+          }
+        } catch {
+          // A failed worker allocation or unavailable chunk cannot invalidate the PDF.
+          remaining = 0;
+        }
+      }
+    }
     if (!small) continue;
     doc.context.assign(ref, small);
     repacked = true;

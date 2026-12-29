@@ -23,7 +23,9 @@ import type {
 
 /** Capabilities that need a platform (canvas in the browser worker, sharp in tests). */
 export interface Platform {
+  openOfficeZip?: import("./officeCompress").OfficeImageCodec["openOfficeZip"];
   inflateGzip?(bytes: Uint8Array): Promise<Uint8Array | undefined>;
+  inflateZip?(bytes: Uint8Array): Promise<Record<string, Uint8Array> | undefined>;
   /** The browser can present a validated file alongside an unmet Office target. */
   retainOfficeOutput?: boolean;
   /** Pictures the platform can encode at the same time. */
@@ -218,11 +220,7 @@ async function execute(
       );
     case "pdf-organize": {
       const pdf = await import("./pdf");
-      const plan =
-        (p.plan as import("./pdf").PagePlanEntry[] | undefined) ??
-        (await Promise.all(inputs.map(pdf.loadPdf))).flatMap((d, file) =>
-          d.getPageIndices().map((page) => ({ file, page, rotate: 0 })),
-        );
+      const plan = p.plan as import("./pdf").PagePlanEntry[] | undefined;
       return pdf.organizePdf(
         inputs,
         plan,
@@ -446,12 +444,11 @@ async function execute(
       );
     case "archive-extract": {
       const archive = await import("./archive");
-      const inflated =
-        one.kind === "gz" ? await platform.inflateGzip?.(one.bytes) : undefined;
       return archive.extractArchive(
         one,
         one.kind as "zip" | "gz" | "tar",
-        inflated,
+        one.kind === "gz" ? await platform.inflateGzip?.(one.bytes) : undefined,
+        one.kind === "zip" ? await platform.inflateZip?.(one.bytes) : undefined,
       );
     }
     case "zip-merge":

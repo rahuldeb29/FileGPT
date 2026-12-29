@@ -1,5 +1,9 @@
 # Local processing profile, 27 December 2026
 
+The later [Phase 4 comparison](RUST_BENCHMARKS.md) uses ef819f3 as the
+starting runtime. [Memory and retention](RUST_MEMORY.md) separates WASM
+linear capacity, bridge copies and sampled browser working sets.
+
 The starting point was the installed production build G2hbl88ttTqSsVtfvPsX2
 and the uncommitted attachment changes on top of 1e24e2c. No production
 documents or external inference were used. Runs shared a Windows laptop

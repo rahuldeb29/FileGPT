@@ -9,7 +9,7 @@ import {
 } from "pdf-lib";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { regions } from "@/lib/pdfRegions";
-import { mediaFingerprint, sameBytes } from "./mediaBytes";
+import { resourceIndex, resourceOwners } from "./pdfResources";
 
 const sources = new WeakMap<Uint8Array, Promise<PDFDocument>>();
 export function pdfSource(bytes: Uint8Array) {
@@ -83,13 +83,15 @@ export function inventory(doc: PDFDocument, bytes: Uint8Array) {
       if (/^\/[A-Z]{6}\+/.test(String(o.get(key("BaseFont"))))) subsets++;
       if (o.has(key("ToUnicode"))) maps++;
     }
-  const duplicates = new Map<PDFRef, PDFRef>(),
-    seen = new Map<string, [PDFRef, PDFRawStream][]>();
+  const owners = resourceOwners(doc, objects);
+  const { duplicates, consider } = resourceIndex(owners);
+  const scanRefs = new Set<PDFRef>();
   for (const [ref, o] of objects) {
     if (!reachable.has(ref)) {
       sizes.unreachable += o.sizeInBytes();
       continue;
     }
+    if (o instanceof PDFDict) consider(ref, o);
     if (!(o instanceof PDFRawStream)) continue;
     streams++;
     const d = o.dict,
@@ -107,24 +109,12 @@ export function inventory(doc: PDFDocument, bytes: Uint8Array) {
               ? "attachments"
               : "otherStreams";
     sizes[group] += o.contents.length;
+    if (group === "images" && owners.get(ref) === key("XObject") &&
+        d.get(key("ColorSpace")) === key("DeviceRGB"))
+      scanRefs.add(ref);
     const filter = String(d.get(key("Filter")) ?? "raw");
     filters[filter] = (filters[filter] ?? 0) + 1;
-    if (
-      (group === "images" || group === "fonts") &&
-      !d.has(key("StructParent")) &&
-      !d.has(key("StructParents")) &&
-      !d.has(key("Metadata"))
-    ) {
-      // Equal dimensions and lengths are common in scans. A sparse key
-      // narrows the search, but only exact bytes can authorize a rewrite.
-      const id = group + ":" + d.toString() + ":" + mediaFingerprint(o.contents, 4096);
-      const bucket = seen.get(id);
-      const prev = bucket?.find(([, stream]) => sameBytes(o.contents, stream.contents));
-      if (prev)
-        duplicates.set(ref, prev[0]);
-      else if (bucket) bucket.push([ref, o]);
-      else seen.set(id, [[ref, o]]);
-    }
+    consider(ref, o, group);
   }
   const catalog = doc.catalog;
   return {
@@ -135,6 +125,7 @@ export function inventory(doc: PDFDocument, bytes: Uint8Array) {
     maps,
     signed,
     duplicates,
+    scanRefs,
     pages: doc.getPageCount(),
     forms: catalog.has(key("AcroForm")),
     links: doc

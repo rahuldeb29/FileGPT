@@ -14,6 +14,8 @@ export type DocWorkerRequest =
   | {
       type: "run";
       gzipTrial?: boolean;
+      zipTrial?: boolean;
+      imageTrial?: boolean;
       id: number;
       op: string;
       inputs: RunInput[];
@@ -22,6 +24,7 @@ export type DocWorkerRequest =
   | {
       /** Trial compression at each level, for size estimates. */
       type: "estimate";
+      zipTrial?: boolean;
       id: number;
       kind: CompressibleKind;
       input: RunInput;
@@ -30,7 +33,13 @@ export type DocWorkerRequest =
 
 export type DocWorkerResponse =
   | { type: "progress"; id: number; fraction: number; message: string }
-  | { type: "result"; id: number; result: ValidatedResult }
+  | {
+      type: "result";
+      id: number;
+      result: ValidatedResult;
+      retire?: boolean;
+      transforms?: { rust: number; canvas: number };
+    }
   | { type: "error"; id: number; error: JobError }
   | {
       type: "level";
@@ -40,4 +49,4 @@ export type DocWorkerResponse =
       images: number;
       recoded: number;
     }
-  | { type: "estimated"; id: number };
+  | { type: "estimated"; id: number; retire?: boolean };

@@ -45,6 +45,7 @@ export async function runJob(
       : undefined;
     const out = await runner(bitmap, parsed.params as never, parsed.output, {
       trial: job.trial,
+      sequentialJpeg: !!job.trial && job.sequentialJpeg === true,
       profile,
       progress: (stage, fraction, message) =>
         onProgress(

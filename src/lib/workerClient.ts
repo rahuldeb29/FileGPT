@@ -57,6 +57,7 @@ export class WorkerClient {
   private worker: WorkerLike | null = null;
   private readonly pending = new Map<string, Pending>();
   private seq = 0;
+  private recycle = false;
 
   constructor(
     private readonly factory: WorkerFactory,
@@ -170,10 +171,14 @@ export class WorkerClient {
         p.onProgress?.(data.progress);
         return;
       case "result":
+        if (Number(data.result.stats?.profile?.linear) > 16 * 1024 * 1024)
+          this.recycle = true;
         this.settle(data.id);
         p.resolve(data.result);
         return;
       case "error":
+        // A failed codec may have grown its heap before reporting metrics.
+        this.recycle = true;
         this.settle(data.id);
         p.reject(new JobRejected(data.error));
         return;
@@ -185,6 +190,9 @@ export class WorkerClient {
     p?.detach();
     if (p) clearTimeout(p.timer);
     this.pending.delete(id);
+    // A reference timeout alone leaves committed WASM pages in the process.
+    // Wait for any other in-flight jobs before retiring the entire worker.
+    if (!this.busy && this.recycle) this.dispose();
   }
 
   /** Reject everything in flight and discard the worker (it may be wedged mid-encode). */
@@ -195,6 +203,7 @@ export class WorkerClient {
       clearTimeout(p.timer);
     }
     this.pending.clear();
+    this.recycle = false;
     if (this.worker) {
       this.worker.onmessage = null;
       this.worker.onerror = null;

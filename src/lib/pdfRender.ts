@@ -141,8 +141,11 @@ export async function renderPage(
   index: number,
   scale: number,
   background = "#ffffff",
+  signal?: AbortSignal,
 ): Promise<HTMLCanvasElement> {
+  signal?.throwIfAborted();
   const page = await doc.getPage(index + 1);
+  signal?.throwIfAborted();
   let viewport = page.getViewport({ scale });
   const px = viewport.width * viewport.height;
   if (px > MAX_PIXELS)
@@ -153,11 +156,23 @@ export async function renderPage(
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-  for (const objects of [page.objs, page.commonObjs])
-    for (const [, value] of objects) if (value === null) incomplete.add(canvas);
-  page.cleanup();
-  return canvas;
+  const task = page.render({ canvas, canvasContext: ctx, viewport });
+  const cancel = () => task.cancel();
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    await task.promise;
+    signal?.throwIfAborted();
+    for (const objects of [page.objs, page.commonObjs])
+      for (const [, value] of objects)
+        if (value === null) incomplete.add(canvas);
+    return canvas;
+  } catch (error) {
+    canvas.width = canvas.height = 0;
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+    page.cleanup();
+  }
 }
 
 function toBytes(
@@ -434,7 +449,7 @@ export async function renderThumbnails(
       const page = await doc.getPage(i + 1);
       const scale = width / page.getViewport({ scale: 1 }).width;
       page.cleanup();
-      const canvas = await renderPage(doc, i, scale);
+      const canvas = await renderPage(doc, i, scale, undefined, signal);
       const blob = await new Promise<Blob | null>((r) =>
         canvas.toBlob(r, "image/jpeg", 0.8),
       );

@@ -62,6 +62,13 @@ Native editing only removes isolated text objects that can be matched safely. Ot
 
 ## Rust/WASM review, December 2026
 
+**Phase 4 amendment.** The [initial opt-in Rust worker trials](RUST.md)
+supersede the earlier decision to avoid all project-owned Rust code.
+Retain the existing production engines. [Measured results](RUST_BENCHMARKS.md)
+show faster isolated Chromium resampling but no end-to-end JPEG batch
+advantage. GZIP warm times were close to the native browser API and the
+Rust module adds startup cost. The earlier codec evaluation follows.
+
 **Question.** Would rewriting the processing engines in Rust make FileGPT faster? Three options were compared for the slowest everyday job, compressing a photo PDF to an exact size:
 
 | Option                                            | What was measured                                                                | Result      |

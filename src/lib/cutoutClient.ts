@@ -124,7 +124,15 @@ function start(inputs: RunInput[], raw: unknown, progress: Progress): DocJob {
     try {
       worker.postMessage({
         maskTrial,
-        inputs: inputs.map((i) => i.bytes),
+        // Structured clone can share immutable Blob storage. Do not clone a
+        // whole typed array into the worker just to wrap it in another Blob.
+        inputs: inputs.map(({ bytes }) =>
+          new Blob([
+            bytes.buffer instanceof ArrayBuffer
+              ? (bytes as Uint8Array<ArrayBuffer>)
+              : bytes.slice(),
+          ]),
+        ),
         settings: settings.data,
       });
     } catch (e) {

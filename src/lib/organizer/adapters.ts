@@ -222,11 +222,14 @@ export function createPdfAdapter(): OrganizerAdapter {
         const page = await doc.getPage(index + 1);
         const scale = w / page.getViewport({ scale: 1 }).width;
         page.cleanup();
-        const canvas = await (await render()).renderPage(doc, index, scale);
+        const canvas = await (
+          await render()
+        ).renderPage(doc, index, scale, undefined, signal);
         const blob = await new Promise<Blob | null>((r) =>
           canvas.toBlob(r, "image/jpeg", 0.82),
         );
         canvas.width = canvas.height = 0;
+        if (signal.aborted) throw abortError();
         if (!blob)
           throw new JobFailure(
             jobError("ENCODE_FAILED", "This page couldn't be previewed."),

@@ -23,6 +23,8 @@ export type SearchEncoder = (
   scale: number,
 ) => Promise<EncodeAttempt>;
 
+type Sample = (quality: number) => Promise<number>;
+
 export interface TargetSearchOptions {
   readonly targetBytes: number;
   /** Lossy formats search quality; lossless formats only change scale. */
@@ -39,7 +41,7 @@ export interface TargetSearchOptions {
   /** Cheap size estimates at one scale, or nothing when a full encode is cheap enough. */
   readonly sampler?: (
     scale: number,
-  ) => ((quality: number) => Promise<number>) | undefined;
+  ) => Sample | undefined | Promise<Sample | undefined>;
 }
 
 export type TargetSearchResult =
@@ -151,7 +153,7 @@ export async function searchTargetSize(
 
   for (let round = 0; round <= maxRounds; round++) {
     let smallestThisRound: number;
-    const sample = opts.lossy ? opts.sampler?.(scale) : undefined;
+    const sample = opts.lossy ? await opts.sampler?.(scale) : undefined;
 
     if (sample) {
       const { best, smallest } = await guided(sample);

@@ -59,27 +59,38 @@ async function fixture() {
 
 async function main() {
   assert.ok(Number.isInteger(runs) && runs > 0);
-  assert.ok([10, 50, 100, 250].includes(mb));
+  assert.ok([10, 25, 50, 100, 250, 500].includes(mb));
   assert.ok(op === "split" || op === "rotate");
+  const baseline = process.memoryUsage();
   const { bytes, logo, charts } = await fixture();
   const input = { bytes, name: "report.pdf" };
   const hash = digest(bytes);
-  console.log({ op, node: process.version, input: bytes.length, hash });
+  console.log({ op, node: process.version, input: bytes.length, hash, baseline });
   for (let i = 0; i < runs; i++) {
     global.gc?.();
-    const startRSS = process.memoryUsage.rss();
+    const initial = process.memoryUsage();
+    const startRSS = initial.rss;
     let peakRSS = startRSS;
-    const sample = () => (peakRSS = Math.max(peakRSS, process.memoryUsage.rss()));
+    let peakHeap = initial.heapUsed, peakArrays = initial.arrayBuffers;
+    const parts: { rss: number; heap: number; arrays: number }[] = [];
+    function sample(part = false) {
+      const { rss, heapUsed: heap, arrayBuffers: arrays } = process.memoryUsage();
+      peakRSS = Math.max(peakRSS, rss);
+      peakHeap = Math.max(peakHeap, heap);
+      peakArrays = Math.max(peakArrays, arrays);
+      if (part) parts.push({ rss, heap, arrays });
+    }
     const timer = setInterval(sample, 10);
     const cpu = process.cpuUsage();
     const start = performance.now();
     const { outputs } = await (op === "split"
-      ? splitPdf(input, "every", "", 25)
+      ? splitPdf(input, "every", "", 25, () => sample(true))
       : rotatePages(input, 90, "all")
     ).finally(() => clearInterval(timer));
     const ms = performance.now() - start;
     const { user, system } = process.cpuUsage(cpu);
     sample();
+    const completed = process.memoryUsage();
     const maxRSS = process.resourceUsage().maxRSS * 1024;
     let index = 0, images = 0, size = 0;
     assert.equal(outputs.length, op === "split" ? 8 : 1);
@@ -105,7 +116,8 @@ async function main() {
     assert.equal(digest(bytes), hash);
     console.log(JSON.stringify({
       i, ms, cpuMs: (user + system) / 1000, startRSS, peakRSS,
-      maxRSS, bytes: size, images, pages: index,
+      maxRSS, bytes: size, images, pages: index, initial, peakHeap, peakArrays,
+      deltaRSS: peakRSS - startRSS, completed, parts,
     }));
   }
 }

@@ -63,7 +63,8 @@ export async function runPlan(
   signal?.addEventListener("abort", stop, { once: true });
   const notes: string[] = [];
   const touched = new Set<string>();
-  const trial = imageTrial();
+  const experiment = imageTrial();
+  const trial = experiment?.trial;
   let items = [...input];
   let committed = false;
   const outcome = (): Outcome => ({
@@ -266,7 +267,11 @@ export async function runPlan(
     const out = await runner.run(
       {
         operation: task.id,
-        ...(task.id === "resize" && trial ? { trial } : {}),
+        ...(task.id === "resize" ||
+        task.id === "compress-target" ||
+        task.id === "convert-png"
+          ? experiment
+          : undefined),
         params: task.params,
         input: { name, format: kind, bytes: bytes.buffer },
       },
@@ -453,9 +458,18 @@ export async function runPlan(
           }
           const a = group[0]!.artifact;
           const rust =
-            trial === "rust" && task.engine === "image" && task.id === "resize";
+            trial === "rust" &&
+            task.engine === "image" &&
+            (task.id === "resize" ||
+              task.id === "compress-target" ||
+              task.id === "convert-png");
           let pixels = a.width && a.height ? a.width * a.height : undefined;
-          if (rust && a.width && a.height) {
+          if (
+            task.engine === "image" &&
+            task.id === "resize" &&
+            a.width &&
+            a.height
+          ) {
             pixels = resizeWorkPixels(a.width, a.height, task.params);
           }
           await processingQueue.run(

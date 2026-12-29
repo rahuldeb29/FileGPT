@@ -33,8 +33,8 @@ struct Session {
 thread_local! { static SESSION:RefCell<Session>=RefCell::new(Session::default()); }
 
 // One synchronous lease per worker. Never accept a pointer from the caller.
-// JS writes the exact RGBA length after prepare and copies the result before
-// any subsequent prepare. Memory growth invalidates all previous JS views.
+// JS writes the exact RGBA length after prepare and borrows the result until
+// the encoder releases it. Memory growth invalidates all previous JS views.
 #[no_mangle]
 pub extern "C" fn prepare(
     w: u32,
@@ -111,6 +111,19 @@ pub extern "C" fn input_ptr() -> usize {
 }
 #[no_mangle]
 pub extern "C" fn execute() -> u32 {
+    execute_region(None)
+}
+
+#[no_mangle]
+pub extern "C" fn execute_cropped(x: u32, y: u32, width: u32, height: u32) -> u32 {
+    execute_region(Some(Crop {
+        x,
+        y,
+        size: Size { width, height },
+    }))
+}
+
+fn execute_region(region: Option<Crop>) -> u32 {
     SESSION.with_borrow_mut(|s| {
         s.output = 0;
         let Some(plan) = s.pending.take() else {
@@ -118,7 +131,7 @@ pub extern "C" fn execute() -> u32 {
         };
         match s
             .pipeline
-            .process_owned(&mut s.input, plan, &mut |_| Ok(()))
+            .process_owned_region(&mut s.input, plan, region, &mut |_| Ok(()))
         {
             Ok(data) => {
                 s.output = data.as_ptr() as usize;

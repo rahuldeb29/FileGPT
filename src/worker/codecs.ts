@@ -60,6 +60,7 @@ export function render(
     const nh = Math.max(height, Math.floor(ch / 2));
     const step: OffscreenCanvas = new OffscreenCanvas(nw, nh);
     context2d(step).drawImage(current, 0, 0, nw, nh);
+    if (current instanceof OffscreenCanvas) current.width = 0;
     current = step;
     cw = nw;
     ch = nh;
@@ -81,7 +82,12 @@ export function render(
     ctx.fillRect(0, 0, width, height);
   }
   ctx.drawImage(current, 0, 0, width, height);
-  return ctx.getImageData(0, 0, width, height);
+  if (current instanceof OffscreenCanvas) current.width = 0;
+  try {
+    return ctx.getImageData(0, 0, width, height);
+  } finally {
+    if (!keep) canvas.width = 0;
+  }
 }
 
 let oxipngReady: Promise<unknown> | undefined;
@@ -151,7 +157,7 @@ export async function encode(
               image.height,
               opts.effort === "fast" ? 1 : opts.effort === "maximum" ? 3 : 2,
               false,
-              true,
+              false, // Keep RGB under transparent pixels in the supplied RGBA frame.
             )
             .slice().buffer;
         }

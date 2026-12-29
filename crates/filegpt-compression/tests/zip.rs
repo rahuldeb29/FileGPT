@@ -85,3 +85,44 @@ fn damaged_offsets_and_truncations_fail_without_panicking() {
         assert!(directory(&bytes).is_err());
     }
 }
+
+#[test]
+fn office_reuses_only_verified_entries_and_discards_temporary_edits() {
+    use filegpt_compression::zip::office::Package;
+    let input = stored(true);
+    let mut office = Package::new(directory(&input).unwrap());
+    let mut scratch = Vec::new();
+    let mut out = Vec::new();
+    assert_eq!(office.write(&input, &mut out), Err(Error::Plan));
+    let mut corrupt = input.clone();
+    corrupt[31] ^= 1;
+    assert_eq!(
+        office.read(0, &corrupt, &mut scratch),
+        Err(Error::Processing)
+    );
+    assert_eq!(office.write(&corrupt, &mut out), Err(Error::Plan));
+    assert_eq!(office.read(0, &input, &mut scratch).unwrap(), b"a");
+    let data = b"<xml>content</xml>".repeat(2048);
+    office.edit(0, &input, Some(&data)).unwrap();
+    office.write(&input, &mut out).unwrap();
+    assert!(out.len() < 512);
+    let records = directory(&out).unwrap();
+    assert_eq!(records[0].decode(&out, &mut scratch).unwrap(), data);
+    let mut copy = Package::new(records);
+    copy.read(0, &out, &mut scratch).unwrap();
+    let mut rebuilt = Vec::new();
+    copy.write(&out, &mut rebuilt).unwrap();
+    assert_eq!(out, rebuilt);
+    office.reset();
+    office.edit(0, &input, None).unwrap();
+    office.write(&input, &mut out).unwrap();
+    assert!(directory(&out).unwrap().is_empty());
+    office.reset();
+    office.write(&input, &mut out).unwrap();
+    assert_eq!(
+        directory(&out).unwrap()[0]
+            .decode(&out, &mut scratch)
+            .unwrap(),
+        b"a"
+    );
+}

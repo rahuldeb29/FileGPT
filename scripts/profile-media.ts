@@ -148,9 +148,15 @@ async function profile(browser: Browser, name: Work, trial: string) {
     }),
   );
   const page = await browser.newPage();
+  const sequential = process.env.JPEG_TRIAL === "sequential";
+  if (trial && sequential)
+    await page.addInitScript(() => {
+      sessionStorage.setItem("filegpt.jpegTrial", "sequential");
+    });
   if (trial)
     await page.addInitScript((engine) => {
       sessionStorage.setItem("filegpt.imageTrial", engine);
+      sessionStorage.setItem("filegpt.maskTrial", engine);
       const samples: Record<string, number | string | boolean>[] = [];
       Object.assign(window, { samples });
       const seen = new WeakSet<Worker>();
@@ -164,6 +170,8 @@ async function profile(browser: Browser, name: Work, trial: string) {
           this.addEventListener("message", ({ data }) => {
             if (data?.result?.stats?.profile)
               samples.push(data.result.stats.profile);
+            if (data?.outputs && typeof data.rustMask === "boolean")
+              samples.push({ rustMask: data.rustMask, ...data.timings });
           });
         }
         return Reflect.apply(send, this, args);
@@ -239,6 +247,21 @@ async function profile(browser: Browser, name: Work, trial: string) {
         .waitFor({ timeout: 120000 });
       const elapsed = Math.round(performance.now() - start);
       const after = await cpu();
+      if (trial && name === "background") {
+        const frames = await page.evaluate(() =>
+          (
+              window as unknown as {
+                samples: ({ rustMask: boolean } & Record<string, number | boolean>)[];
+              }
+          ).samples.splice(0),
+        );
+        assert.deepEqual(frames.map(f => f.rustMask), [trial === "rust"]);
+        for (const stage of ["decode", "preprocess", "inference", "postprocess", "encode", "validate"]) {
+          const ms = frames[0]![stage + "Ms"];
+          assert(typeof ms === "number" && Number.isFinite(ms) && ms >= 0);
+        }
+        console.log(JSON.stringify({ trial, run, mask: frames[0] }));
+      }
       if (trial && name.startsWith("resize")) {
         const samples = await page.evaluate(() =>
           (
@@ -250,7 +273,9 @@ async function profile(browser: Browser, name: Work, trial: string) {
         assert.equal(samples.length, files.length);
         assert(
           samples.every(
-            (s) => s.engine === (trial === "baseline" ? "canvas" : trial),
+            (s) =>
+              s.engine === (trial === "baseline" ? "canvas" : trial) &&
+              s.sequential === sequential,
           ),
           JSON.stringify(samples[0]),
         );
@@ -262,6 +287,7 @@ async function profile(browser: Browser, name: Work, trial: string) {
         console.log(
           JSON.stringify({
             trial,
+            sequential,
             run,
             totals,
             peakLinearPerInstance: Math.max(
@@ -293,6 +319,11 @@ async function profile(browser: Browser, name: Work, trial: string) {
         ]);
         const bytes = readFileSync(await d.path());
         await verify(name, bytes);
+        if (trial && name.startsWith("resize"))
+          assert.equal(
+            !!(await sharp(bytes).metadata()).isProgressive,
+            !sequential,
+          );
         digests.add(sha(bytes));
         size += bytes.length;
         await d.delete();

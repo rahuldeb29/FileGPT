@@ -4,7 +4,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/rust/:engine(image|compression|mask)-:hash([a-f0-9]{64}).wasm",
+        source:
+          "/rust/:engine(image|compression|mask|pdf|structure)-:hash([a-f0-9]{64}).wasm",
         headers: [
           {
             key: "Cache-Control",

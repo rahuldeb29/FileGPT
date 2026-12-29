@@ -46,6 +46,27 @@ function setup() {
 afterEach(() => vi.useRealTimers());
 
 describe("WorkerClient", () => {
+  it("retires an oversized WASM worker only after all outstanding jobs settle", async () => {
+    const { client, workers } = setup();
+    const a = client.run(job()),
+      b = client.run(job());
+    const w = workers[0]!;
+    const big = {
+      ...result,
+      stats: { ...result.stats, profile: { linear: 17 * 1024 * 1024 } },
+    };
+    w.reply({ v: 1, type: "result", id: w.sent[0]!.msg.id, result: big });
+    await expect(a).resolves.toBe(big);
+    expect(w.terminated).toBe(false);
+    w.reply({ v: 1, type: "result", id: w.sent[1]!.msg.id, result });
+    await expect(b).resolves.toBe(result);
+    expect(w.terminated).toBe(true);
+    const c = client.run(job());
+    const fresh = workers[1]!;
+    fresh.reply({ v: 1, type: "result", id: fresh.sent[0]!.msg.id, result });
+    await expect(c).resolves.toBe(result);
+    expect(fresh.terminated).toBe(false);
+  });
   it("does not let a completed command cancel a reused worker", async () => {
     const { client, workers } = setup();
     const ac = new AbortController();
@@ -112,6 +133,7 @@ describe("WorkerClient", () => {
     await expect(p).rejects.toMatchObject({
       error: { code: "TARGET_UNREACHABLE" },
     });
+    expect(w.terminated).toBe(true);
   });
 
   it("cancel terminates the worker and the next run spawns a fresh one", async () => {

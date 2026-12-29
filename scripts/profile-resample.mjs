@@ -152,6 +152,7 @@ for (const engine of ["canvas", "reuse", "rust"]) {
                     };
               times.push(performance.now() - t);
               if (!result) throw Error("Unexpected kernel fallback: " + name);
+              if (i < 4) result.release?.();
             }
             bitmap.close();
             const data = result.image.data;
@@ -174,6 +175,7 @@ for (const engine of ["canvas", "reuse", "rust"]) {
                   2;
               sum += (ref[i + 3] - data[i + 3]) ** 2;
             }
+            result.release?.();
             rows.push({
               engine,
               name,

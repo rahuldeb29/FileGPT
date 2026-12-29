@@ -236,13 +236,29 @@ export function PdfCanvas({
   useEffect(() => {
     if (!opened || opened.bytes !== state.bytes || !rail.current) return;
     let live = true;
-    const queue: HTMLElement[] = [];
+    // Playback can move past a placement before the edited PDF is ready.
+    // Refresh those thumbnails first, with a fixed limit even for long edits.
+    const recent = new Set(state.layers.slice(-2).map((layer) => layer.pageId));
+    const queue = new Set<HTMLElement>();
+    let active: { slot: HTMLElement; controller: AbortController } | undefined;
+    function release(slot: HTMLElement) {
+      queue.delete(slot);
+      if (active?.slot === slot) active.controller.abort();
+      const canvas = slot.querySelector("canvas");
+      if (canvas) {
+        canvas.width = canvas.height = 0;
+        canvas.remove();
+      }
+    }
     let busy = false;
     async function draw() {
       if (busy || !opened) return;
       busy = true;
-      while (queue.length && live) {
-        const slot = queue.shift()!;
+      while (queue.size && live) {
+        const slot = queue.values().next().value!;
+        queue.delete(slot);
+        const controller = new AbortController();
+        active = { slot, controller };
         try {
           const n = Number(slot.dataset.slot);
           const proxy = await opened.reader.doc.getPage(n + 1);
@@ -250,45 +266,55 @@ export function PdfCanvas({
           const canvas = await renderPage(
             opened.reader.doc,
             n,
-            210 / Math.max(dims.width, dims.height),
+            Math.min(
+              210,
+              Math.ceil(
+                slot.clientWidth *
+                  devicePixelRatio *
+                  Math.max(1, dims.height / dims.width),
+              ) || 210,
+            ) / Math.max(dims.width, dims.height),
+            undefined,
+            controller.signal,
           );
-          if (live) {
+          if (live && !controller.signal.aborted) {
             slot.style.aspectRatio = canvas.width + "/" + canvas.height;
             slot.replaceChildren(canvas);
           }
         } catch {
           /* A missing thumbnail does not block the document. */
+        } finally {
+          active = undefined;
         }
       }
       busy = false;
     }
     const observer = new IntersectionObserver(
       (items) => {
-        for (const item of items)
-          if (item.isIntersecting) {
-            observer.unobserve(item.target);
-            queue.push(item.target as HTMLElement);
-          }
+        for (const item of items) {
+          const slot = item.target as HTMLElement;
+          if (item.isIntersecting) queue.add(slot);
+          else release(slot);
+        }
         void draw();
       },
       { root: rail.current, rootMargin: "180px" },
     );
-    // Render changed pages first, including thumbnails scrolled out of view during playback.
-    const edited = new Set(state.layers.map((l) => l.pageId));
-    rail.current.querySelectorAll<HTMLElement>("[data-slot]").forEach((el) => {
-      const hasImage = edited.has(state.pages[Number(el.dataset.slot)].id);
-      if (hasImage || el.dataset.edited === "true") queue.push(el);
-      else observer.observe(el);
-      el.dataset.edited = String(hasImage);
+    const slots = rail.current.querySelectorAll<HTMLElement>("[data-slot]");
+    slots.forEach((slot) => {
+      if (recent.has(state.pages[Number(slot.dataset.slot)].id)) queue.add(slot);
+      else observer.observe(slot);
     });
     void draw();
     return () => {
       live = false;
       observer.disconnect();
+      slots.forEach(release);
     };
   }, [opened, state.bytes, state.layers, state.pages]);
   useEffect(() => {
     if (!opened || opened.bytes !== state.bytes) return;
+    const controller = new AbortController();
     let live = true;
     void (async () => {
       const page = await opened.reader.doc.getPage(current + 1);
@@ -310,6 +336,8 @@ export function PdfCanvas({
         opened.reader.doc,
         current,
         Math.min(4096 / Math.max(width, height), factor * devicePixelRatio),
+        undefined,
+        controller.signal,
       );
       if (live && view.current) {
         view.current.replaceChildren(canvas);
@@ -325,6 +353,7 @@ export function PdfCanvas({
     });
     return () => {
       live = false;
+      controller.abort();
     };
   }, [opened, current, state.bytes, factor, space, dimensions]);
   useEffect(() => {

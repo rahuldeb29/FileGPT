@@ -150,10 +150,11 @@ export function listZip(
   return out;
 }
 
-function extractZipEntries(bytes: Uint8Array): {
+function extractZipEntries(bytes: Uint8Array, verified?: Record<string, Uint8Array>): {
   outputs: EngineOutput[];
   skipped: string[];
 } {
+  if (verified) return zipOutputs(verified);
   try {
     checkZipBounds(bytes);
   } catch (err) {
@@ -176,6 +177,10 @@ function extractZipEntries(bytes: Uint8Array): {
       ),
     );
   }
+  return zipOutputs(entries);
+}
+
+function zipOutputs(entries: Record<string, Uint8Array>) {
   const outputs: EngineOutput[] = [];
   const skipped: string[] = [];
   for (const [name, data] of Object.entries(entries)) {
@@ -283,21 +288,23 @@ function gunzipBounded(bytes: Uint8Array): Uint8Array {
   }
 }
 
+export function isTar(bytes: Uint8Array): boolean {
+  return bytes.length > 262 && String.fromCharCode(...bytes.subarray(257, 262)) === "ustar";
+}
+
 export function extractArchive(
   input: EngineInput,
   kind: "zip" | "gz" | "tar",
   inflated?: Uint8Array,
+  verifiedZip?: Record<string, Uint8Array>,
 ): EngineResult {
   let res: { outputs: EngineOutput[]; skipped: string[] };
   let label = kind.toUpperCase();
-  if (kind === "zip") res = extractZipEntries(input.bytes);
+  if (kind === "zip") res = extractZipEntries(input.bytes, verifiedZip);
   else if (kind === "tar") res = readTar(input.bytes);
   else {
     const inner = inflated ?? gunzipBounded(input.bytes);
-    if (
-      inner.length > 262 &&
-      String.fromCharCode(...inner.subarray(257, 262)) === "ustar"
-    ) {
+    if (isTar(inner)) {
       res = readTar(inner);
       label = "TAR.GZ";
     } else {

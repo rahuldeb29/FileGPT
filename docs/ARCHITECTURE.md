@@ -6,6 +6,39 @@ for the separate folder-scoped service and the isolated image widget.
 
 ## Additional processing engines
 
+The [Rust worker guide](RUST.md) tracks five lazy browser modules.
+The segmentation worker retains local ONNX inference and selects a
+fixed-size pixel workspace per request. The document worker can choose
+bounded Rust GZIP or ZIP32 extraction before the normal name and output checks.
+
+The ZIP trial also opens eligible DOCX, PPTX and XLSX sources for compression.
+Estimates and final compression share immutable package preparation. Each
+quality level gets its own part map. Equal lengths and fingerprints select
+candidates, followed by a full byte comparison. Relationship rewriting
+requires the same content type and preserves external targets, fragments,
+slide placement, drawing transforms and formulas. Package writing and
+independent validation still use the established OOXML tools.
+
+PDF page operations share one parsed donor per call. Repeated annotated
+pages keep their own mutable annotations. Compression trials serialize
+writes to the selected graph and restore original streams after each
+attempt. Before resizing a soft mask, inspect all incoming references in
+the selected graph, including visible grayscale XObjects and nested
+resources. Multiple references or opaque objects prevent mask resizing.
+Eligible RGB streams can use a smaller lossless indexed PDF representation.
+The parser, object writer, PDF.js renderer and qpdf are unchanged.
+
+The CSV converter decodes the input once and feeds Papa Parse chunks of
+262,144 UTF-16 code units for conversion, delimiter changes and cleaning.
+Partial records carry across chunks, including quoted newlines. Global
+duplicate detection and complete encoded blocks survive until the final join.
+JSON parsing and the ordered column union still require the full input.
+
+The organizer replays versioned edits between periodic checkpoints. The
+workspace retains exact output Files and reopens inactive byte arrays on
+demand. See [history storage](STRUCTURE_HISTORY.md) and the
+[representation measurements](STRUCTURE.md).
+
 - `src/core/docs/ops.ts` drives the web catalog. `src/core/docs/native.ts` limits the MCP list to implemented adapters. `mcp/worker.ts` runs jobs in a separate Node process.
 - `npm run assets` copies the installed qpdf, Tesseract, ONNX and FFmpeg runtime files to ignored public folders. The predev and prebuild hooks run it automatically. Serve these files from the same origin. Generated worker modules share the TypeScript mask and transcode functions with Node.
 - `src/engines/pdfEdit.ts` restricts replacements to known content streams. The editor cross-checks PDF.js text coordinates. It rewrites matching text instructions and places standard-font replacements. Unsupported content stays read-only. This is not a redaction engine. MuPDF was evaluated but its AGPL or commercial terms require a separate distribution decision.

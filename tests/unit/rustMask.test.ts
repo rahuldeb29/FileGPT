@@ -3,6 +3,14 @@ import { it, expect } from "vitest";
 import { hash } from "@/worker/rust-mask.json";
 import { maskWorkspace, matte, normalize } from "@/engines/mask";
 
+it("rounds at half alpha and clamps both edges without mutating predictions", () => {
+  const raw = Float32Array.of(0, 0.25, 0.5, 0.75, 1);
+  expect(Array.from(matte(raw, 1))).toEqual([0, 64, 128, 191, 255]);
+  expect(Array.from(matte(raw, 2))).toEqual([0, 0, 128, 255, 255]);
+  expect(Array.from(raw)).toEqual([0, 0.25, 0.5, 0.75, 1]);
+  expect(() => matte(Float32Array.of(1, NaN), 2)).toThrow("No distinct foreground");
+});
+
 const pixels = 320 * 320;
 function kernel() {
   const instance = new WebAssembly.Instance(

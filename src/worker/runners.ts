@@ -17,10 +17,11 @@ import {
   type convertWebpParams,
   type resizeParams,
 } from "@/core/registry/operations";
-import { encode, render } from "./codecs";
+import { encode, render, type EncodeOptions } from "./codecs";
 
 export interface RunContext {
   trial?: import("@/core/contracts/job").JobRequest["trial"];
+  sequentialJpeg?: boolean;
   profile?: Record<string, number | boolean | string>;
   progress(stage: JobStage, fraction: number, message?: string): void;
 }
@@ -42,6 +43,31 @@ type Runner<P> = (
   output: ImageFormat,
   ctx: RunContext,
 ) => Promise<RunOutput>;
+
+/** Compare only candidates for the requested format, before target-size
+ * selection. A failed trial must never discard a successful standard encode. */
+async function encodeCandidate(
+  image: ImageData,
+  output: ImageFormat,
+  options: EncodeOptions,
+  ctx: RunContext,
+) {
+  const standard = await encode(image, output, options);
+  if (
+    output !== "png" ||
+    !options.optimise ||
+    ctx.trial !== "rust" ||
+    options.effort === "fast"
+  )
+    return standard;
+  try {
+    const { comparePng } = await import("./rustStructure");
+    return await comparePng(image, standard, ctx.profile);
+  } catch {
+    if (ctx.profile) ctx.profile.structure = "unavailable";
+    return standard;
+  }
+}
 
 const convertJpeg: Runner<z.output<typeof convertJpegParams>> = async (
   bmp,
@@ -65,7 +91,12 @@ const convertPng: Runner<z.output<typeof convertPngParams>> = async (
   ctx.progress("resizing", 0.2);
   const img = render(bmp, bmp.width, bmp.height);
   ctx.progress(p.optimise ? "optimising" : "encoding", 0.4);
-  const bytes = await encode(img, "png", { optimise: p.optimise });
+  const bytes = await encodeCandidate(
+    img,
+    "png",
+    { optimise: p.optimise },
+    ctx,
+  );
   return { bytes, width: img.width, height: img.height };
 };
 
@@ -118,14 +149,27 @@ const resize: Runner<z.output<typeof resizeParams>> = async (
     rust?.image ??
     render(bmp, size.width, size.height, background, ctx.trial === "reuse");
   const encoding = performance.now();
-  ctx.progress("encoding", 0.5);
-  const bytes = await encode(img, output, {
-    quality: p.quality,
-    optimise: true,
-  });
+  const sequential = output === "jpeg" && ctx.sequentialJpeg === true;
+  let bytes: ArrayBuffer;
+  try {
+    ctx.progress("encoding", 0.5);
+    bytes = await encodeCandidate(
+      img,
+      output,
+      {
+        quality: p.quality,
+        sequential,
+        optimise: true,
+      },
+      ctx,
+    );
+  } finally {
+    rust?.release();
+  }
   if (ctx.profile)
     Object.assign(ctx.profile, {
       engine: rust ? "rust" : ctx.trial === "reuse" ? "reuse" : "canvas",
+      sequential,
       renderMs: encoding - started,
       encodeMs: performance.now() - encoding,
       ...rust?.metrics,
@@ -157,106 +201,151 @@ const compressTarget: Runner<z.output<typeof compressTargetParams>> = async (
   });
 
   // Re-render pixels only when the scale changes; quality probes reuse them.
-  let cached: { scale: number; img: ImageData } | null = null;
-  const pixelsAt = (scale: number) => {
+  let cached: { scale: number; img: ImageData; release?: () => void } | null =
+    null;
+  const discard = () => {
+    cached?.release?.();
+    cached = null;
+  };
+  const pixelsAt = async (scale: number) => {
     if (cached?.scale !== scale) {
+      discard();
       const s = sizeAt(scale);
-      cached = { scale, img: render(bmp, s.width, s.height, background) };
+      // The first, full-resolution pass needs no filter. When a lower
+      // resolution is necessary, always sample from the original bitmap.
+      const rust =
+        ctx.trial === "rust" && scale < 1
+          ? await import("./rustImage")
+              .then((m) => m.resizeRust(bmp, s.width, s.height, background))
+              .catch(() => undefined)
+          : undefined;
+      cached = {
+        scale,
+        img: rust?.image ?? render(bmp, s.width, s.height, background),
+        release: rust?.release,
+      };
+      if (ctx.profile) {
+        ctx.profile.engine = rust ? "rust" : "canvas";
+        ctx.profile.renders = Number(ctx.profile.renders ?? 0) + 1;
+        if (rust) {
+          ctx.profile.linear = Math.max(
+            Number(ctx.profile.linear ?? 0),
+            rust.metrics.linear,
+          );
+          ctx.profile.copiedIn =
+            Number(ctx.profile.copiedIn ?? 0) + rust.metrics.copiedIn;
+          ctx.profile.copiedOut = 0;
+        }
+      }
     }
     return cached.img;
   };
 
-  if (p.mode === "quality") {
-    ctx.progress("resizing", 0.2);
-    const img = pixelsAt(base);
-    ctx.progress(lossy ? "encoding" : "optimising", 0.4);
-    const bytes = await encode(img, output, {
-      quality: p.quality,
-      optimise: true,
-      effort: p.effort,
-    });
-    return {
-      bytes,
-      width: img.width,
-      height: img.height,
-      downscaled: base < 1,
-      ...(lossy ? { quality: p.quality } : {}),
-    };
-  }
-
-  const targetBytes = Math.floor((p.targetKB ?? 0) * 1024);
-  ctx.progress("encoding", 0.1, "Finding the best quality…");
-  const result = await searchTargetSize(
-    async (quality, scale) => {
-      const bytes = await encode(pixelsAt(base * scale), output, {
-        quality,
-        optimise: true,
-        effort: p.effort,
-      });
-      return { bytes, size: bytes.byteLength };
-    },
-    {
-      targetBytes,
-      ...searchBudget(
-        targetBytes,
-        bmp.width * bmp.height * base * base,
-        p.minQuality,
-        p.effort,
-      ),
-      lossy,
-      sampler: (scale) => {
-        const { width, height } = sizeAt(base * scale);
-        if (width * height < SAMPLED_PIXELS) return;
-        const part = mosaic(pixelsAt(base * scale), 450_000);
-        if (!part) return;
-        const image = new ImageData(part.data, part.width, part.height);
-        const share = (width * height) / (part.width * part.height);
-        return async (quality) =>
-          (await encode(image, output, { quality, effort: p.effort }))
-            .byteLength * share;
-      },
-      allowResize: p.allowResize,
-      minQuality: p.minQuality,
-      maxQuality: Math.max(p.minQuality, 95),
-      minScale: Math.min(1, 16 / (base * Math.min(bmp.width, bmp.height))),
-      onAttempt: (n, total) =>
-        ctx.progress(
-          "encoding",
-          0.1 + 0.8 * Math.min(1, n / total),
-          `Attempt ${n}`,
-        ),
-    },
-  );
-
-  if (!result.ok) {
-    const hint = !p.allowResize
-      ? "Try a larger target, allow lower quality, or allow FileGPT to reduce the dimensions."
-      : lossy
-        ? "Try a larger target or allow a lower minimum quality."
-        : "PNG is lossless: try JPEG or WebP, or a larger target.";
-    throw new JobFailure(
-      jobError(
-        "TARGET_UNREACHABLE",
-        `Couldn't get under ${formatBytes(targetBytes)}. The smallest result was ${formatBytes(result.closest.size)}. ${hint}`,
+  try {
+    if (p.mode === "quality") {
+      ctx.progress("resizing", 0.2);
+      const img = await pixelsAt(base);
+      ctx.progress(lossy ? "encoding" : "optimising", 0.4);
+      const bytes = await encodeCandidate(
+        img,
+        output,
         {
-          closestBytes: result.closest.size,
-          targetBytes,
-          attempts: result.attempts,
+          quality: p.quality,
+          optimise: true,
+          effort: p.effort,
         },
-      ),
-    );
-  }
+        ctx,
+      );
+      return {
+        bytes,
+        width: img.width,
+        height: img.height,
+        downscaled: base < 1,
+        ...(lossy ? { quality: p.quality } : {}),
+      };
+    }
 
-  const size = sizeAt(base * result.scale);
-  return {
-    bytes: result.bytes,
-    width: size.width,
-    height: size.height,
-    attempts: result.attempts,
-    downscaled: base * result.scale < 1,
-    maxBytes: targetBytes,
-    ...(lossy ? { quality: result.quality } : {}),
-  };
+    const targetBytes = Math.floor((p.targetKB ?? 0) * 1024);
+    ctx.progress("encoding", 0.1, "Finding the best quality…");
+    const result = await searchTargetSize(
+      async (quality, scale) => {
+        const bytes = await encodeCandidate(
+          await pixelsAt(base * scale),
+          output,
+          {
+            quality,
+            optimise: true,
+            effort: p.effort,
+          },
+          ctx,
+        );
+        return { bytes, size: bytes.byteLength };
+      },
+      {
+        targetBytes,
+        ...searchBudget(
+          targetBytes,
+          bmp.width * bmp.height * base * base,
+          p.minQuality,
+          p.effort,
+        ),
+        lossy,
+        sampler: async (scale) => {
+          const { width, height } = sizeAt(base * scale);
+          if (width * height < SAMPLED_PIXELS) return;
+          const part = mosaic(await pixelsAt(base * scale), 450_000);
+          if (!part) return;
+          const image = new ImageData(part.data, part.width, part.height);
+          const share = (width * height) / (part.width * part.height);
+          return async (quality) =>
+            (await encode(image, output, { quality, effort: p.effort }))
+              .byteLength * share;
+        },
+        allowResize: p.allowResize,
+        minQuality: p.minQuality,
+        maxQuality: Math.max(p.minQuality, 95),
+        minScale: Math.min(1, 16 / (base * Math.min(bmp.width, bmp.height))),
+        onAttempt: (n, total) =>
+          ctx.progress(
+            "encoding",
+            0.1 + 0.8 * Math.min(1, n / total),
+            `Attempt ${n}`,
+          ),
+      },
+    );
+
+    if (!result.ok) {
+      const hint = !p.allowResize
+        ? "Try a larger target, allow lower quality, or allow FileGPT to reduce the dimensions."
+        : lossy
+          ? "Try a larger target or allow a lower minimum quality."
+          : "PNG is lossless: try JPEG or WebP, or a larger target.";
+      throw new JobFailure(
+        jobError(
+          "TARGET_UNREACHABLE",
+          `Couldn't get under ${formatBytes(targetBytes)}. The smallest result was ${formatBytes(result.closest.size)}. ${hint}`,
+          {
+            closestBytes: result.closest.size,
+            targetBytes,
+            attempts: result.attempts,
+          },
+        ),
+      );
+    }
+
+    const size = sizeAt(base * result.scale);
+    return {
+      bytes: result.bytes,
+      width: size.width,
+      height: size.height,
+      attempts: result.attempts,
+      downscaled: base * result.scale < 1,
+      maxBytes: targetBytes,
+      ...(lossy ? { quality: result.quality } : {}),
+    };
+  } finally {
+    discard();
+  }
 };
 
 // Params arrive already parsed by the matching zod schema, so the casts below are sound.

@@ -21,7 +21,16 @@ import { registry } from "@/core/registry/registry";
 import type { Outcome, WorkflowEvent } from "@/lib/assistant";
 import { COLORS } from "@/core/language/lexicon";
 import { lex } from "@/core/language/tokens";
-import type { Context, Placed } from "@/core/language/interpret";
+import type { Context } from "@/core/language/interpret";
+import {
+  archiveVersion,
+  originalUpload,
+  RESULT_HISTORY_LIMIT,
+  restoreVersion,
+  WorkspaceBytes,
+  type Memory,
+  type Version,
+} from "./workspaceHistory";
 import { started, type Job } from "@/core/lifecycle";
 import type { Plan } from "@/core/plan";
 import type { Artifact } from "@/core/workflow";
@@ -84,6 +93,8 @@ export type Entry = DocItem & {
   aliases?: readonly string[];
   group?: string;
   made?: boolean;
+  /** Original input shared by all one-to-one results of this artifact. */
+  upload?: Entry;
 };
 export type Selection = {
   items: readonly Entry[];
@@ -91,23 +102,7 @@ export type Selection = {
   /** The person chose these files, so the others are left out on purpose. */
   manual?: boolean;
 };
-/** What follow-up instructions can refer back to. */
-type Memory = {
-  focus: readonly string[];
-  placed: readonly Placed[];
-  last?: Context["last"];
-  /** The files the last request started from, so a correction can start there again. */
-  base?: Entry[];
-  /** What that request left behind. A correction only applies while this is still the workspace. */
-  left?: string;
-};
 const blank: Memory = { focus: [], placed: [] };
-type Version = {
-  selection: Selection;
-  label: string;
-  memory: Memory;
-  stamp: number;
-};
 let sequence = 0;
 /** Orders edits across workspaces, so undo always takes back the latest one. */
 export const nextStamp = () => ++sequence;
@@ -312,7 +307,13 @@ export function HomeWorkspace({
     request.current = null;
     working(false);
   }, []);
-  useEffect(() => () => request.current?.abort(), []);
+  useEffect(
+    () => () => {
+      generation.current++;
+      request.current?.abort();
+    },
+    [],
+  );
   const cache = useRef(new Map<string, Map<string, ParamValues>>());
   const [settings, configure] = useState(() => new Map<string, ParamValues>());
   const { items, ids } = selection;
@@ -378,6 +379,8 @@ export function HomeWorkspace({
     let live = true;
     void (async () => {
       const completed: Entry[] = [];
+      const pool = new WorkspaceBytes();
+      for (const entry of items) pool.share(entry);
       let total = items.reduce((sum, i) => sum + (i.bytes?.length ?? 0), 0);
       for (const item of todo) {
         if (!live) return;
@@ -390,7 +393,7 @@ export function HomeWorkspace({
               }
             : await inspect(item);
         total += entry.bytes?.length ?? 0;
-        completed.push(entry);
+        completed.push(pool.share(entry));
       }
       if (live)
         select((s) => ({
@@ -434,17 +437,35 @@ export function HomeWorkspace({
     select(s);
     back();
   };
-  const travel = (undo: boolean) => {
+  const travel = async (undo: boolean) => {
     const stack = undo ? past : future;
-    const last = stack.at(-1);
-    if (!last && undo && fallbackUndo) return fallbackUndo();
-    if (!last)
+    const target = stack.at(-1);
+    if (!target && undo && fallbackUndo) return fallbackUndo();
+    if (!target)
       throw Error(undo ? "Nothing to undo yet." : "Nothing to redo yet.");
+    cancel();
+    const id = generation.current;
+    let last;
+    try {
+      last = await restoreVersion(
+        target,
+        [...items, ...(memory.base ?? [])],
+        () => id !== generation.current,
+      );
+    } catch {
+      if (id === generation.current)
+        report("Couldn’t restore that result. Your files are unchanged.");
+      return;
+    }
+    if (!last || id !== generation.current) return;
+    const current = archiveVersion({
+      selection,
+      memory,
+      label: last.label,
+      stamp: last.stamp,
+    });
     (undo ? history : redo)(stack.slice(0, -1));
-    (undo ? redo : history)((h) => [
-      ...h,
-      { selection, memory, label: last.label, stamp: last.stamp },
-    ]);
+    (undo ? redo : history)((h) => [...h, current]);
     know(last.memory);
     change(last.selection);
     track(undefined);
@@ -482,17 +503,13 @@ export function HomeWorkspace({
   }
   const continueWith = (files: File[], next?: OperationId, replaced = ids) => {
     if (!files.length) return;
-    history((h) =>
-      [
-        ...h,
-        {
-          selection,
-          memory,
-          label: tool || "Assistant",
-          stamp: nextStamp(),
-        },
-      ].slice(-12),
-    );
+    const previous = archiveVersion({
+      selection,
+      memory,
+      label: tool || "Assistant",
+      stamp: nextStamp(),
+    });
+    history((h) => [...h, previous].slice(-RESULT_HISTORY_LIMIT));
     redo([]);
     const before = items.filter((i) => replaced.includes(i.id));
     const made = entries(files).map((entry) => {
@@ -505,6 +522,7 @@ export function HomeWorkspace({
         ...(same
           ? {
               artifact: artifactId(same),
+              upload: originalUpload(same),
               aliases: [...(same.aliases ?? []), same.file.name],
             }
           : {}),
@@ -522,15 +540,8 @@ export function HomeWorkspace({
   /* ---------------------------------------------------------- instructions */
 
   const workspace = items.filter(usable);
-  // Match versions by artifact identity, even after a rename or reorder.
-  // A made entry without an earlier source is not an original.
-  const uploads = new Map<string, Entry>();
-  for (const version of past)
-    for (const item of version.selection.items)
-      if (!item.made && usable(item)) uploads.set(artifactId(item), item);
-  const originals = workspace.map(
-    (item) => uploads.get(artifactId(item)) ?? item,
-  );
+  // Keep generated-only entries marked as made for the language resolver.
+  const originals = workspace.map((item) => originalUpload(item) ?? item);
   const contextWith = (seen: ReadonlyMap<File, string | undefined>) => ({
     files: workspace.map((i) => describe(i, seen.get(i.file))),
     originals: originals.map((i) => describe(i, seen.get(i.file))),
@@ -594,6 +605,7 @@ export function HomeWorkspace({
           id: "home-" + ++sequence,
           file: result.file,
           artifact: id,
+          upload: originalUpload(old),
           made: true,
           ...(aliases ? { aliases } : {}),
           ...(group ? { group } : {}),
@@ -602,9 +614,13 @@ export function HomeWorkspace({
     });
     const fresh = next.filter((i) => !start.includes(i));
     if (!fresh.length) return;
-    history((h) =>
-      [...h, { selection, memory, label, stamp: nextStamp() }].slice(-12),
-    );
+    const previous = archiveVersion({
+      selection,
+      memory,
+      label,
+      stamp: nextStamp(),
+    });
+    history((h) => [...h, previous].slice(-RESULT_HISTORY_LIMIT));
     redo([]);
     const kinds = new Map(
       outcome.items.map((i) => [i.artifact.id, i.artifact.kind]),

@@ -13,6 +13,15 @@ import type { DocWorkerRequest, DocWorkerResponse } from "./docProtocol";
 
 /** Generous: large merges and target-size searches over photo PDFs can take minutes. */
 const TIMEOUT_MS = 10 * 60 * 1000;
+// A warm compression worker retains its last input as well as codec memory.
+const MAX_IDLE_INPUT = 16 * 1024 * 1024;
+function zipTrial() {
+  try {
+    return window.sessionStorage.getItem("filegpt.zipTrial") === "rust";
+  } catch {
+    return false;
+  }
+}
 
 let seq = 0;
 // Only completed compression jobs may share a worker. Cancelling a live
@@ -134,9 +143,15 @@ export function runDocJob(
         ),
       TIMEOUT_MS,
     );
-    const done = (r: ValidatedResult | JobFailure) => {
+    const done = (r: ValidatedResult | JobFailure, retire = false) => {
       clearTimeout(timer);
-      release(worker, reusable && !(r instanceof JobFailure));
+      release(
+        worker,
+        reusable &&
+          !retire &&
+          !(r instanceof JobFailure) &&
+          inputs.reduce((n, i) => n + i.bytes.byteLength, 0) <= MAX_IDLE_INPUT,
+      );
       settle = undefined;
       if (r instanceof JobFailure) reject(r);
       else resolve(r);
@@ -146,7 +161,7 @@ export function runDocJob(
       const m = e.data;
       if (m.id !== id) return;
       if (m.type === "progress") progress(m.fraction, m.message);
-      else if (m.type === "result") done(m.result);
+      else if (m.type === "result") done(m.result, m.retire);
       else if (m.type === "error") done(new JobFailure(m.error));
     };
     worker.onerror = (e) => {
@@ -161,29 +176,39 @@ export function runDocJob(
       );
     };
   });
-  // Inputs are copied (not transferred) so the originals stay usable for retry.
-  const payload = reusable
-    ? inputs.map((i) => ({ ...i, bytes: i.bytes.slice() }))
-    : inputs;
+  // Borrow all caller inputs. Transfer only fresh, independently allocated
+  // compression copies. Buffer.slice() can alias the original backing store.
   const req: DocWorkerRequest = {
     type: "run",
     id,
     op,
-    inputs: payload,
+    inputs,
     params,
   };
-  if (op === "archive-extract" && inputs[0]?.kind === "gz") {
-    try {
+  try {
+    if (op === "archive-extract" && inputs[0]?.kind === "gz") {
       req.gzipTrial =
         window.sessionStorage.getItem("filegpt.gzipTrial") === "rust";
-    } catch {
-      // Storage may be disabled. Leave the default engine selected.
+    } else if ((op === "archive-extract" && inputs[0]?.kind === "zip") ||
+      /^(pptx|docx|xlsx)-compress$/.test(op)) {
+      req.zipTrial = zipTrial();
+    } else if (op === "image-crop" || op === "image-rotate") {
+      req.imageTrial =
+        window.sessionStorage.getItem("filegpt.imageTrial") === "rust";
     }
+  } catch {
+    // Storage may be disabled. Leave the default engine selected.
   }
-  worker.postMessage(
-    req,
-    reusable ? payload.map((i) => i.bytes.buffer as ArrayBuffer) : [],
-  );
+  try {
+    if (reusable) {
+      const copies = inputs.map((i) => ({ ...i, bytes: new Uint8Array(i.bytes) }));
+      worker.postMessage({ ...req, inputs: copies }, copies.map((i) => i.bytes.buffer));
+    } else {
+      worker.postMessage(req);
+    }
+  } catch {
+    settle?.(new JobFailure(jobError("WORKER_UNAVAILABLE", "Could not send this document to the worker.")));
+  }
   return {
     promise,
     cancel: () => settle?.(new JobFailure(jobError("CANCELLED", "Cancelled."))),
@@ -209,10 +234,12 @@ export function measureLevels(
 ): { promise: Promise<void>; cancel(): void } {
   const id = ++seq;
   const worker = acquire(true);
-  let finish: ((err?: Error) => void) | undefined;
+  let finish: ((err?: Error, retire?: boolean) => void) | undefined;
   const promise = new Promise<void>((resolve, reject) => {
-    finish = (err) => {
-      release(worker, !err);
+    const timer = setTimeout(() => finish?.(new JobFailure(jobError("TIMEOUT", "Document estimation timed out."))), TIMEOUT_MS);
+    finish = (err, retire) => {
+      clearTimeout(timer);
+      release(worker, !err && !retire && input.bytes.byteLength <= MAX_IDLE_INPUT);
       finish = undefined;
       if (err) reject(err);
       else resolve();
@@ -221,7 +248,7 @@ export function measureLevels(
       const m = e.data;
       if (m.id !== id) return;
       if (m.type === "level") onLevel(m.index, m);
-      else if (m.type === "estimated") finish?.();
+      else if (m.type === "estimated") finish?.(undefined, m.retire);
       else if (m.type === "error") finish?.(new JobFailure(m.error));
     };
     worker.onerror = (e) => {
@@ -229,15 +256,20 @@ export function measureLevels(
       finish?.(new Error("The estimate worker stopped."));
     };
   });
-  const bytes = input.bytes.slice();
-  const req: DocWorkerRequest = {
-    type: "estimate",
-    id,
-    kind,
-    input: { ...input, bytes },
-    levels,
-  };
-  worker.postMessage(req, [bytes.buffer]);
+  try {
+    const bytes = new Uint8Array(input.bytes);
+    const req: DocWorkerRequest = {
+      type: "estimate",
+      zipTrial: kind !== "pdf" && zipTrial(),
+      id,
+      kind,
+      input: { ...input, bytes },
+      levels,
+    };
+    worker.postMessage(req, [bytes.buffer]);
+  } catch {
+    finish?.(new Error("Could not send this document for estimation."));
+  }
   return {
     promise,
     cancel: () => finish?.(new JobFailure(jobError("CANCELLED", "Cancelled."))),

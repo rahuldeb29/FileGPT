@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { hash } from "../../src/worker/rust-image.json";
 
 const path = "/rust/image-" + hash + ".wasm";
-async function open(page: Page, trial: string) {
+async function setup(page: Page, trial: string) {
   await page.addInitScript((engine) => {
     localStorage.setItem("forge.mode", "Instant");
     sessionStorage.setItem("filegpt.imageTrial", engine);
@@ -25,6 +25,9 @@ async function open(page: Page, trial: string) {
   }, trial);
   await page.goto("/");
   await page.waitForSelector("html[data-drop-ready]", { state: "attached" });
+}
+async function open(page: Page, trial: string) {
+  await setup(page, trial);
   const buffer = await sharp(
     Buffer.from(
       '<svg width="320" height="200"><rect x="80" y="20" width="160" height="160" fill="blue" opacity="0.5"/></svg>',
@@ -62,6 +65,43 @@ async function download(page: Page, format = "png") {
 }
 const engines = (page: Page) =>
   page.evaluate(() => (window as unknown as { events: string[] }).events);
+
+test("target compression reuses Rust pixels and enforces an actual byte limit", async ({
+  page,
+}) => {
+  await setup(page, "rust");
+  // A noisy JPEG cannot fit this target at its original dimensions.
+  const data = Buffer.alloc(800 * 600 * 3);
+  let seed = 723;
+  for (let i = 0; i < data.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    data[i] = seed >>> 24;
+  }
+  const buffer = await sharp(data, {
+    raw: { width: 800, height: 600, channels: 3 },
+  })
+    .jpeg({ quality: 92 })
+    .toBuffer();
+  await page
+    .getByTestId("file-input")
+    .setInputFiles({ name: "noise.jpg", mimeType: "image/jpeg", buffer });
+  await expect(page.getByTestId("file-dims")).toHaveText("800×600");
+  await ask(page, "Compress this image to under 24 KB");
+  const job = page.getByTestId("job");
+  await expect(job).toHaveAttribute("data-phase", "completed");
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    job.getByTestId("assistant-download").click(),
+  ]);
+  const bytes = await readFile(await file.path());
+  expect(bytes.length).toBeLessThanOrEqual(24 * 1024);
+  const decoded = await sharp(bytes)
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  expect(decoded.info.width).toBeLessThan(800);
+  expect(decoded.info.height).toBeGreaterThan(0);
+  expect(await engines(page)).toEqual(["rust"]);
+});
 test("lazy Rust resize verifies real pixels, asset headers and byte-exact undo", async ({
   page,
 }) => {

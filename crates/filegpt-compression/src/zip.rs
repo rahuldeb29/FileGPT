@@ -4,6 +4,8 @@ use super::{Error, MAX_INPUT, MAX_OUTPUT};
 use flate2::{Crc, Decompress, FlushDecompress, Status};
 use std::ops::Range;
 
+pub mod office;
+
 const BAD: Error = Error::Processing;
 
 fn word(bytes: &[u8], i: usize) -> Result<usize, Error> {

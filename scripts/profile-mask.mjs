@@ -38,6 +38,11 @@ try {
         (_, i) => (i % 347) / 346,
       );
       const times = { js: [], rust: [] };
+      const painting = { js: [], rust: [] };
+      const canvas = new OffscreenCanvas(320, 320);
+      const ctx = canvas.getContext("2d", {willReadFrequently:true});
+      const image = new ImageData(rgba,320,320);
+      const strands = new Float32Array(raw.length);
       for (let n = 0; n < 100; n++) {
         for (let j = 0; j < rgba.length; j++) rgba[j] = (j * 13 + n) & 255;
         raw[n] = n / 100;
@@ -57,6 +62,25 @@ try {
         for (let j = 0; j < 2; j++)
           if (!results[0][j].every((v, i) => v === results[1][j][i]))
             throw Error("Pixel mismatch");
+        // A second pass exercises the actual synchronous RGBA compositor.
+        // Include alternating one-pixel strands and translucent boundaries.
+        for (let i=0; i<strands.length; i++)
+          strands[i] = (i % 320 + n) % 7 === 0 ? 1 : ((i + n) % 251) / 251;
+        const edge = [1,1.5,2][n%3];
+        const frames = [];
+        for (const key of n%2 ? ["rust","js"] : ["js","rust"]) {
+          const start = performance.now();
+          if (key === "rust") {
+            rust.normalize(rgba);
+            rust.paint(strands,edge,ctx);
+          } else {
+            js.normalize(rgba);
+            js.paintMatte(image, strands, edge, ctx);
+          }
+          painting[key].push(performance.now()-start);
+          frames.push(ctx.getImageData(0,0,320,320).data);
+        }
+        if (!frames[0].every((v,i)=>v===frames[1][i])) throw Error("Canvas mismatch");
         if (instance.exports.memory.buffer.byteLength !== linear)
           throw Error("Growing heap");
       }
@@ -64,7 +88,8 @@ try {
         const warm = a.slice(1).sort((x, y) => x - y);
         return { first: a[0], median: warm[49], p95: warm[94] };
       };
-      return { setup, linear, js: stats(times.js), rust: stats(times.rust) };
+      return { setup, linear, js: stats(times.js), rust: stats(times.rust),
+        paintJs:stats(painting.js),paintRust:stats(painting.rust) };
     }),
   );
 } finally {
