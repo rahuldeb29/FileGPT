@@ -4,7 +4,11 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { gzipSync, brotliCompressSync } from "node:zlib";
 
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
-const crates = { image: "filegpt-wasm", compression: "filegpt-compression" };
+const crates = {
+  image: "filegpt-wasm",
+  compression: "filegpt-compression",
+  mask: "filegpt-mask",
+};
 if (process.argv.includes("--build")) {
   execFileSync(
     "cargo",
@@ -43,7 +47,17 @@ for (const [engine, crate] of Object.entries(crates)) {
     api.abi_version() !== 1 ||
     (engine === "image"
       ? api.preflight(3, 2, 2, 1) !== 0 || api.preflight(0, 1, 1, 1) === 0
-      : api.prepare(0xffffffff) === 0 || api.execute(2, 0, 6) === 0)
+      : engine === "mask"
+        ? !api.rgba_ptr() ||
+          !api.tensor_ptr() ||
+          api.matte(1) === 0 ||
+          api.matte_rgba(1) === 0 ||
+          api.prepare_rgb() !== 0
+        : api.prepare(0xffffffff) === 0 ||
+          api.execute(2, 0, 6) === 0 ||
+          api.zip_open() >= 0 ||
+          api.zip_extract(0) === 0 ||
+          api.output_len() !== 0)
   )
     throw Error("ABI mismatch for " + engine);
   console.log({

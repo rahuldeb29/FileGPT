@@ -1,6 +1,52 @@
 use filegpt_core::{Error, Size};
 use filegpt_image::{Crop, Filter, Pipeline, Plan};
 
+#[test]
+fn disposable_transparent_input_matches_borrowed_without_alpha_scratch() {
+    let src: Vec<u8> = (0..257 * 160 * 4).map(|n| (n * 13) as u8).collect();
+    for filter in [
+        Filter::Nearest,
+        Filter::Bilinear,
+        Filter::Bicubic,
+        Filter::Lanczos,
+    ] {
+        for turns in 0..4 {
+            let mut p = plan(257, 160);
+            p.filter = filter;
+            p.crop.x = 3;
+            p.crop.size.width -= 6;
+            p.target = Size {
+                width: 125,
+                height: 83,
+            };
+            p.turns = turns;
+            p.mirror = turns % 2 != 0;
+            p.matte = (turns > 1).then_some([71, 88, 3]);
+            let mut input = src.clone();
+            let mut owned = Pipeline::default();
+            let mut borrowed = Pipeline::default();
+            assert_eq!(
+                owned.process_owned(&mut input, p, &mut |_| Ok(())).unwrap(),
+                borrowed.process(&src, p, &mut |_| Ok(())).unwrap()
+            );
+            if !matches!(filter, Filter::Nearest) {
+                assert!(owned.retained() + src.len() <= borrowed.retained());
+                let mut disposable = src.clone();
+                assert_eq!(
+                    owned.process_owned(&mut disposable, p, &mut |v| {
+                        if v > 0 {
+                            Err(Error::Cancelled)
+                        } else {
+                            Ok(())
+                        }
+                    }),
+                    Err(Error::Cancelled)
+                );
+            }
+        }
+    }
+}
+
 fn plan(width: u32, height: u32) -> Plan {
     let source = Size { width, height };
     Plan {
@@ -91,5 +137,37 @@ fn invalid_crop_short_buffer_cancel_and_reuse() {
     assert_eq!(
         engine.process(&[123; 24], p, &mut |_| Ok(())).unwrap(),
         [123; 24]
+    );
+}
+
+#[test]
+fn exact_crop_and_turn_use_one_output_buffer_and_can_cancel_between_rows() {
+    let mut engine = Pipeline::default();
+    let mut p = plan(1000, 800);
+    p.crop = Crop {
+        x: 100,
+        y: 25,
+        size: Size {
+            width: 720,
+            height: 640,
+        },
+    };
+    p.target = p.crop.size;
+    p.turns = 1;
+    let mut input = vec![0; p.source.rgba_len().unwrap()];
+    let offset = 4 * (25 * 1000 + 100);
+    input[offset..offset + 4].copy_from_slice(&[37, 11, 5, 0]);
+    let result = engine.process(&input, p, &mut |_| Ok(())).unwrap();
+    assert_eq!(&result[4 * 639..4 * 640], &[37, 11, 5, 0]);
+    assert_eq!(engine.retained(), p.target.rgba_len().unwrap());
+    assert_eq!(
+        engine.process(&input, p, &mut |n| {
+            if n > 10 && n < 95 {
+                Err(Error::Cancelled)
+            } else {
+                Ok(())
+            }
+        }),
+        Err(Error::Cancelled)
     );
 }

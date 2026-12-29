@@ -8,6 +8,7 @@ import {
 import ts from "typescript";
 const dist = "node_modules/onnxruntime-web/dist/";
 const target = "public/mask-core/";
+const { hash } = JSON.parse(readFileSync("src/worker/rust-mask.json", "utf8"));
 mkdirSync(target, { recursive: true });
 for (const file of readdirSync(dist)) {
   if (
@@ -23,5 +24,5 @@ writeFileSync(
       target: ts.ScriptTarget.ES2022,
       module: ts.ModuleKind.ESNext,
     },
-  }).outputText,
+  }).outputText + '\nexport const maskAsset = "/rust/mask-' + hash + '.wasm";\n',
 );

@@ -9,6 +9,7 @@ import {
 } from "@/engines/types";
 import type { DocJob } from "./docClient";
 let cached: Worker | undefined;
+let expiry: ReturnType<typeof setTimeout> | undefined;
 let queue = Promise.resolve();
 export function cutoutJob(
   inputs: RunInput[],
@@ -35,6 +36,7 @@ export function cutoutJob(
   };
 }
 function start(inputs: RunInput[], raw: unknown, progress: Progress): DocJob {
+  clearTimeout(expiry);
   const worker = (cached ??= new Worker("/cutout.worker.js", {
     type: "module",
   }));
@@ -75,8 +77,8 @@ function start(inputs: RunInput[], raw: unknown, progress: Progress): DocJob {
       }
       if (!data.outputs)
         return fail(Error(data.error ?? "Segmentation failed."));
-      clean();
       try {
+        if (data.outputs.length !== inputs.length) throw Error("Incomplete cutout batch.");
         const outputs = uniqueNames(
           data.outputs.map((bytes, i) => ({
             bytes,
@@ -91,6 +93,14 @@ function start(inputs: RunInput[], raw: unknown, progress: Progress): DocJob {
           outputs,
           notes,
         });
+        if (cached !== worker) return;
+        clean();
+        expiry = setTimeout(() => {
+          if (cached === worker) {
+            worker.terminate();
+            cached = undefined;
+          }
+        }, 30000);
         resolve({
           outputs,
           notes,
@@ -105,10 +115,21 @@ function start(inputs: RunInput[], raw: unknown, progress: Progress): DocJob {
     };
     const settings = docOp("image-background")?.params.safeParse(raw);
     if (!settings?.success) return fail(Error("Check your image settings."));
-    worker.postMessage({
-      inputs: inputs.map((i) => i.bytes),
-      settings: settings.data,
-    });
+    let maskTrial = false;
+    try {
+      maskTrial = window.sessionStorage.getItem("filegpt.maskTrial") === "rust";
+    } catch {
+      // Storage may be disabled.
+    }
+    try {
+      worker.postMessage({
+        maskTrial,
+        inputs: inputs.map((i) => i.bytes),
+        settings: settings.data,
+      });
+    } catch (e) {
+      fail(e as Error);
+    }
   });
   return { promise, cancel: () => cancel() };
 }

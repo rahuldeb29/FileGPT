@@ -1,10 +1,12 @@
 #![deny(unsafe_code)]
 use filegpt_core::{Checkpoint, Error};
-use flate2::{read::*, Compression};
+// &[u8] already implements BufRead. Avoid buffering the compressed input again.
+use flate2::{bufread::*, Compression};
 use std::io::Read;
 
 pub const MAX_INPUT: usize = 16 * 1024 * 1024;
 pub const MAX_OUTPUT: usize = 32 * 1024 * 1024;
+pub mod zip;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Format {
@@ -62,6 +64,19 @@ pub fn process(
             )
         }
     };
+    // ISIZE only describes the final GZIP member and is untrusted. Use it
+    // solely as a capacity hint after decoding the first block, bounded by
+    // both the real output limit and eight times the actual input. Highly
+    // compressible and concatenated members may still grow incrementally.
+    let hint = if matches!((action, format), (Action::Decode, Format::Gzip)) {
+        input
+            .last_chunk::<4>()
+            .map(|bytes| u32::from_le_bytes(*bytes) as usize)
+            .filter(|&size| size <= limit && size <= input.len() * 8)
+            .unwrap_or_default()
+    } else {
+        0
+    };
     let mut block = [0; 32768];
     let result = (|| loop {
         progress((output.len() * 99 / limit) as u8)?;
@@ -72,7 +87,15 @@ pub fn process(
         if n > limit - output.len() {
             return Err(Error::Budget);
         }
-        output.try_reserve(n).map_err(|_| Error::Budget)?;
+        if output.is_empty() && hint >= n {
+            output.try_reserve_exact(hint).map_err(|_| Error::Budget)?;
+        } else if output.capacity() > limit / 2 && output.len() + n > output.capacity() {
+            output
+                .try_reserve_exact(limit - output.len())
+                .map_err(|_| Error::Budget)?;
+        } else {
+            output.try_reserve(n).map_err(|_| Error::Budget)?;
+        }
         output.extend_from_slice(&block[..n]);
     })();
     if result.is_err() {

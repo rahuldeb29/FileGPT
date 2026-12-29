@@ -2,6 +2,60 @@ use filegpt_compression::{process, Action, Format};
 use filegpt_core::Error;
 
 #[test]
+fn gzip_hint_preserves_multi_member_growth_and_cancellation() {
+    let input = vec![17; 257 * 1024 + 13];
+    let mut packed = Vec::new();
+    let mut output = Vec::new();
+    process(
+        &input,
+        Format::Gzip,
+        Action::Encode(0),
+        &mut packed,
+        &mut |_| Ok(()),
+    )
+    .unwrap();
+    process(
+        &packed,
+        Format::Gzip,
+        Action::Decode,
+        &mut output,
+        &mut |_| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(output, input);
+    assert!(output.capacity() < 300 * 1024);
+    packed.extend_from_within(..);
+    process(
+        &packed,
+        Format::Gzip,
+        Action::Decode,
+        &mut output,
+        &mut |_| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(output, input.repeat(2));
+    let mut steps = 0;
+    assert_eq!(
+        process(
+            &packed,
+            Format::Gzip,
+            Action::Decode,
+            &mut output,
+            &mut |_| {
+                steps += 1;
+                if steps > 2 {
+                    Err(Error::Cancelled)
+                } else {
+                    Ok(())
+                }
+            }
+        ),
+        Err(Error::Cancelled)
+    );
+    assert!(output.is_empty());
+}
+
+#[test]
 fn round_trip_all_formats_and_levels() {
     let mut packed = Vec::new();
     let mut plain = Vec::new();

@@ -30,7 +30,7 @@ fn pathological_aspect_ratio() {
 
 use fast_image_resize::{
     images::{Image, ImageRef},
-    FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
+    FilterType, MulDiv, PixelType, ResizeAlg, ResizeOptions, Resizer,
 };
 use filegpt_core::Checkpoint;
 
@@ -112,46 +112,111 @@ impl Pipeline {
         p: Plan,
         progress: Checkpoint<'_>,
     ) -> Result<&[u8], Error> {
+        self.run(input, p, progress, None)
+    }
+
+    /// Consume a disposable RGBA workspace. Its pixels may stay premultiplied
+    /// on success, cancellation or failure. Never pass an undo/history frame.
+    pub fn process_owned(
+        &mut self,
+        input: &mut [u8],
+        p: Plan,
+        progress: Checkpoint<'_>,
+    ) -> Result<&[u8], Error> {
         p.validate()?;
         if input.len() != p.source.rgba_len()? {
             return Err(Error::Buffer);
         }
-        progress(0)?;
+        let premultiply = p.target != p.crop.size
+            && !matches!(p.filter, Filter::Nearest)
+            && input.chunks_exact(4).any(|pixel| pixel[3] != 255);
+        if premultiply {
+            progress(0)?;
+            let mut src =
+                Image::from_slice_u8(p.source.width, p.source.height, input, PixelType::U8x4)
+                    .map_err(|_| Error::Buffer)?;
+            MulDiv::default()
+                .multiply_alpha_inplace(&mut src)
+                .map_err(|_| Error::Processing)?;
+        }
+        self.run(input, p, progress, Some(premultiply))
+    }
+
+    fn run(
+        &mut self,
+        input: &[u8],
+        p: Plan,
+        progress: Checkpoint<'_>,
+        owned_alpha: Option<bool>,
+    ) -> Result<&[u8], Error> {
+        p.validate()?;
+        if input.len() != p.source.rgba_len()? {
+            return Err(Error::Buffer);
+        }
+        let premultiplied = owned_alpha == Some(true);
+        progress(if premultiplied { 5 } else { 0 })?;
         let crop = p.crop;
         let (w, h) = (p.target.width, p.target.height);
         let n = p.target.rgba_len()?;
-        reserve(&mut self.scaled, n)?;
-        let src = ImageRef::new(p.source.width, p.source.height, input, PixelType::U8x4)
-            .map_err(|_| Error::Buffer)?;
-        let mut dst = Image::from_slice_u8(w, h, &mut self.scaled, PixelType::U8x4)
-            .map_err(|_| Error::Buffer)?;
-        let algorithm = match p.filter {
-            Filter::Nearest => ResizeAlg::Nearest,
-            Filter::Bilinear => ResizeAlg::Convolution(FilterType::Bilinear),
-            Filter::Bicubic => ResizeAlg::Convolution(FilterType::CatmullRom),
-            Filter::Lanczos => ResizeAlg::Convolution(FilterType::Lanczos3),
-        };
-        // Skip the full premultiplication scratch image only after proving
-        // every pixel is opaque. Never rely on a filename or declared MIME.
-        let alpha = input.chunks_exact(4).any(|pixel| pixel[3] != 255);
-        let options = ResizeOptions::new()
-            .use_alpha(alpha)
-            .resize_alg(algorithm)
-            .crop(
-                crop.x.into(),
-                crop.y.into(),
-                crop.size.width.into(),
-                crop.size.height.into(),
-            );
-        self.resizer
-            .resize(&src, &mut dst, &options)
-            .map_err(|_| Error::Processing)?;
-        progress(75)?;
-        let pixels = if p.turns == 0 && !p.mirror {
+        let exact = p.target == crop.size;
+        if !exact {
+            reserve(&mut self.scaled, n)?;
+            let src = ImageRef::new(p.source.width, p.source.height, input, PixelType::U8x4)
+                .map_err(|_| Error::Buffer)?;
+            let mut dst = Image::from_slice_u8(w, h, &mut self.scaled, PixelType::U8x4)
+                .map_err(|_| Error::Buffer)?;
+            let algorithm = match p.filter {
+                Filter::Nearest => ResizeAlg::Nearest,
+                Filter::Bilinear => ResizeAlg::Convolution(FilterType::Bilinear),
+                Filter::Bicubic => ResizeAlg::Convolution(FilterType::CatmullRom),
+                Filter::Lanczos => ResizeAlg::Convolution(FilterType::Lanczos3),
+            };
+            // Skip the full premultiplication scratch image only after proving
+            // every pixel is opaque. Never rely on a filename or declared MIME.
+            let alpha = owned_alpha.is_none() && input.chunks_exact(4).any(|pixel| pixel[3] != 255);
+            let options = ResizeOptions::new()
+                .use_alpha(alpha)
+                .resize_alg(algorithm)
+                .crop(
+                    crop.x.into(),
+                    crop.y.into(),
+                    crop.size.width.into(),
+                    crop.size.height.into(),
+                );
+            self.resizer
+                .resize(&src, &mut dst, &options)
+                .map_err(|_| Error::Processing)?;
+            if premultiplied {
+                MulDiv::default()
+                    .divide_alpha_inplace(&mut dst)
+                    .map_err(|_| Error::Processing)?;
+            }
+        }
+        progress(if exact { 5 } else { 75 })?;
+        let pixels = if !exact && p.turns == 0 && !p.mirror {
             &mut self.scaled
         } else {
+            // At 1:1 read directly from the source rectangle, avoiding an
+            // entire extra RGBA buffer and preserving transparent RGB.
+            let (source, stride, offset) = if exact {
+                (input, p.source.width, crop.y * p.source.width + crop.x)
+            } else {
+                (self.scaled.as_slice(), w, 0)
+            };
             reserve(&mut self.turned, n)?;
             for y in 0..h {
+                if y > 0 && y % 128 == 0 {
+                    let base = if exact { 5 } else { 75 };
+                    progress((base + y * (99 - base) / h) as u8)?;
+                }
+                let row = offset + y * stride;
+                if !p.mirror && p.turns == 0 {
+                    let from = (4 * row) as usize;
+                    let to = (4 * y * w) as usize;
+                    let bytes = (4 * w) as usize;
+                    self.turned[to..to + bytes].copy_from_slice(&source[from..from + bytes]);
+                    continue;
+                }
                 for x in 0..w {
                     let a = if p.mirror { w - 1 - x } else { x };
                     let index = match p.turns {
@@ -160,9 +225,9 @@ impl Pipeline {
                         2 => (h - 1 - y) * w + w - 1 - a,
                         _ => (w - 1 - a) * h + y,
                     };
-                    let from = ((y * w + x) * 4) as usize;
+                    let from = ((row + x) * 4) as usize;
                     let to = (index * 4) as usize;
-                    self.turned[to..to + 4].copy_from_slice(&self.scaled[from..from + 4]);
+                    self.turned[to..to + 4].copy_from_slice(&source[from..from + 4]);
                 }
             }
             &mut self.turned

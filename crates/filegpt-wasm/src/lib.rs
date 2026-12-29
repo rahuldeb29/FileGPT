@@ -116,7 +116,10 @@ pub extern "C" fn execute() -> u32 {
         let Some(plan) = s.pending.take() else {
             return Error::Plan as u32;
         };
-        match s.pipeline.process(&s.input, plan, &mut |_| Ok(())) {
+        match s
+            .pipeline
+            .process_owned(&mut s.input, plan, &mut |_| Ok(()))
+        {
             Ok(data) => {
                 s.output = data.as_ptr() as usize;
                 0
