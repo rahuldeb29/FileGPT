@@ -1,5 +1,90 @@
 # Tool status
 
+## Structure-aware processing · 29 December 2026
+
+Local branch `intelligent-workspace` continued from `4c7e218` and the
+recovered working tree. `5e8895f` contains the CSV changes. `a0e5ece`
+contains the engine and workspace changes. No release or push was made.
+See [benchmarks and research](docs/STRUCTURE.md), [worker selection](docs/RUST.md)
+and [remaining work](TASKS.md).
+
+- Rust 1.88.0 passed formatting, Clippy with warnings denied for native
+  and wasm32, and 30 workspace tests with the locked offline dependencies.
+  `npm run rust:build` rebuilt the modules and `npm run rust:check` verified
+  the five manifest hashes and ABI contracts.
+- Node 22.18.0 passed 1,020 tests across 41 files with
+  `node node_modules/vitest/vitest.mjs run --maxWorkers=1`. A subsequent
+  seven-file run passed 43 tests against the final image and structure
+  binaries. These 43 are included in the suite count. The initial
+  `npm test` attempt picked up a parent Node 22.2.0 shim that lacks
+  `process.getBuiltinModule` for PDF.js. The run also exposed CSV issues.
+  After the CSV fixes the direct Node command avoided the shim and reduced
+  timing contention. No parent installation was modified.
+- TypeScript, ESLint and `npm run build` passed. The production build
+  generated 83 pages. The last thumbnail change also passed a separate
+  ESLint run. `node --import tsx scripts/test-mcp.ts` passed stdio and
+  loopback HTTP checks.
+- 41 distinct production Chromium cases passed across focused runs.
+  The tests cover 20 Rust worker cases, five attachment cases, four
+  structure cases, two history cases, three live workflows, five organizer
+  cases and two PDF pipeline cases. The earlier full browser run belongs
+  to the prior tree. Other browser engines were not tested in this pass.
+- The first Excel test waited for a download when the original workbook
+  was already optimal. Separate tests now verify that outcome and every
+  part of an actual compressed workbook. The first playback run lost an
+  edited thumbnail when scrolling. The final seven-case run passed after
+  bounding retention to two placement thumbnails, including the unchanged
+  playback regression, mobile retry, fitted pages, receipt text and pixels,
+  PNG selection and both 60-page preview sizes.
+
+## Recovery from 0664cc3
+
+The prior working tree contained three valid WASM manifests. All three
+rebuilt and passed ABI checks. The first native run passed 18 tests and
+both Clippy targets. Rustfmt identified layout changes in two compression
+tests, now formatted. Four worker contract suites passed 20 tests.
+Browser acceptance is recorded separately in [the worker guide](docs/RUST.md).
+
+## Phase 4 local verification · 27–28 December 2026
+
+Both Rust workers are opt-in. See the [reference inventory](docs/ENGINE_INVENTORY.md),
+[worker contracts](docs/RUST.md), [timings](docs/RUST_BENCHMARKS.md),
+[memory measurements](docs/RUST_MEMORY.md) and [remaining work](TASKS.md).
+There is no additional production command or deployment.
+
+- Native Rust passed 12 tests, formatting and Clippy. Clippy also passed
+  for the wasm32 entry points. The release modules passed digest, ABI,
+  invalid-input and interoperability checks. Mutation loops cover 1,000
+  invalid image plans, truncated streams and damaged GZIP members.
+  These are deterministic tests, with sustained coverage-guided fuzzing
+  still outstanding.
+- Vitest passed all 909 tests in 29 files on the host. The sandbox hit
+  the five-second timeout on the existing nested PDF Flate fixture.
+  Unchanged on the host, that case passed in 692 ms in isolation and
+  passed again in the full run. TypeScript and ESLint passed.
+- The full Chromium pass on the image build had 223 passes, one
+  environment-dependent skip and one timeout. The failing single-PDF test
+  targeted the live composition download. It now uses the actual assistant
+  download and checks the same ordered page widths after both removals
+  and undo. All four tests in that file passed on repeat.
+- The integrated build generated 83 static pages. Eleven focused Chromium
+  cases passed, including lazy loading, MIME and cache headers, image
+  fallback and cancellation, independent pixel and alpha checks, undo,
+  multi-member GZIP output and rejection of a bad CRC. Three more TAR.GZ
+  cases downloaded the correct named text file with the default decoder,
+  the Rust decoder and a blocked WASM request. This is narrower than a
+  fresh complete browser run.
+- MCP stdio and HTTP checks passed during the image integration. The
+  language evaluation ran 22 sets. The frozen holdout retained 1,040
+  exact plans out of 1,376, with 16 incorrect Ready outcomes, 1.521 ms
+  median and 5.537 ms P95. No language-model or prompt changes.
+- OSV returned no matches for the 17 locked external Rust package
+  versions at check time. The existing production npm audit reported two
+  high entries through [unzipper](https://github.com/advisories/GHSA-2756-j7rr-9464)
+  and ExcelJS, one moderate [uuid](https://github.com/advisories/GHSA-w5hq-g745-h8pq)
+  and one low [Hono](https://github.com/advisories/GHSA-fchq-xxfc-3c5m).
+  No npm dependency was changed. Audit results are point-in-time checks.
+
 ## Processing verification, 27 December 2026
 
 - [Production browser checks](docs/PERFORMANCE.md) cover WebP, image batches,
