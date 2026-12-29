@@ -6,22 +6,27 @@
  *   - PNG media are optimised losslessly (OxiPNG), or downscaled when a pixel cap applies;
  *     transparency is kept;
  *   - byte-identical media are stored once and every relationship is pointed at that copy;
- *   - XML parts are deflated at level 9.
+ *   - XML parts are deflated at level 9 or kept compressed by the ZIP trial.
  * Text, shapes, charts, tables, formulas, masters, layouts, themes and notes are untouched.
  * Each media part keeps its name and format, so no relationship or content type changes
  * except for removed duplicates. Slides and pages are never flattened into pictures.
  */
 import { JobFailure, jobError } from "@/core/contracts/job";
 import { inParallel } from "./parallel";
+import { mediaFingerprint, sameBytes } from "./mediaBytes";
 import { formatBytes } from "@/core/limits";
 import {
+  contentTypeOf,
+  decodeXml,
+  encodeXml,
+  getXml,
   readContentTypes,
   readPkg,
-  readRels,
   relativeTarget,
+  relsPathFor,
   resolveTarget,
+  setXml,
   writePkg,
-  writeRels,
   type Pkg,
 } from "./ooxml";
 import {
@@ -39,10 +44,18 @@ import {
 
 export type OfficeKind = "pptx" | "docx" | "xlsx";
 
+/** The compression job may only replace or remove these existing parts.
+ * The session owns all other parts, including unmodified document XML. */
+export interface OfficePackage {
+  readonly parts: ReadonlyMap<string, Uint8Array>;
+  write(parts: Pkg): Uint8Array;
+}
+
 /** Picture bytes being encoded at the same time. Keeps memory in check on photo-heavy files. */
 const BYTES_AT_ONCE = 12_000_000;
 
 export interface OfficeImageCodec {
+  openOfficeZip?(bytes: Uint8Array): Promise<OfficePackage | Record<string, Uint8Array> | undefined>;
   /** Pictures the codec can encode at the same time. */
   readonly parallel?: number;
   recodeJpeg(
@@ -75,20 +88,44 @@ const isJpeg = (b: Uint8Array) => b[0] === 0xff && b[1] === 0xd8;
 const isPng = (b: Uint8Array) =>
   b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
 
-function hashBytes(b: Uint8Array): string {
-  // FNV-1a plus the length: only finds candidates, which are then compared byte for byte.
-  let h = 0x811c9dc5;
-  for (let i = 0; i < b.length; i++) {
-    h ^= b[i]!;
-    h = Math.imul(h, 0x01000193);
+// Length is free and usually unique. Hash only equal-length candidates,
+// then require byte equality. Keep all part names until relationship repair.
+function mediaGroups(pkg: Pkg, dir: string) {
+  const bySize = new Map<number, string[]>();
+  for (const [name, bytes] of pkg) {
+    if (!name.startsWith(dir) || name.endsWith(".rels")) continue;
+    const bucket = bySize.get(bytes.length);
+    if (bucket) bucket.push(name);
+    else bySize.set(bytes.length, [name]);
   }
-  return `${b.length}:${(h >>> 0).toString(16)}`;
-}
-
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
+  const groups: string[][] = [];
+  for (const names of bySize.values()) {
+    if (names.length === 1) {
+      groups.push(names);
+      continue;
+    }
+    const byHash = new Map<string, string[][]>();
+    for (const name of names) {
+      const bytes = pkg.get(name)!;
+      const hash = mediaFingerprint(bytes);
+      const candidates = byHash.get(hash) ?? [];
+      const match = candidates.find((group) =>
+        sameBytes(pkg.get(group[0]!)!, bytes),
+      );
+      if (match) {
+        match.push(name);
+        // Keep one immutable source buffer even when distinct part names are required.
+        pkg.set(name, pkg.get(match[0]!)!);
+      }
+      else {
+        const group = [name];
+        candidates.push(group);
+        byHash.set(hash, candidates);
+        groups.push(group);
+      }
+    }
+  }
+  return groups;
 }
 
 /** Source part of a .rels file: ppt/slides/_rels/slide1.xml.rels → ppt/slides/slide1.xml. */
@@ -99,37 +136,55 @@ function sourceOfRels(relsPath: string): string | null {
 }
 
 /** Stores byte-identical media once. Returns how many duplicate parts were removed. */
-function dedupeMedia(pkg: Pkg, dir: string): number {
+function dedupeMedia(pkg: Pkg, groups: string[][]): number {
+  if (!groups.some((names) => names.length > 1)) return 0;
   const ct = readContentTypes(pkg);
-  const byHash = new Map<string, string[]>();
-  for (const [name, bytes] of pkg) {
-    if (!name.startsWith(dir) || ct.overrides.has(name)) continue;
-    const h = hashBytes(bytes);
-    byHash.set(h, [...(byHash.get(h) ?? []), name]);
+  // The shared content-type reader only recognizes plain double-quoted
+  // overrides. Any explicit PartName must survive, including prefixed
+  // elements, single quotes and numeric entities.
+  const protectedParts = new Set<string>();
+  const types = getXml(pkg, "[Content_Types].xml") ?? "";
+  for (const match of types.matchAll(/\sPartName\s*=\s*(["'])(.*?)\1/g)) {
+    protectedParts.add(decodeXml(match[2]!).replace(/^\//, "").toLowerCase());
   }
   const replace = new Map<string, string>();
-  for (const names of byHash.values()) {
+  for (const names of groups) {
     if (names.length < 2) continue;
-    const keep = names[0]!;
-    for (const other of names.slice(1))
-      if (sameBytes(pkg.get(keep)!, pkg.get(other)!)) replace.set(other, keep);
+    const keep = new Map<string, string>();
+    for (const name of names) {
+      const type = contentTypeOf(ct, name);
+      if (!type || protectedParts.has(name.toLowerCase()) || pkg.has(relsPathFor(name))) continue;
+      const first = keep.get(type);
+      if (first) replace.set(name, first);
+      else keep.set(type, name);
+    }
   }
   if (replace.size === 0) return 0;
+  const edits = new Map<string, string>();
   for (const relsPath of [...pkg.keys()]) {
     if (!relsPath.endsWith(".rels")) continue;
-    const source = sourceOfRels(relsPath);
-    if (!source) continue; // the package root never points at media
-    const rels = readRels(pkg, source);
-    let changed = false;
-    const next = rels.map((r) => {
-      if (r.external) return r;
-      const to = replace.get(resolveTarget(source, r.target));
-      if (!to) return r;
-      changed = true;
-      return { ...r, target: relativeTarget(source, to) };
+    const source = relsPath === "_rels/.rels" ? "" : sourceOfRels(relsPath);
+    if (source === null) continue;
+    // Only rewrite the internal target. Re-serializing all relationships can
+    // double-escape an unrelated hyperlink or discard producer attributes.
+    const xml = getXml(pkg, relsPath)!;
+    // This writer emits UTF-8. A UTF-16 relationship could still point at
+    // a removed part. Commit no edits until every relationship is readable.
+    if (xml.includes("\0") || xml.includes("\uFFFD")) return 0;
+    const next = xml.replace(/<(?:[\w.-]+:)?Relationship\b[^>]*>/g, (tag) => {
+      if (/\sTargetMode\s*=\s*["']External["']/.test(tag)) return tag;
+      return tag.replace(/(\sTarget\s*=\s*)(["'])(.*?)\2/, (attr, prefix, quote, target: string) => {
+        const to = replace.get(resolveTarget(source, target));
+        if (!to) return attr;
+        const decoded = decodeXml(target);
+        const fragment = decoded.indexOf("#");
+        const path = relativeTarget(source, to) + (fragment < 0 ? "" : decoded.slice(fragment));
+        return prefix + quote + encodeXml(path).replace(/'/g, "&apos;") + quote;
+      });
     });
-    if (changed) writeRels(pkg, source, next);
+    if (next !== xml) edits.set(relsPath, next);
   }
+  for (const [path, xml] of edits) setXml(pkg, path, xml);
   for (const dup of replace.keys()) pkg.delete(dup);
   return replace.size;
 }
@@ -144,13 +199,27 @@ export interface OfficeCompressStats {
   readonly level: CompressLevel;
 }
 
-/** Estimates and the compression after them unpack the same file, so its parts are kept with it. */
-const packages = new WeakMap<Uint8Array, Pkg>();
-function unpacked(input: EngineInput): Pkg {
-  let pkg = packages.get(input.bytes);
-  if (!pkg) packages.set(input.bytes, (pkg = readPkg(input.bytes, input.name)));
-  return pkg;
+/** Share only the prepared source. Each estimate or compression pass owns
+ * its map and applies its own codec, quality and resolution to each group. */
+async function prepare(input: EngineInput, kind: OfficeKind, open?: OfficeImageCodec["openOfficeZip"]) {
+  const entries = await open?.(input.bytes);
+  const session = entries?.parts instanceof Map ? entries as OfficePackage : undefined;
+  const pkg: Pkg = session ? new Map(session.parts) :
+    entries ? new Map(Object.entries(entries)) : readPkg(input.bytes, input.name);
+  const groups = mediaGroups(pkg, MEDIA_DIR[kind]);
+  const deduped = dedupeMedia(pkg, groups);
+  const media = groups.map((names) => ({
+    parts: names.filter((name) => pkg.has(name)),
+    count: names.length,
+  }));
+  return { pkg, media, deduped, session };
 }
+type Prepared = Awaited<ReturnType<typeof prepare>>;
+const packages = new WeakMap<Uint8Array, {
+  kind: OfficeKind;
+  open: OfficeImageCodec["openOfficeZip"];
+  ready: Promise<Prepared>;
+}>();
 
 /** One compression pass at a fixed level. */
 export async function compressOfficeOnce(
@@ -160,28 +229,39 @@ export async function compressOfficeOnce(
   codec: OfficeImageCodec,
   done?: (share: number) => void,
 ): Promise<OfficeCompressStats> {
-  const pkg = new Map(unpacked(input));
-  const dir = MEDIA_DIR[kind];
+  const open = codec.openOfficeZip;
+  let pending = packages.get(input.bytes);
+  if (pending?.kind !== kind || pending.open !== open) {
+    pending = { kind, open, ready: prepare(input, kind, open) };
+    packages.set(input.bytes, pending);
+  }
+  const source = await pending.ready.catch((error) => {
+    if (packages.get(input.bytes) === pending) packages.delete(input.bytes);
+    throw error;
+  });
+  const { media, deduped, session } = source;
+  const pkg = new Map(source.pkg);
   let images = 0;
   let recoded = 0;
   let resized = 0;
-  const media = [...pkg].filter(([name]) => name.startsWith(dir));
-  const encodeOne = async ([name, bytes]: [string, Uint8Array]) => {
+  const encodeOne = async ({ parts, count }: Prepared["media"][number]) => {
+    const bytes = pkg.get(parts[0]!)!;
     let out: { bytes: Uint8Array; width?: number; height?: number } | null =
       null;
     if (isJpeg(bytes)) {
-      images++;
+      images += count;
       if (level.quality === null) return; // lossless: JPEG data is never re-encoded
       out = await codec.recodeJpeg(bytes, level.quality, level.maxDim);
     } else if (isPng(bytes)) {
-      images++;
+      images += count;
       out = await codec.optimisePng(bytes, level.maxDim);
     } else return; // EMF, WMF, GIF, TIFF, SVG, video and audio are copied as they are
     // Keep the original unless the new bytes are meaningfully smaller.
     if (out && out.bytes.length < bytes.length * 0.97) {
-      pkg.set(name, out.bytes);
-      recoded++;
-      if (Math.max(out.width ?? 0, out.height ?? 0) === level.maxDim) resized++;
+      for (const name of parts) pkg.set(name, out.bytes);
+      recoded += count;
+      if (Math.max(out.width ?? 0, out.height ?? 0) === level.maxDim)
+        resized += count;
     }
   };
   let finished = 0;
@@ -190,16 +270,15 @@ export async function compressOfficeOnce(
     {
       limit: codec.parallel ?? 1,
       capacity: BYTES_AT_ONCE,
-      weight: ([, bytes]) => bytes.length,
+      weight: ({ parts }) => pkg.get(parts[0]!)!.length,
     },
     async (item) => {
       await encodeOne(item);
       done?.(++finished / media.length);
     },
   );
-  const deduped = dedupeMedia(pkg, dir);
   return {
-    bytes: writePkg(pkg, { level: 9 }),
+    bytes: session ? session.write(pkg) : writePkg(pkg, { level: 9 }),
     images,
     recoded,
     resized,

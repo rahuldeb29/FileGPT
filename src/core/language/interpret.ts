@@ -25,11 +25,11 @@ import {
   type Task,
 } from "../workflow";
 import { arrange } from "../organizer/arrange";
-import { COLORS, NOUNS } from "./lexicon";
+import { COLORS, FORMATS, NOUNS } from "./lexicon";
 import { parse, Unsupported, type Frame, type Spot } from "./parse";
 import { revise, type Last } from "./revise";
 import { Trouble, type Noun, type Pages, type Range } from "./reader";
-import { lex, stemOf } from "./tokens";
+import { lex, stemOf, type AttachmentMention } from "./tokens";
 
 /** A picture that an earlier instruction put into the document. */
 export interface Placed {
@@ -42,6 +42,10 @@ export interface Placed {
 }
 export interface Context {
   readonly files: readonly Artifact[];
+  readonly mentions?: readonly AttachmentMention[];
+  readonly originals?: readonly Artifact[];
+  /** Only for the context-free syntax checker used before upload. */
+  readonly syntaxOnly?: boolean;
   /** What the person is looking at or just produced. "It" and "the result" mean these. */
   readonly focus?: readonly string[];
   readonly placed?: readonly Placed[];
@@ -68,6 +72,7 @@ export type Reading =
       plan: Plan;
       /** A correction: the plan replaces the last one and starts from these files. */
       over?: readonly Artifact[];
+      sourceVersion?: "previous" | "original";
       /** The workspace as it should look afterwards. */
       next: Context;
       notes: string[];
@@ -92,10 +97,31 @@ export function interpret(text: string, context: Context): Reading {
   try {
     if (text.length > MAX_INSTRUCTION)
       throw new Trouble("Split this request into shorter steps.");
-    const lexed = lex(text, context.files);
+    const lexed = lex(text, context.files, context.mentions, context.answers);
+    if (lexed.invalidNumber)
+      throw new Trouble(
+        "Use positive numbers for sizes, dimensions and page numbers.",
+      );
+    if (lexed.stale)
+      throw new Trouble(
+        "That attachment was removed or its mention changed. Select it again with @.",
+      );
+    if (lexed.ambiguous) {
+      const { name, indices, start } = lexed.ambiguous;
+      throw new Ask(
+        `Which copy of “${name}” should I use?`,
+        "mention:" + start,
+        indices.map((i) => ({
+          label: `${context.files[i]!.name} (file ${i + 1})`,
+          value: context.files[i]!.id,
+        })),
+      );
+    }
     if (!lexed.words.length)
       throw new Trouble("Say what you would like to do.");
-    const correction = corrected(text, lexed.words, context);
+    const correction = context.mentions?.length
+      ? null
+      : corrected(text, lexed.words, context);
     if (correction) return correction;
     const vocabulary = new Set(
       context.files.flatMap((f) =>
@@ -109,7 +135,63 @@ export function interpret(text: string, context: Context): Reading {
           .flatMap((w) => [w, singularize(w)]),
       ),
     );
-    return new World(context, text).run(parse(lexed, vocabulary));
+    const frames = parse(lexed, vocabulary);
+    const subjects = frames.flatMap((f) =>
+      "things" in f ? (f.things ?? []) : [],
+    );
+    if (subjects.some((n) => n.previous || n.original)) {
+      const original = subjects.some((n) => n.original);
+      const last = context.last;
+      const earlier =
+        original && context.originals
+          ? context.originals
+          : last?.revisable
+            ? last.files
+            : undefined;
+      if (earlier && (last || context.files.some((f) => f.made))) {
+        if (
+          subjects.some((n) => (original ? n.previous : n.original)) ||
+          lexed.words.some((w) => w.startsWith("file:"))
+        )
+          throw new Trouble(
+            "Choose one version at a time. Use the original or the current attachment.",
+          );
+        const currentIds = context.focus?.filter((id) =>
+          earlier.some((f) => f.id === id),
+        );
+        const prior = {
+          files: earlier,
+          focus: currentIds?.length ? currentIds : last?.focus,
+          answers: context.answers,
+        };
+        const reading = new World(prior, text).run(frames);
+        if (reading.status === "ready") {
+          const ids = reading.plan[0]?.on;
+          if (
+            original &&
+            earlier.some((a) => a.made && (!ids || ids.includes(a.id)))
+          )
+            throw new Trouble(
+              "The original is no longer available. Attach the original file to continue.",
+            );
+          return {
+            ...reading,
+            over: earlier,
+            sourceVersion: original ? "original" : "previous",
+          };
+        }
+        return reading;
+      }
+      if (!original || last || context.files.some((a) => a.made))
+        throw new Trouble(
+          "That earlier version is unavailable. Attach the version you want to use.",
+        );
+    }
+    return new World(
+      context,
+      text,
+      lexed.words.some((w) => w.startsWith("file:")),
+    ).run(frames);
   } catch (e) {
     if (e instanceof Ask)
       return {
@@ -130,7 +212,6 @@ const DOCS: readonly UKind[] = ["pdf", "pptx"];
 const OFFICE: readonly UKind[] = ["pdf", "pptx", "docx", "xlsx"];
 const picture = (a: Artifact) => isImageFormat(a.kind);
 const ACTS = (f: Frame) => !["pin", "note", "quality"].includes(f.do);
-const round = (n: number) => Math.max(0.1, Math.round(n * 10) / 10);
 const list = (names: string[]) =>
   names.length < 2
     ? (names[0] ?? "")
@@ -173,6 +254,7 @@ function corrected(
   if (!last) return null;
   const before: Context = {
     files: last.files,
+    originals: context.originals,
     focus: last.focus,
     placed: last.placed,
   };
@@ -223,6 +305,7 @@ class World {
   /** Conversions said side by side: "the JPG to PNG and the PNGs to WebP". */
   private parallel = false;
   private quality: "light" | "lossless" | "strong" | null = null;
+  private preserveResolution = false;
   /** The stage being built, so steps that run together are simulated together. */
   private stage: {
     files: Artifact[];
@@ -239,6 +322,7 @@ class World {
   constructor(
     private readonly context: Context,
     private readonly text: string,
+    private readonly namedSource = false,
   ) {
     this.files = [...context.files];
     this.knows = context.files.length > 0 && !context.combined;
@@ -247,6 +331,18 @@ class World {
   }
 
   run(frames: Frame[]): Reading {
+    this.preserveResolution = frames.some(
+      (f) => f.do === "quality" && f.preserveResolution,
+    );
+    if (
+      this.preserveResolution &&
+      frames.some(
+        (f) => f.do === "resize" || f.do === "crop" || f.do === "half",
+      )
+    )
+      throw new Trouble(
+        "Changing the dimensions conflicts with keeping the original resolution. Which should I do?",
+      );
     for (const f of frames) {
       if (f.do === "quality") this.quality = f.level as "light";
       if (f.do === "note" && f.text) {
@@ -330,6 +426,7 @@ class World {
       notes: [...new Set(this.notes)],
       next: {
         files: this.files,
+        originals: this.context.originals ?? this.context.files,
         focus: this.current.length ? this.current : this.context.focus,
         placed: this.placed,
         last: {
@@ -360,7 +457,7 @@ class World {
   private emit(step: Step, on?: readonly Artifact[]) {
     const all = this.files.length;
     const full: Step =
-      this.knows && on && (on.length !== all || all > 1)
+      this.knows && on && (this.namedSource || on.length !== all || all > 1)
         ? { ...step, on: on.map((a) => a.id) }
         : step;
     this.plan.push(full);
@@ -460,17 +557,6 @@ class World {
         "file:" + noun.raw,
         this.files.slice(0, 8).map((a) => ({ label: a.name, value: a.id })),
       );
-    if (noun.files.length)
-      return this.mention(
-        noun.files.map((i) => {
-          const hit = this.live(this.context.files[i]!.id);
-          if (!hit)
-            throw new Trouble(
-              `“${this.context.files[i]!.name}” was already used by an earlier step.`,
-            );
-          return hit;
-        }),
-      );
     const subtract = (found: Artifact[]) => {
       if (!noun.except.length) return found;
       const skip = new Set(
@@ -485,17 +571,36 @@ class World {
         throw new Trouble("Nothing is left after those exceptions.");
       return rest;
     };
+    if (noun.files.length)
+      return this.mention(
+        subtract(
+          noun.files.map((i) => {
+            const file = this.context.files[i]!;
+            const hit = this.live(file.id);
+            if (!hit)
+              throw new Trouble(
+                `“${file.name}” was already used by an earlier step.`,
+              );
+            const kinds = noun.base && NOUNS[noun.base];
+            if (kinds && kinds.length && !kinds.includes(hit.kind))
+              throw new Trouble(
+                `“${file.name}” is a ${formatName(hit.kind)} file. Which ${noun.base} did you mean?`,
+              );
+            return hit;
+          }),
+        ),
+      );
     const focus = this.focus();
     if (noun.pronoun) {
       if (noun.pronoun === "one" && !noun.all) {
         const usable = accept ? focus.filter(accept) : focus;
         if (usable.length === 1 || (usable.length > 1 && this.current.length))
-          return usable;
+          return subtract(usable);
         const all = this.files.filter(
           (a) => !this.excluded.has(a.id) && (!accept || accept(a)),
         );
         const main = this.main(usable.length ? usable : all);
-        if (main.length === 1) return main;
+        if (main.length === 1) return subtract(main);
         if (!main.length) throw new Trouble(this.nothing(noun, accept));
         this.question(noun, main);
       }
@@ -523,7 +628,11 @@ class World {
     }
     if (noun.result) {
       const made = (
-        focus.length ? focus : this.files.filter((f) => f.made)
+        focus.some((f) => f.made)
+          ? focus.filter((f) => f.made)
+          : this.files.some((f) => f.made)
+            ? this.files.filter((f) => f.made)
+            : focus
       ).filter(ofKind);
       if (made.length) return subtract(made);
       // "the final PDF" before anything was produced is simply the PDF.
@@ -639,7 +748,9 @@ class World {
         );
       return this.mention([found[i]!]);
     }
-    if (noun.except.length) return subtract(found);
+    if (noun.except.length)
+      return subtract(found.filter((a) => !this.excluded.has(a.id)));
+    if (noun.count) found = found.filter((a) => !this.excluded.has(a.id));
     if (noun.count && noun.count !== found.length) {
       if (found.length < noun.count)
         throw new Trouble(
@@ -667,7 +778,9 @@ class World {
       return usable.length ? usable : group;
     }
     if (found.length === 1) return this.mention(found);
-    const near = found.filter((a) => focus.some((f) => f.id === a.id));
+    const near = found.filter(
+      (a) => focus.some((f) => f.id === a.id) && (!accept || accept(a)),
+    );
     if (near.length === 1) return this.mention(near);
     const open = found.filter((a) => !this.excluded.has(a.id));
     if (open.length === 1) return this.mention(open);
@@ -1878,7 +1991,8 @@ class World {
   private compress(f: Extract<Frame, { do: "compress" }>) {
     const step = (kb?: number): Step => ({
       op: "compress",
-      ...(kb ? { targetKB: round(kb) === 0.1 ? kb : kb } : {}),
+      ...(kb ? { targetKB: kb } : {}),
+      ...(this.preserveResolution ? { preserveResolution: true as const } : {}),
       ...(f.level && !kb ? { level: f.level } : {}),
     });
     if (f.kb !== undefined && f.kb > 512000)
@@ -1893,6 +2007,10 @@ class World {
       OFFICE.includes(a.kind) ||
       /^(?:mp4|mov|webm|mkv|avi|mp3|wav|flac|m4a|ogg|aac)$/.test(a.kind);
     let files = this.subject(f.things, can, "compressed");
+    if (this.preserveResolution && files.some((a) => !picture(a)))
+      throw new Unsupported(
+        "I can preserve resolution when compressing images. I can’t guarantee it for these other file types.",
+      );
     if (!f.things.length && !this.current.length && !this.context.focus?.length)
       files = this.main(files);
     if (f.ratio) {
@@ -1903,7 +2021,8 @@ class World {
       }
       return;
     }
-    if (!f.kb && !f.level && this.harder(files)) return;
+    if (!this.preserveResolution && !f.kb && !f.level && this.harder(files))
+      return;
     this.emit(step(f.kb), files);
   }
   /** "Make it smaller" after a size limit was met: about a third less than that. */
@@ -1968,7 +2087,16 @@ class World {
       throw new Trouble(
         "How large should it be? Give a width in pixels, such as “1600 px wide”.",
       );
-    return this.compress({ ...f, do: "compress" } as never);
+    if (
+      f.ambiguousSize &&
+      !this.lastWasCompression() &&
+      !this.preserveResolution &&
+      this.subject(f.things, () => true, "made smaller").every(picture)
+    )
+      throw new Trouble(
+        "Do you want a smaller file in KB or smaller dimensions in pixels?",
+      );
+    return this.compress({ ...f, do: "compress" });
   }
   private lastWasCompression() {
     return this.context.last?.plan.at(-1)?.op === "compress";
@@ -2100,7 +2228,29 @@ class World {
   }
 
   private convert(f: Extract<Frame, { do: "convert" }>) {
-    let format: string = f.format;
+    let format: string | undefined = f.format;
+    if (!format) {
+      const inputs = this.subject(f.things, () => true, "converted");
+      const slot = "format:" + this.plan.length;
+      const formats = [...new Set(Object.values(FORMATS))].filter(
+        (target) =>
+          inputs.length &&
+          inputs.every((a) => a.kind !== target && converter(a.kind, target)),
+      );
+      const answer = this.context.answers?.[slot];
+      format = formats.find((target) => target === answer);
+      if (!format) {
+        if (inputs.length && !formats.length)
+          throw new Unsupported(
+            "These files have no shared conversion format. Select one file to see its available tools.",
+          );
+        throw new Ask(
+          "Which format should I convert to?",
+          slot,
+          formats.map((value) => ({ label: formatName(value), value })),
+        );
+      }
+    }
     if (format === "image") {
       format = "jpeg";
       this.notes.push(
@@ -2110,6 +2260,10 @@ class World {
     if (format === "video") format = "mp4";
     if (format === "audio") format = "mp3";
     if (!this.knows) {
+      if (!this.context.files.length && !this.context.syntaxOnly)
+        throw new Trouble(
+          `Which file should I convert to ${formatName(format)}? Attach it or select it with @.`,
+        );
       const noun = f.things[0];
       const images = !!noun?.base && NOUNS[noun.base]!.includes("png");
       if (format === "docx")
@@ -2163,10 +2317,22 @@ class World {
         !picture(a) &&
         !!converter(a.kind, "pdf") &&
         !!converter("pdf", format));
-    if (!this.files.some(hop))
+    if (!this.files.some(hop)) {
+      const sources = f.things.length
+        ? f.things.flatMap((n) => this.pick(n))
+        : this.files;
+      const alternatives = [...new Set(Object.values(FORMATS))]
+        .filter((target) =>
+          sources.every((a) => a.kind !== target && converter(a.kind, target)),
+        )
+        .slice(0, 4);
       throw new Unsupported(
-        `FileGPT can’t turn ${list([...new Set((f.things.length ? f.things.flatMap((n) => this.pick(n)) : this.files).map((a) => formatName(a.kind)))])} files into ${formatName(format)}.`,
+        `FileGPT can’t turn ${list([...new Set(sources.map((a) => formatName(a.kind)))])} files into ${formatName(format)}.` +
+          (alternatives.length
+            ? ` Try “convert to ${formatName(alternatives[0]!)}”.`
+            : ""),
       );
+    }
     if (
       f.single &&
       (format === "pptx" || format === "docx" || format === "xlsx") &&
@@ -2187,6 +2353,10 @@ class World {
       format !== "pdf"
     )
       files = this.main(files);
+    if (f.single && files.length > 1 && picture(files[0]!) && format !== "pdf")
+      throw new Unsupported(
+        "I can convert each image separately or combine them into one PDF. I can’t combine them into one raster image.",
+      );
     const rest = files.filter(
       (a) =>
         a.kind !== format ||
@@ -2271,6 +2441,18 @@ class World {
         "Merging needs at least two files. Attach another one.",
       );
     const kinds = new Set(files.map((a) => a.kind));
+    // An explicit target is a constraint. A combined PDF cannot stand in
+    // for an editable Office file or another requested format.
+    if (
+      f.format &&
+      f.format !== "pdf" &&
+      !(kinds.size === 1 &&
+        f.format === files[0]!.kind &&
+        OFFICE.includes(files[0]!.kind))
+    )
+      throw new Unsupported(
+        "These files can’t be merged into that format. Select matching Office files or ask for a combined PDF.",
+      );
     if (
       files.every((a) => picture(a) || a.kind === "gif" || a.kind === "bmp")
     ) {
@@ -2289,6 +2471,19 @@ class World {
       throw new Unsupported(
         "ZIP files can only be merged with other ZIP files.",
       );
+    if (
+      !f.format &&
+      !kinds.has("pdf") &&
+      files.every((a) => OFFICE.includes(a.kind))
+    ) {
+      const slot = "merge-format:" + this.plan.length;
+      if (this.context.answers?.[slot] !== "pdf")
+        throw new Ask(
+          "Combining different Office formats creates a PDF. Should I convert these files and merge them?",
+          slot,
+          [{ label: "Combine as PDF", value: "pdf" }],
+        );
+    }
     const rest = files.filter((a) => a.kind !== "pdf");
     if (rest.length) this.emit({ op: "pdf" }, rest);
     this.emit(

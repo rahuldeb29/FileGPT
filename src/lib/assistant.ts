@@ -1,7 +1,9 @@
-import { detectDoc } from "./detectDoc";
-import { runDocJob, type DocJob } from "./docClient";
+import { detectBytes, detectDoc } from "./detectDoc";
+import { runDocJob } from "./docClient";
 import { countPages, pageSizes } from "./measure";
-import { WorkerClient, createProcessingWorker } from "./workerClient";
+import { JobRejected, type WorkerClient } from "./workerClient";
+import { imageTrial, fusePngResize, resizeWorkPixels } from "./imageTrial";
+import { processingQueue } from "./processingQueue";
 import { isImageFormat } from "@/core/contracts/file";
 import type { UKind } from "@/core/docs/kinds";
 import { describeStep, sizeText } from "@/core/language/describe";
@@ -56,28 +58,36 @@ export async function runPlan(
     throw Error(
       `Together these files are larger than ${formatBytes(LIMITS.maxDocTotalBytes)}.`,
     );
-  const client = new WorkerClient(createProcessingWorker);
-  let second: WorkerClient | undefined;
-  let job: DocJob | undefined;
-  const stop = () => {
-    client.cancel();
-    second?.cancel();
-    job?.cancel();
-  };
+  const controller = new AbortController();
+  const stop = () => controller.abort();
   signal?.addEventListener("abort", stop, { once: true });
   const notes: string[] = [];
   const touched = new Set<string>();
+  const experiment = imageTrial();
+  const trial = experiment?.trial;
   let items = [...input];
   let committed = false;
   const outcome = (): Outcome => ({
     items: items.map((i) => ({ ...i, changed: touched.has(i.artifact.id) })),
     notes: [...new Set(notes)],
   });
-  const read = async (item: Item) => ({
-    name: item.file.name,
-    kind: item.artifact.kind,
-    bytes: new Uint8Array(await item.file.arrayBuffer()),
-  });
+  // File is immutable. Keep reads only for this stage, never reuse a buffer
+  // transferred to an image worker or cache a document across workspaces.
+  const reads = new WeakMap<File, Promise<ArrayBuffer>>();
+  const read = async (
+    item: Item,
+    mode: "inspect" | "consume" | "transfer" = "consume",
+  ) => {
+    const bytes =
+      (mode !== "transfer" && reads.get(item.file)) || item.file.arrayBuffer();
+    if (mode === "inspect") reads.set(item.file, bytes);
+    else reads.delete(item.file);
+    return {
+      name: item.file.name,
+      kind: item.artifact.kind,
+      bytes: new Uint8Array(await bytes),
+    };
+  };
 
   async function document(
     id: string,
@@ -85,9 +95,12 @@ export async function runPlan(
     params: unknown,
     progress: (message: string) => void,
   ): Promise<Made[]> {
-    const inputs = await Promise.all(group.map(read));
+    const inputs = await Promise.all(group.map((item) => read(item)));
     signal?.throwIfAborted();
-    job = runDocJob(id, inputs, params, (_, message) => progress(message));
+    const job = runDocJob(id, inputs, params, (_, message) =>
+      progress(message),
+    );
+    controller.signal.addEventListener("abort", job.cancel, { once: true });
     try {
       const result = await job.promise;
       notes.push(...result.notes);
@@ -97,7 +110,7 @@ export async function runPlan(
         mime: o.mime,
       }));
     } finally {
-      job = undefined;
+      controller.signal.removeEventListener("abort", job.cancel);
     }
   }
 
@@ -113,7 +126,7 @@ export async function runPlan(
     const sizes = new Map<string, { width: number; height: number }[]>();
     const blanks = task.steps.some((s) => s.op === "blank");
     for (const [i, item] of group.entries()) {
-      const { bytes, name, kind } = await read(item);
+      const { bytes, name, kind } = await read(item, "inspect");
       if (pdf && blanks) sizes.set(String(i), await pageSizes(bytes));
       const count =
         sizes.get(String(i))?.length ?? (await countPages(kind, bytes));
@@ -158,7 +171,7 @@ export async function runPlan(
   ): Promise<Made[] | null> {
     const { step } = task;
     const { findPages } = await import("./findPages");
-    const { bytes, name, kind } = await read(item);
+    const { bytes, name, kind } = await read(item, "inspect");
     const count = await countPages(kind, bytes);
     if (!count) throw Error(name + " has no readable pages.");
     const one = kind === "pptx" ? "slide" : "page";
@@ -249,15 +262,20 @@ export async function runPlan(
     item: Item,
     runner: WorkerClient,
   ): Promise<Made[]> {
-    const { name, kind, bytes } = await read(item);
+    const { name, kind, bytes } = await read(item, "transfer");
     if (!isImageFormat(kind)) throw Error("Choose JPEG, PNG or WebP images.");
     const out = await runner.run(
       {
         operation: task.id,
+        ...(task.id === "resize" ||
+        task.id === "compress-target" ||
+        task.id === "convert-png"
+          ? experiment
+          : undefined),
         params: task.params,
         input: { name, format: kind, bytes: bytes.buffer },
       },
-      { signal },
+      { signal: controller.signal },
     );
     return [
       { bytes: new Uint8Array(out.bytes), name: out.filename, mime: out.mime },
@@ -289,11 +307,19 @@ export async function runPlan(
     const spread = !!task.many || made.length > 1;
     const out: Item[] = [];
     for (const [n, part] of made.entries()) {
-      const file = new File([part.bytes.slice().buffer], part.name, {
-        type: part.mime,
-      });
-      const found = await detectDoc(file);
+      const found = detectBytes(part.bytes, part.name);
       if (!found.ok) throw Error(`${part.name} · ${found.message}`);
+      const file = new File(
+        [
+          part.bytes.buffer instanceof ArrayBuffer
+            ? (part.bytes as Uint8Array<ArrayBuffer>)
+            : part.bytes.slice().buffer,
+        ],
+        part.name,
+        {
+          type: part.mime,
+        },
+      );
       if (expected !== "unknown" && !same(found.kind, expected) && !spread)
         throw Error(
           `${part.name} isn’t the expected ${expected.toUpperCase()} file. The workflow stopped there.`,
@@ -339,6 +365,47 @@ export async function runPlan(
       described = planStage(described, steps).files;
     }
     notify?.({ type: "started", labels });
+    // Both stages were validated above. No file or history event is committed
+    // until the single final export has passed the normal independent checks.
+    const fused =
+      trial === "rust" && input.length === 1
+        ? fusePngResize(input[0]!.artifact, stages)
+        : undefined;
+    if (fused) {
+      const source = input[0]!;
+      notify?.({ type: "step", index: 0, first: 0, count: 2 });
+      try {
+        const made = await processingQueue.run(
+          { bytes: source.file.size, exclusive: true, interactive: true },
+          controller.signal,
+          (runner) => image(fused.task, source, runner),
+        );
+        signal?.throwIfAborted();
+        notify?.({ type: "validating", index: 1 });
+        const intermediate = stem(made[0]!.name) + ".png";
+        const artifact = {
+          ...source.artifact,
+          aliases: [...(source.artifact.aliases ?? []), intermediate],
+        };
+        items = await accept(
+          fused.task,
+          made,
+          [{ ...source, artifact }],
+          fused.stage,
+        );
+        notify?.({ type: "committed", index: 1, through: 2 });
+        return outcome();
+      } catch (error) {
+        // Replay the ordinary stages to recover a valid intermediate if
+        // the last codec fails. Never retry a cancellation or timeout.
+        signal?.throwIfAborted();
+        if (
+          !(error instanceof JobRejected) ||
+          !["ENCODE_FAILED", "VALIDATION_FAILED"].includes(error.error.code)
+        )
+          throw error;
+      }
+    }
     for (const [index, steps] of stages.entries()) {
       signal?.throwIfAborted();
       notify?.({
@@ -356,7 +423,7 @@ export async function runPlan(
       const results = new Map<Task, Item[]>();
       const work = async (task: Task, runner: WorkerClient) => {
         const group = task.indices.map((i) => items[i]!);
-        if (task.engine === "keep") return void results.set(task, group);
+        if (task.engine === "keep") return;
         const n = ++turn;
         const report = (message: string) => {
           if (!signal?.aborted)
@@ -380,25 +447,51 @@ export async function runPlan(
         if (!made) return void results.set(task, group);
         results.set(task, await accept(task, made, group, stage));
       };
-      const parallel =
-        working > 1 &&
-        stage.tasks.every((t) => t.engine === "image" || t.engine === "keep") &&
-        typeof navigator !== "undefined" &&
-        navigator.hardwareConcurrency >= 6 &&
-        ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ??
-          0) >= 4 &&
-        items.every((i) => i.file.size <= 4 * 1024 * 1024);
-      const queue = [...stage.tasks];
-      const drain = async (runner: WorkerClient) => {
-        for (let task; (task = queue.shift());) {
-          signal?.throwIfAborted();
-          await work(task, runner);
+      const queue = stage.tasks.values();
+      const drain = async () => {
+        for (const task of queue) {
+          controller.signal.throwIfAborted();
+          const group = task.indices.map((i) => items[i]!);
+          if (task.engine === "keep") {
+            results.set(task, group);
+            continue;
+          }
+          const a = group[0]!.artifact;
+          const rust =
+            trial === "rust" &&
+            task.engine === "image" &&
+            (task.id === "resize" ||
+              task.id === "compress-target" ||
+              task.id === "convert-png");
+          let pixels = a.width && a.height ? a.width * a.height : undefined;
+          if (
+            task.engine === "image" &&
+            task.id === "resize" &&
+            a.width &&
+            a.height
+          ) {
+            pixels = resizeWorkPixels(a.width, a.height, task.params);
+          }
+          await processingQueue.run(
+            {
+              bytes: group.reduce((sum, item) => sum + item.file.size, 0),
+              pixels,
+              rust,
+              exclusive: task.engine !== "image",
+              interactive: working === 1,
+            },
+            controller.signal,
+            (runner) => work(task, runner),
+          );
         }
       };
-      if (parallel) {
-        second ??= new WorkerClient(createProcessingWorker);
-        await Promise.all([drain(client), drain(second)]);
-      } else await drain(client);
+      const lanes = stage.tasks.every(
+        (t) => t.engine === "image" || t.engine === "keep",
+      )
+        ? processingQueue.limits.slots
+        : 1;
+      await Promise.all(Array.from({ length: lanes }, drain));
+      for (const item of items) reads.delete(item.file);
       signal?.throwIfAborted();
       notify?.({ type: "validating", index });
       items = stage.tasks.flatMap((task) => results.get(task)!);
@@ -437,8 +530,7 @@ export async function runPlan(
     throw error;
   } finally {
     signal?.removeEventListener("abort", stop);
-    client.dispose();
-    second?.dispose();
+    controller.abort();
   }
 }
 /** Text formats share signatures, so their names decide between them. */

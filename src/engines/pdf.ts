@@ -20,12 +20,15 @@ import {
   PDFRef,
   StandardFonts,
   type PDFObject,
+  type PDFImage,
+  type PDFPage,
   degrees,
   rgb,
 } from "pdf-lib";
 import { JobFailure, jobError } from "@/core/contracts/job";
 import { parsePages, parseRanges } from "@/core/docs/pages";
 import { structural, geometry, loadPdf } from "./pdfStructure";
+import { mediaFingerprint, sameBytes } from "./mediaBytes";
 import { inParallel } from "./parallel";
 import type { Qpdf } from "./security";
 import {
@@ -142,22 +145,18 @@ export async function buildFromPlan(
 async function buildFromDocs(
   sources: readonly PDFDocument[],
   plan: readonly PagePlanEntry[],
-  progress: Progress,
+  progress: Progress = noop,
 ): Promise<Uint8Array> {
   if (plan.length === 0)
     throw new JobFailure(
       jobError("INVALID_PARAMS", "Keep at least one page.", { field: "pages" }),
     );
-  const out = await PDFDocument.create();
+  // Each copyPages call gets its own resource map. Group by donor so a shared
+  // logo or embedded font is only copied once, even for interleaved plans.
+  const positions = new Map<PDFDocument, number[]>();
   for (let i = 0; i < plan.length; i++) {
-    const { file, page, rotate, blank } = plan[i]!;
-    if (blank) {
-      const p = out.addPage([blank.width, blank.height]);
-      if (rotate % 360 !== 0)
-        p.setRotation(degrees(((rotate % 360) + 360) % 360));
-      progress((i + 1) / plan.length, `Page ${i + 1} of ${plan.length}`);
-      continue;
-    }
+    const { file, page, blank } = plan[i]!;
+    if (blank) continue;
     const src = sources[file];
     if (!src || page < 0 || page >= src.getPageCount()) {
       throw new JobFailure(
@@ -168,8 +167,31 @@ async function buildFromDocs(
         ),
       );
     }
-    const [copied] = await out.copyPages(src, [page]);
-    const p = out.addPage(copied!);
+    const group = positions.get(src);
+    if (group) group.push(i);
+    else positions.set(src, [i]);
+  }
+  const out = await PDFDocument.create();
+  const pages = new Array<PDFPage>(plan.length);
+  for (const [src, indices] of positions) {
+    const seen = new Set<number>();
+    const batch: number[] = [];
+    for (const i of indices) {
+      const { page } = plan[i]!;
+      // A second copy of a page needs its own mutable annotation objects.
+      if (seen.has(page) && src.getPage(page).node.Annots()?.size()) {
+        [pages[i]] = await out.copyPages(src, [page]);
+      } else {
+        seen.add(page);
+        batch.push(i);
+      }
+    }
+    const copied = await out.copyPages(src, batch.map((i) => plan[i]!.page));
+    batch.forEach((i, j) => (pages[i] = copied[j]!));
+  }
+  for (let i = 0; i < plan.length; i++) {
+    const { blank, rotate } = plan[i]!;
+    const p = out.addPage(blank ? [blank.width, blank.height] : pages[i]!);
     if (rotate % 360 !== 0)
       p.setRotation(
         degrees((((p.getRotation().angle + rotate) % 360) + 360) % 360),
@@ -230,8 +252,8 @@ export async function splitPdf(
   const outputs: EngineOutput[] = [];
   for (let g = 0; g < groups.length; g++) {
     const pages = groups[g]!;
-    const bytes = await buildFromPlan(
-      [input],
+    const bytes = await buildFromDocs(
+      [doc],
       pages.map((page) => ({ file: 0, page, rotate: 0 })),
     );
     const label =
@@ -257,8 +279,8 @@ export async function extractPages(
 ): Promise<EngineResult> {
   const doc = await loadPdf(input);
   const pages = parsePages(spec, doc.getPageCount());
-  const bytes = await buildFromPlan(
-    [input],
+  const bytes = await buildFromDocs(
+    [doc],
     pages.map((page) => ({ file: 0, page, rotate: 0 })),
     progress,
   );
@@ -286,8 +308,8 @@ export async function deletePages(
         { field: "pages" },
       ),
     );
-  const bytes = await buildFromPlan(
-    [input],
+  const bytes = await buildFromDocs(
+    [doc],
     keep.map((page) => ({ file: 0, page, rotate: 0 })),
     progress,
   );
@@ -309,7 +331,7 @@ export async function rotatePages(
   const plan = doc
     .getPageIndices()
     .map((page) => ({ file: 0, page, rotate: chosen.has(page) ? angle : 0 }));
-  const bytes = await buildFromPlan([input], plan, progress);
+  const bytes = await buildFromDocs([doc], plan, progress);
   return {
     outputs: [pdfOut(`${stem(input.name)}-rotated.pdf`, bytes)],
     notes: [
@@ -322,11 +344,14 @@ export async function rotatePages(
 /** Organise / combine: an explicit plan built by the page organiser UI. */
 export async function organizePdf(
   inputs: readonly EngineInput[],
-  plan: readonly PagePlanEntry[],
+  plan: readonly PagePlanEntry[] | undefined,
   progress: Progress = noop,
   outName?: string,
 ): Promise<EngineResult> {
   const docs = await Promise.all(inputs.map(loadPdf));
+  plan ??= docs.flatMap((doc, file) =>
+    doc.getPageIndices().map((page) => ({ file, page, rotate: 0 })),
+  );
   const used = new Set(plan.filter((e) => !e.blank).map((e) => e.file));
   const bytes = await buildFromDocs(docs, plan, progress);
   const blanks = plan.filter((e) => e.blank).length;
@@ -385,16 +410,24 @@ export async function imagesToPdf(
     throw new JobFailure(jobError("INVALID_PARAMS", "Add at least one image."));
   const doc = await PDFDocument.create();
   const margin = Math.max(0, opts.marginMm) * (72 / 25.4);
+  const imagesByKey = new Map<string, {bytes:Uint8Array; image:PDFImage}[]>();
   for (let i = 0; i < images.length; i++) {
     const img = images[i]!;
-    let embedded;
+    const key = img.kind + ":" + mediaFingerprint(img.bytes, 4096);
+    const bucket = imagesByKey.get(key);
+    let embedded = bucket?.find(item => sameBytes(item.bytes,img.bytes))?.image;
     try {
-      embedded =
-        img.kind === "jpeg"
-          ? await doc.embedJpg(img.bytes)
-          : img.kind === "png"
-            ? await doc.embedPng(img.bytes)
-            : await doc.embedPng(await toPng(img.bytes, `image/${img.kind}`));
+      if (!embedded) {
+        embedded =
+          img.kind === "jpeg"
+            ? await doc.embedJpg(img.bytes)
+            : img.kind === "png"
+              ? await doc.embedPng(img.bytes)
+              : await doc.embedPng(await toPng(img.bytes, `image/${img.kind}`));
+        const entry = {bytes:img.bytes,image:embedded};
+        if (bucket) bucket.push(entry);
+        else imagesByKey.set(key,[entry]);
+      }
     } catch {
       throw new JobFailure(
         jobError(
@@ -642,9 +675,11 @@ export type { CompressLevel } from "@/core/compress/levels";
 
 /** Work shared by every trial on one document, so no picture is decoded twice. */
 interface Session {
-  base: Awaited<ReturnType<typeof structural>>;
-  doc?: Awaited<ReturnType<typeof loadPdf>>;
+  base: Omit<Awaited<ReturnType<typeof structural>>, "document">;
+  doc?: ReturnType<typeof loadPdf>;
+  writer?: Promise<void>;
   images?: ReturnType<typeof pageImages>;
+  sharedMasks: Set<PDFRef>;
   /** How large each picture is shown, where that is known. */
   shown?: ReturnType<typeof shownSizes>;
   rasters: Map<PDFRef, Raster | Skipped>;
@@ -670,8 +705,10 @@ const sessions = new WeakMap<
 function openSession(input: EngineInput, qpdf?: Qpdf): Promise<Session> {
   const known = sessions.get(input.bytes);
   if (known && known.qpdf === qpdf) return known.session;
-  const session = structural(input.bytes, qpdf).then((base): Session => ({
+  const session = structural(input.bytes, qpdf).then(({document,...base}): Session => ({
     base,
+    doc: document && Promise.resolve(document),
+    sharedMasks: new Set(),
     rasters: new Map(),
     layers: new Map(),
     layered: 0,
@@ -679,23 +716,43 @@ function openSession(input: EngineInput, qpdf?: Qpdf): Promise<Session> {
     held: 0,
   }));
   sessions.set(input.bytes, { qpdf, session });
-  session.catch(() => sessions.delete(input.bytes));
+  session.catch(() => {
+    if (sessions.get(input.bytes)?.session === session)
+      sessions.delete(input.bytes);
+  });
   return session;
 }
 async function sessionDoc(session: Session, input: EngineInput) {
-  const doc = (session.doc ??= await loadPdf({
+  const doc = await (session.doc ??= loadPdf({
     ...input,
     bytes: session.base.bytes,
   }));
-  session.images ??= pageImages(doc);
+  session.images ??= pageImages(doc, session.sharedMasks);
   session.shown ??= shownSizes(doc);
   return { doc, images: session.images };
+}
+/** A trial replaces streams in the shared graph until serialization and
+ * restoration finish. Queue writers on this input only. Rejections must
+ * never prevent a later trial from acquiring the graph. */
+async function acquireWriter(session: Session) {
+  const previous = session.writer;
+  let release!: () => void;
+  session.writer = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  if (previous) await previous;
+  return release;
 }
 function rasterFor(session: Session, ref: PDFRef, stream: PDFRawStream) {
   const known = session.rasters.get(ref);
   if (known) return known;
   const read = readImage(stream);
-  const cost = "skip" in read || !read.raw ? 0 : read.data.length;
+  // Borrowed streams already belong to the parsed PDF. Budget new backing
+  // stores, including filtered JPEGs and subviews of larger decoded buffers.
+  const cost =
+    "skip" in read || read.data.buffer === stream.contents.buffer
+      ? 0
+      : read.data.buffer.byteLength;
   if (session.held + cost <= RASTER_CACHE) {
     session.held += cost;
     session.rasters.set(ref, read);
@@ -836,7 +893,10 @@ function inkBytes(
       width,
       height,
     );
-    session.ink.set(key, bytes);
+    if (session.held + bytes.byteLength <= RASTER_CACHE) {
+      session.held += bytes.byteLength;
+      session.ink.set(key, bytes);
+    }
   }
   return bytes;
 }
@@ -881,6 +941,7 @@ export async function compressOnce(
   const { quality } = level;
   if (quality === null || !base.info.sizes.images) return unchanged;
   const { doc, images: found } = await sessionDoc(session, input);
+  const release = await acquireWriter(session);
   // All trials start from the same native resources, never a previous lossy pass.
   const originals = new Map<PDFRef, PDFRawStream>();
   const swap = (ref: PDFRef, from: PDFRawStream, to: PDFRawStream) => {
@@ -913,18 +974,21 @@ export async function compressOnce(
         // A fill colour is device RGB. With a colour profile the ink stays a picture in it.
         const solid =
           raster.space === PDFName.of("DeviceRGB") ? layers.solid : null;
-        const [paper, ink] = await Promise.all([
-          recode(layers.paper.data, plan.quality, plan.side, {
+        const [paperResult, inkResult] = await Promise.allSettled([
+          Promise.resolve().then(() => recode(layers.paper.data, plan.quality, plan.side, {
             ...sizeOnly(layers.paper),
             channels: 3,
-          }),
+          })),
           solid
             ? null
-            : recode(layers.ink.data, 60, null, {
+            : Promise.resolve().then(() => recode(layers.ink.data, 60, null, {
                 ...sizeOnly(layers.ink),
                 channels: 3,
-              }),
+              })),
         ]);
+        if (paperResult.status === "rejected") throw paperResult.reason;
+        if (inkResult.status === "rejected") throw inkResult.reason;
+        const paper = paperResult.value, ink = inkResult.value;
         const total =
           mask.length + (paper?.bytes.length ?? 0) + (ink?.bytes.length ?? 0);
         if (paper && (ink || solid) && total < obj.contents.length * 0.95) {
@@ -1021,7 +1085,9 @@ export async function compressOnce(
       if (raster.cmyk) cmyk++;
       const maskRef = obj.dict.get(PDFName.of("SMask"));
       const mask = obj.dict.lookup(PDFName.of("SMask"));
-      if (maskRef instanceof PDFRef && mask instanceof PDFRawStream) {
+      // A shared mask must retain its resolution for every consumer,
+      // including pictures skipped by this level or encoded in parallel.
+      if (maskRef instanceof PDFRef && !session.sharedMasks.has(maskRef) && mask instanceof PDFRawStream) {
         const small = shrinkMask(
           doc,
           mask,
@@ -1052,6 +1118,7 @@ export async function compressOnce(
   } finally {
     for (const [ref, obj] of originals) doc.context.assign(ref, obj);
     for (const ref of added) doc.context.delete(ref);
+    release();
   }
 }
 

@@ -86,6 +86,10 @@ export interface JobInput {
 }
 
 export interface JobRequest {
+  /** Explicit per-tab evaluation only. No override uses the production engine. */
+  readonly trial?: "rust" | "reuse" | "baseline";
+  /** Only for a fixed-quality JPEG resize trial. */
+  readonly sequentialJpeg?: boolean;
   readonly operation: OperationId;
   readonly params: unknown;
   readonly input: JobInput;
@@ -103,6 +107,7 @@ export interface ValidationReport {
 }
 
 export interface JobStats {
+  readonly profile?: Readonly<Record<string, number | boolean | string>>;
   readonly inputBytes: number;
   readonly outputBytes: number;
   readonly inputWidth: number;

@@ -416,6 +416,35 @@
 .composer-bar > [aria-label="Assistant settings"] {
   margin-right: auto;
 }
+.mention-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px 0;
+}
+.mention-chips li {
+  display: flex;
+  max-width: 100%;
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: var(--text-caption);
+}
+.mention-chips li[data-missing="true"] {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+.mention-chips button {
+  padding: 6px 8px;
+}
+.mention-chips button:first-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mention-chips button:hover {
+  background: var(--line);
+}
 .mention-list {
   position: absolute;
   z-index: 20;

@@ -114,6 +114,7 @@ const step = z.discriminatedUnion("op", [
   }),
   z.strictObject({
     op: z.literal("compress"),
+    preserveResolution: z.literal(true).optional(),
     targetKB: z.number().positive().max(512000).optional(),
     level: z.enum(COMPRESS_LEVELS).optional(),
     ...on,

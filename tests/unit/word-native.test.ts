@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import sharp from "sharp";
 import { expect, test } from "vitest";
-import { getXml, readPkg } from "@/engines/ooxml";
+import { checkPackage, getXml, readPkg, readRels, resolveTarget } from "@/engines/ooxml";
 import { analyzePage } from "@/engines/pdfAnalysis";
 import { pdfWord } from "@/engines/pdfWord";
 import { readableFont } from "@/engines/word/cff";
@@ -50,6 +51,38 @@ const visible = (xml: string) =>
   [...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)]
     .map((m) => m[1])
     .join("");
+
+test("repeated pictures share bytes while similar JPEGs retain their own pixels", async () => {
+  const first = readFileSync(join("tests", "fixtures", "docs", "photo.jpg"));
+  const second = Buffer.from(first);
+  // Change the first quantization table outside the fingerprint's sampled bytes.
+  const table = first.indexOf(Buffer.from([0xff, 0xdb]));
+  expect(table).toBeGreaterThan(0);
+  second[table + 5] = 32;
+  const pixels = (photo: Buffer) => sharp(photo).raw().toBuffer();
+  expect((await pixels(first)).equals(await pixels(second))).toBe(false);
+  const photos = [first, second, first];
+  const pkg = await convert(async (doc) => {
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (const [i, photo] of photos.entries()) {
+      const page = doc.addPage([595, 842]);
+      page.drawText("Photo page " + (i + 1), { x: 40, y: 800, size: 16, font });
+      page.drawImage(await doc.embedJpg(photo), { x: 20, y: 200, width: 555, height: 370 });
+    }
+  });
+  expect(checkPackage(pkg)).toEqual([]);
+  const part = "word/document.xml";
+  const rels = readRels(pkg, part).filter((r) => r.type.endsWith("/image"));
+  expect(rels).toHaveLength(2);
+  const embeds = [...getXml(pkg, part)!.matchAll(/r:embed="([^"]+)"/g)].map((m) => m[1]);
+  expect(embeds).toHaveLength(3);
+  expect(embeds[0]).toEqual(embeds[2]);
+  expect(embeds[0]).not.toEqual(embeds[1]);
+  for (const [i, id] of embeds.entries()) {
+    const photo = rels.find((r) => r.id === id)!;
+    expect(photos[i].equals(pkg.get(resolveTarget(part, photo.target))!)).toBe(true);
+  }
+}, 30000);
 
 test("narrow justified gaps still separate words, and kerning does not", async () => {
   const { bytes, reader } = await open(async (doc) => {

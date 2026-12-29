@@ -40,7 +40,13 @@ export async function runJob(
       );
     }
     const runner = RUNNERS[parsed.op.id as OperationId];
+    const profile = job.trial
+      ? { decodeMs: performance.now() - started }
+      : undefined;
     const out = await runner(bitmap, parsed.params as never, parsed.output, {
+      trial: job.trial,
+      sequentialJpeg: !!job.trial && job.sequentialJpeg === true,
+      profile,
       progress: (stage, fraction, message) =>
         onProgress(
           message === undefined
@@ -49,6 +55,7 @@ export async function runJob(
         ),
     });
 
+    const validating = performance.now();
     onProgress({ stage: "validating", fraction: 0.95 });
     let report = validateOutput(new Uint8Array(out.bytes), {
       format: parsed.output,
@@ -88,6 +95,14 @@ export async function runJob(
       ),
       validation: report,
       stats: {
+        ...(profile
+          ? {
+              profile: {
+                ...profile,
+                validateMs: performance.now() - validating,
+              },
+            }
+          : {}),
         inputBytes,
         outputBytes: out.bytes.byteLength,
         inputWidth: bitmap.width,

@@ -3,7 +3,7 @@
  * words it understood or leaves the cursor where it was, so nothing is skipped by accident.
  */
 import type { Position } from "../plan";
-import { COLORS, FORMATS, NOUNS, known, type Format } from "./lexicon";
+import { COLORS, FORMATS, NOUNS, known, near, type Format } from "./lexicon";
 
 export interface Noun {
   /** Canonical noun such as "image" or "pdf". Missing for "the second" or "beta". */
@@ -23,6 +23,7 @@ export interface Noun {
   near?: boolean;
   result?: boolean;
   original?: boolean;
+  previous?: boolean;
   /** Words that may match a file name. */
   hints: string[];
   except: Noun[];
@@ -495,6 +496,14 @@ export class Reader {
       if (!pre) this.eat("only", "just");
       for (;;) {
         const w = this.word;
+        if (this.eat("selected", "currently selected")) {
+          n.near = true;
+          continue;
+        }
+        if (this.eat("previous version", "previous file")) {
+          n.previous = true;
+          return true;
+        }
         if (/^(?:this|that|these|those)$/.test(w)) n.near = true;
         if (NOISE.has(w)) {
           if (w === "my" || w === "our") n.near = undefined;
@@ -505,7 +514,7 @@ export class Reader {
           n.files.push(Number(w.slice(5)));
           this.i++;
           // "qa-A.pdf file"
-          if (this.word in NOUNS) this.i++;
+          if (this.word in NOUNS && !VERB_LIKE.has(this.word)) this.i++;
           return true;
         }
         if (w.startsWith("gone:")) {
@@ -762,7 +771,10 @@ export class Reader {
         return true;
       }
       // "the first as page 7": an ordinal that borrows its noun.
-      if (adjective && (inherit || n.other || n.result || n.color)) {
+      if (
+        adjective &&
+        (inherit || n.other || n.result || n.original || n.color)
+      ) {
         n.base = inherit;
         return true;
       }
@@ -874,7 +886,13 @@ export class Reader {
     for (;;) {
       if (except()) continue;
       const mark = this.i;
-      if (!this.eat(", and", ",", "and", "with", "then", "followed by")) break;
+      const adjacent =
+        list.at(-1)!.files.length && /^(?:file|gone):/.test(this.word);
+      if (
+        !adjacent &&
+        !this.eat(", and", ",", "and", "with", "then", "followed by")
+      )
+        break;
       const next =
         VERB_LIKE.has(this.word) && !this.word.startsWith("file:")
           ? null
@@ -937,7 +955,20 @@ export class Reader {
       }
       const w = this.word,
         one = FORMATS[w] ? w : w.replace(/s$/, "");
-      const format = FORMATS[one];
+      // Repair a unique transposition only in a target slot. Short format
+      // names are too close to ordinary words for general fuzzy matching.
+      const candidates =
+        !FORMATS[one] && one.length >= 3 && !known(one)
+          ? Object.keys(FORMATS).filter(
+              (k) =>
+                k.length === one.length &&
+                near(k, one) &&
+                [...k].sort().join("") === [...one].sort().join(""),
+            )
+          : [];
+      const format =
+        FORMATS[one] ??
+        (candidates.length === 1 ? FORMATS[candidates[0]!] : undefined);
       if (!format) return null;
       this.i++;
       // "Word document", "PDF file", "PNG images", "text file"

@@ -150,7 +150,7 @@ export const THIRD: readonly Case[] = [
     "Export the slides as images",
     "convert pitch.pptx to=pdf ; convert pitch.pptx to=jpeg",
   ],
-  ["word", "pdf please", "ask"],
+  ["word", "pdf please", "convert letter.docx to=pdf"],
   ["audio", "wav to mp3", "convert song.wav to=mp3"],
   ["video", "Make the video smaller, 15 MB max", "compress clip.mp4 kb=15360"],
   ["pdfs", "Merge them and call it final.pdf", "ask"],

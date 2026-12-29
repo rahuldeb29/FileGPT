@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "rust:build": "node scripts/rust-assets.mjs --build",
+    "rust:check": "node scripts/rust-assets.mjs",
     "mcp": "node mcp/launch.cjs",
     "test:mcp": "tsx scripts/test-mcp.ts",
     "test:security": "tsx scripts/test-security.ts",
@@ -18,7 +20,7 @@
     "test:background": "tsx scripts/test-background.ts",
     "office:pdf": "tsx scripts/office-pdf.ts",
     "test:office-pdf": "tsx scripts/test-office-pdf.ts",
-    "prebuild": "npm run assets",
+    "prebuild": "npm run rust:check && npm run assets",
     "predev": "npm run assets",
     "dev": "next dev",
     "build": "next build",

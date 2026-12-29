@@ -1,4 +1,5 @@
 import { encodeXml, getXml, setXml, type Pkg } from "../ooxml";
+import { mediaFingerprint, sameBytes } from "../mediaBytes";
 import type { Face } from "../pdfFaces";
 import { embedFaces } from "../wordObjects";
 import { chooseFont, type LoadAsset, type Target } from "./fonts";
@@ -155,7 +156,8 @@ export async function buildDocument(
 
   const media = new Map<string, string>();
   let mediaSize = 0;
-  const stored = new Map<string, string>();
+  let pictureCount = 0;
+  const stored = new Map<string, { bytes: Uint8Array; rel: string }[]>();
   for (const page of pages) {
     const images = [
       ...page.images,
@@ -176,19 +178,22 @@ export async function buildDocument(
         continue;
       }
       // Logos repeat on every page. Store each picture once.
-      const print = fingerprint(data.bytes) + data.ext;
-      let rel = stored.get(print);
+      const print = mediaFingerprint(data.bytes) + data.ext;
+      const candidates = stored.get(print) ?? [];
+      let rel = candidates.find((c) => sameBytes(c.bytes, data.bytes))?.rel;
       if (!rel) {
         mediaSize += data.bytes.length;
-        if (mediaSize > 80_000_000 || stored.size >= 400)
+        if (mediaSize > 80_000_000 || pictureCount >= 400)
           throw Error("Too many embedded images.");
-        const name = "image" + (stored.size + 1) + "." + data.ext;
-        rel = "img" + (stored.size + 1);
+        pictureCount++;
+        const name = "image" + pictureCount + "." + data.ext;
+        rel = "img" + pictureCount;
         pkg.set("word/media/" + name, data.bytes);
         relationships.push(
           `<Relationship Id="${rel}" Type="${R}/image" Target="media/${name}"/>`,
         );
-        stored.set(print, rel);
+        candidates.push({ bytes: data.bytes, rel });
+        stored.set(print, candidates);
       }
       media.set(page.index + ":" + image.z, rel);
     }
@@ -412,13 +417,6 @@ export async function buildDocument(
     );
   }
   return { pages };
-}
-function fingerprint(bytes: Uint8Array) {
-  let h = 2166136261;
-  const step = Math.max(1, Math.floor(bytes.length / 65536));
-  for (let i = 0; i < bytes.length; i += step)
-    h = Math.imul(h ^ bytes[i], 16777619);
-  return bytes.length + ":" + (h >>> 0);
 }
 function stylesXml(d: Defaults, native: boolean) {
   const family = encodeXml(d.family);

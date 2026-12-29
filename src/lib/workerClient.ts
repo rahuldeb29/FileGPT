@@ -40,6 +40,7 @@ export class JobRejected extends Error {
 }
 
 interface Pending {
+  detach(): void;
   resolve(result: JobResult): void;
   reject(err: JobRejected): void;
   onProgress: ((p: JobProgress) => void) | undefined;
@@ -56,6 +57,7 @@ export class WorkerClient {
   private worker: WorkerLike | null = null;
   private readonly pending = new Map<string, Pending>();
   private seq = 0;
+  private recycle = false;
 
   constructor(
     private readonly factory: WorkerFactory,
@@ -99,14 +101,16 @@ export class WorkerClient {
           ),
         );
       }, timeoutMs);
+      const abort = () => this.cancel();
       this.pending.set(id, {
+        detach: () => opts.signal?.removeEventListener("abort", abort),
         resolve,
         reject,
         onProgress: opts.onProgress,
         timer,
       });
 
-      opts.signal?.addEventListener("abort", () => this.cancel(), {
+      opts.signal?.addEventListener("abort", abort, {
         once: true,
       });
 
@@ -116,7 +120,19 @@ export class WorkerClient {
         id,
         job,
       };
-      worker.postMessage(message, [job.input.bytes]);
+      try {
+        worker.postMessage(message, [job.input.bytes]);
+      } catch {
+        this.settle(id);
+        reject(
+          new JobRejected(
+            jobError(
+              "WORKER_UNAVAILABLE",
+              "Could not send this file to the worker.",
+            ),
+          ),
+        );
+      }
     });
   }
 
@@ -155,10 +171,14 @@ export class WorkerClient {
         p.onProgress?.(data.progress);
         return;
       case "result":
+        if (Number(data.result.stats?.profile?.linear) > 16 * 1024 * 1024)
+          this.recycle = true;
         this.settle(data.id);
         p.resolve(data.result);
         return;
       case "error":
+        // A failed codec may have grown its heap before reporting metrics.
+        this.recycle = true;
         this.settle(data.id);
         p.reject(new JobRejected(data.error));
         return;
@@ -167,15 +187,23 @@ export class WorkerClient {
 
   private settle(id: string): void {
     const p = this.pending.get(id);
+    p?.detach();
     if (p) clearTimeout(p.timer);
     this.pending.delete(id);
+    // A reference timeout alone leaves committed WASM pages in the process.
+    // Wait for any other in-flight jobs before retiring the entire worker.
+    if (!this.busy && this.recycle) this.dispose();
   }
 
   /** Reject everything in flight and discard the worker (it may be wedged mid-encode). */
   private failAll(error: JobError): void {
     const entries = [...this.pending.values()];
-    for (const p of entries) clearTimeout(p.timer);
+    for (const p of entries) {
+      p.detach();
+      clearTimeout(p.timer);
+    }
     this.pending.clear();
+    this.recycle = false;
     if (this.worker) {
       this.worker.onmessage = null;
       this.worker.onerror = null;

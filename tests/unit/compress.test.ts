@@ -268,6 +268,33 @@ describe("Office compression", () => {
     expect(pkg.has("ppt/media/image99.jpg")).toBe(false);
     expect(checkPackage(pkg)).toEqual([]);
   });
+
+  it("encodes one JPEG per distinct picture without dropping same-sized variants", async () => {
+    const files = unzipSync(fixture("deck-a.pptx").bytes);
+    const photo = files["ppt/media/image1.jpg"]!;
+    files["ppt/media/copy.jpg"] = photo.slice();
+    // A trailing byte beyond the EOI marker does not change the decoded pixels.
+    const variant = new Uint8Array(photo.length + 1);
+    variant.set(photo);
+    files["ppt/media/variant.jpg"] = variant;
+    files["ppt/media/other.jpg"] = variant.slice();
+    files["ppt/media/other.jpg"]![photo.length] = 3;
+    let calls = 0;
+    const r = await compressOfficeOnce(
+      { name: "copies.pptx", bytes: zipSync(files) },
+      "pptx",
+      DOC_PRESETS.balanced,
+      {
+        ...nodePlatform,
+        recodeJpeg: async (...args) => {
+          calls++;
+          return nodePlatform.recodeJpeg(...args);
+        },
+      },
+    );
+    expect(calls).toBe(3);
+    expect(checkPackage(readPkg(r.bytes, "copies.pptx"))).toEqual([]);
+  });
 });
 
 describe("compression estimates are real trial runs", () => {

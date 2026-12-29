@@ -37,6 +37,8 @@ function context2d(canvas: OffscreenCanvas): OffscreenCanvasRenderingContext2D {
   return ctx;
 }
 
+let scratch: OffscreenCanvas | undefined;
+
 /**
  * Resample `source` to exactly width×height and return RGBA pixels.
  * When `background` is given the result is fully opaque (used for JPEG output).
@@ -46,6 +48,7 @@ export function render(
   width: number,
   height: number,
   background?: string,
+  reuse = false,
 ): ImageData {
   let current: ImageBitmap | OffscreenCanvas = source;
   let cw = source.width;
@@ -57,19 +60,34 @@ export function render(
     const nh = Math.max(height, Math.floor(ch / 2));
     const step: OffscreenCanvas = new OffscreenCanvas(nw, nh);
     context2d(step).drawImage(current, 0, 0, nw, nh);
+    if (current instanceof OffscreenCanvas) current.width = 0;
     current = step;
     cw = nw;
     ch = nh;
   }
 
-  const canvas = new OffscreenCanvas(width, height);
+  // One bounded worker-local surface. getImageData returns independent bytes.
+  const keep = reuse && width * height <= 1_000_000;
+  const canvas =
+    keep && scratch?.width === width && scratch.height === height
+      ? scratch
+      : new OffscreenCanvas(width, height);
   const ctx = context2d(canvas);
+  if (keep) {
+    scratch = canvas;
+    ctx.clearRect(0, 0, width, height);
+  }
   if (background) {
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, width, height);
   }
   ctx.drawImage(current, 0, 0, width, height);
-  return ctx.getImageData(0, 0, width, height);
+  if (current instanceof OffscreenCanvas) current.width = 0;
+  try {
+    return ctx.getImageData(0, 0, width, height);
+  } finally {
+    if (!keep) canvas.width = 0;
+  }
 }
 
 let oxipngReady: Promise<unknown> | undefined;
@@ -139,7 +157,7 @@ export async function encode(
               image.height,
               opts.effort === "fast" ? 1 : opts.effort === "maximum" ? 3 : 2,
               false,
-              true,
+              false, // Keep RGB under transparent pixels in the supplied RGBA frame.
             )
             .slice().buffer;
         }

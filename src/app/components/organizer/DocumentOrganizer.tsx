@@ -58,6 +58,8 @@ import {
   undo,
   type History,
 } from "@/core/organizer/history";
+import { organizerJournal, type OrganizerEdit } from "@/core/organizer/journal";
+import { historyTrial, type openSession } from "@/core/organizer/persistence";
 import {
   noSelection,
   pruneSelection,
@@ -190,8 +192,8 @@ export function DocumentOrganizer({
   onUseResults(files: File[]): void;
 }) {
   const [adapter] = useState(() => adapterFor(kind));
-  const [history, setHistory] = useState<History<OrgState>>(() =>
-    initHistory(emptyState(kind)),
+  const [history, setHistory] = useState<History<OrgState, OrganizerEdit>>(() =>
+    initHistory(emptyState(kind), organizerJournal),
   );
   const state = history.present.state;
   const [sources, setSources] = useState<ReadonlyMap<string, OrgSource>>(
@@ -356,6 +358,36 @@ export function DocumentOrganizer({
       appendFile(f.file, f.bytes);
     }
   }, [files, appendFile]);
+
+  // Only the opt-in trial may store page references. A superseding edit,
+  // cancellation or unmount invalidates pending reads and writes.
+  const session = useRef<Awaited<ReturnType<typeof openSession>>>(undefined);
+  useEffect(() => {
+    if (!historyTrial()) return;
+    let stale = false;
+    const obsolete = () => stale;
+    const sync = async () => {
+      if (session.current) {
+        await session.current.save(history, obsolete);
+        return;
+      }
+      if (!files.length || state.sources.length !== files.length) return;
+      const { openSession } = await import("@/core/organizer/persistence");
+      if (stale) return;
+      const fresh = history.position === files.length && !history.future.length;
+      const opened = await openSession(history, bytes.current, obsolete, fresh);
+      if (!opened || stale) return;
+      session.current = opened;
+      if (opened.restored) {
+        const restored = opened.restored;
+        setHistory((current) => current === history ? restored : current);
+        setSel(noSelection);
+        flash("Restored this tab’s organizer edits.");
+      } else if (!fresh) await opened.save(history, obsolete);
+    };
+    void sync().catch(() => { /* Storage and Web Crypto can be unavailable. */ });
+    return () => { stale = true; };
+  }, [files.length, flash, history, state.sources.length]);
 
   useEffect(
     () => () => {

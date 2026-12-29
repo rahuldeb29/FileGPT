@@ -13,6 +13,7 @@ import {
   SAMPLE_SIDE,
 } from "@/core/compress/estimate";
 import { encode } from "./codecs";
+import { sameBytes } from "@/engines/mediaBytes";
 import { ENCODERS, encodeShared } from "./encodePool";
 
 interface Scope {
@@ -48,14 +49,17 @@ function pixels(
     ctx.fillRect(0, 0, w, h);
   }
   ctx.drawImage(source, 0, 0, w, h);
-  return ctx.getImageData(0, 0, w, h);
+  try {
+    return ctx.getImageData(0, 0, w, h);
+  } finally {
+    canvas.width = 0;
+  }
 }
 
 import { browserQpdf } from "@/lib/browserSecurity";
 // Different trials may produce fresh views of identical embedded media.
 interface Entry {
-  /** The caller's own array, which answers repeat requests without comparing bytes. */
-  ref: Uint8Array;
+  /** Worker-local, immutable bytes. Do not pin an entire PDF for a small view. */
   source: Uint8Array;
   format: string;
   bmp: ImageBitmap;
@@ -72,12 +76,6 @@ const BUDGET =
   ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 2) >= 4
     ? 192 * 1024 * 1024
     : 64 * 1024 * 1024;
-function same(a: Uint8Array, b: Uint8Array) {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-}
 type Raw = Parameters<Platform["recodeJpeg"]>[3];
 /** The decoded picture, from memory when it was decoded before. Null = can't be decoded. */
 async function decoded(
@@ -86,9 +84,7 @@ async function decoded(
   raw: Raw,
 ): Promise<Entry | null> {
   const format = raw ? JSON.stringify(raw) : quality === null ? "png" : "jpeg";
-  let entry =
-    media.find((m) => m.format === format && m.ref === bytes) ??
-    media.find((m) => m.format === format && same(m.source, bytes));
+  let entry = media.find((m) => m.format === format && sameBytes(m.source, bytes));
   if (!entry) {
     let bmp: ImageBitmap;
     try {
@@ -110,8 +106,7 @@ async function decoded(
       return null;
     }
     entry = {
-      ref: bytes,
-      source: bytes.slice(),
+      source: bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice(),
       format,
       bmp,
       results: new Map(),
@@ -136,8 +131,15 @@ function trimMedia() {
   while (media.length > 1 && (size > BUDGET || media.length > 24)) {
     const old = media.shift()!;
     old.bmp.close();
+    if (old.sample) old.sample.width = 0;
     size -= old.cost;
   }
+}
+
+// trimMedia deliberately preserves the active picture, even above budget.
+// A small compressed source can still leave a very large decoded bitmap.
+function overMediaBudget() {
+  return media.reduce((n, entry) => n + entry.cost, 0) > BUDGET;
 }
 
 /** Measured size of an empty JPEG from the same encoder: headers and tables. */
@@ -185,7 +187,11 @@ function sampleAt(sample: OffscreenCanvas, scale: number): ImageData {
         from,
         from,
       );
-  return pixels(trimmed, across * to, down * to, "#ffffff");
+  try {
+    return pixels(trimmed, across * to, down * to, "#ffffff");
+  } finally {
+    trimmed.width = 0;
+  }
 }
 async function sampleJpeg(
   bytes: Uint8Array,
@@ -281,44 +287,76 @@ const platform: Platform = {
     return { width, height, channels: 4, data };
   },
   optimisePng: (bytes, maxDim) => recode(bytes, null, maxDim),
-  async transformImage(bytes, kind, rotate, flip, crop) {
+  transformImage: imageTransform(),
+};
+
+function imageTransform(counts?: {
+  rust: number;
+  canvas: number;
+}): Platform["transformImage"] {
+  return async (bytes, kind, rotate, flip, crop) => {
     const bmp = await bitmap(bytes, MIME[kind]);
-    const quarter = rotate === 90 || rotate === 270;
-    const w = quarter ? bmp.height : bmp.width;
-    const h = quarter ? bmp.width : bmp.height;
-    if (
-      crop &&
-      (crop.left + crop.width > w ||
-        crop.top + crop.height > h ||
-        crop.width * crop.height > 40000000)
-    ) {
+    let data: ImageData;
+    let release: (() => void) | undefined;
+    try {
+      const quarter = rotate === 90 || rotate === 270;
+      const w = quarter ? bmp.height : bmp.width;
+      const h = quarter ? bmp.width : bmp.height;
+      if (
+        crop &&
+        (crop.left + crop.width > w ||
+          crop.top + crop.height > h ||
+          crop.width * crop.height > 40000000)
+      ) {
+        throw Error("Crop must fit within the image.");
+      }
+      const rust = counts
+        ? await import("./rustImage")
+            .then((m) => m.transformRust(bmp, rotate, flip, crop))
+            .catch(() => undefined)
+        : undefined;
+      if (counts) counts[rust ? "rust" : "canvas"]++;
+      if (rust) {
+        data = rust.image;
+        release = rust.release;
+      } else {
+        const canvas = new OffscreenCanvas(crop?.width ?? w, crop?.height ?? h);
+        const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+        ctx.translate(w / 2 - (crop?.left ?? 0), h / 2 - (crop?.top ?? 0));
+        ctx.rotate((rotate * Math.PI) / 180);
+        ctx.scale(flip === "horizontal" ? -1 : 1, flip === "vertical" ? -1 : 1);
+        ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+        data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      }
+    } finally {
       bmp.close();
-      throw Error("Crop must fit within the image.");
     }
-    const canvas = new OffscreenCanvas(crop?.width ?? w, crop?.height ?? h);
-    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-    ctx.translate(w / 2 - (crop?.left ?? 0), h / 2 - (crop?.top ?? 0));
-    ctx.rotate((rotate * Math.PI) / 180);
-    ctx.scale(flip === "horizontal" ? -1 : 1, flip === "vertical" ? -1 : 1);
-    ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
-    bmp.close();
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const out = await encode(
-      data,
-      kind,
-      kind === "png"
-        ? { optimise: true }
-        : kind === "webp"
-          ? { quality: 90 }
-          : { quality: 92 },
-    );
-    return new Uint8Array(out);
-  },
+    try {
+      const out = await encode(
+        data,
+        kind,
+        kind === "png"
+          ? { optimise: true }
+          : kind === "webp"
+            ? { quality: 90 }
+            : { quality: 92 },
+      );
+      return new Uint8Array(out);
+    } finally {
+      release?.();
+    }
+  };
+}
+
+const compression = () => import("./rustCompression").catch(() => undefined);
+const officeTrial: Platform = {
+  ...platform,
+  openOfficeZip: async (bytes) => (await compression())?.inflateZip(bytes, "package"),
 };
 
 let lastInput: Uint8Array | undefined;
 function reuse<T extends { bytes: Uint8Array }>(input: T): T {
-  if (!lastInput || !same(lastInput, input.bytes)) lastInput = input.bytes;
+  if (!lastInput || !sameBytes(lastInput, input.bytes)) lastInput = input.bytes;
   return { ...input, bytes: lastInput };
 }
 scope.addEventListener("message", (event) => {
@@ -331,11 +369,11 @@ scope.addEventListener("message", (event) => {
           msg.kind,
           reuse(msg.input),
           msg.levels[index]!,
-          platform,
+          msg.zipTrial ? officeTrial : platform,
         );
         scope.postMessage({ type: "level", id: msg.id, index, ...r });
       }
-      scope.postMessage({ type: "estimated", id: msg.id });
+      scope.postMessage({ type: "estimated", id: msg.id, retire: overMediaBudget() });
     })().catch((err: unknown) =>
       scope.postMessage({ type: "error", id: msg.id, error: toJobError(err) }),
     );
@@ -343,19 +381,35 @@ scope.addEventListener("message", (event) => {
   }
   if (msg?.type !== "run") return;
   const { id } = msg;
+  const transforms =
+    msg.imageTrial && (msg.op === "image-crop" || msg.op === "image-rotate")
+      ? { rust: 0, canvas: 0 }
+      : undefined;
+  let runtime = platform;
+  if (transforms) {
+    runtime = { ...platform, transformImage: imageTransform(transforms) };
+  } else if ((msg.gzipTrial || msg.zipTrial) && msg.op === "archive-extract") {
+    runtime = {
+      ...platform,
+      inflateGzip: async (bytes) => (await compression())?.inflateGzip(bytes),
+      inflateZip: async (bytes) => (await compression())?.inflateZip(bytes),
+    };
+  } else if (msg.zipTrial && /^(pptx|docx|xlsx)-compress$/.test(msg.op)) {
+    runtime = officeTrial;
+  }
   runDocOp(
     msg.op,
     /^(pdf|docx|xlsx|pptx)-compress$/.test(msg.op)
       ? msg.inputs.map(reuse)
       : msg.inputs,
     msg.params,
-    platform,
+    runtime,
     (fraction, message) =>
       scope.postMessage({ type: "progress", id, fraction, message }),
   )
     .then((result) =>
       scope.postMessage(
-        { type: "result", id, result },
+        { type: "result", id, result, retire: overMediaBudget(), ...(transforms ? { transforms } : {}) },
         result.outputs.map((o) => o.bytes.buffer as ArrayBuffer),
       ),
     )

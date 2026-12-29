@@ -1,5 +1,183 @@
 # FileGPT — tasks
 
+## Continue from 8461ff7 · production acceptance
+
+Keep the existing interface, downloads, original files and tab-local controls.
+Use bounded previews and exact PDF samples. Never persist documents by default.
+The full Playwright project runs against a fresh production build on loopback.
+
+- [ ] Separate mixed scan regions and check exact pixels, searchable text, sizes and cost.
+- [ ] Paint only visible high-zoom image tiles. Check edges, zoom, pan, resize and reset at phone and desktop sizes.
+- [ ] Restore opted-in organizer edits with Rust replay against the same source. Test invalid data, undo and branching.
+- [ ] Check Office content and all worksheets with independent readers. Keep promotion subject to device evidence.
+- [ ] Rebuild and verify all Rust assets, unit tests, lint, types and production.
+- [ ] Run the unfiltered Playwright suite, investigate failures and save local checkpoints.
+
+## Structure-aware processing · continuation of 4c7e218
+
+The recovered `intelligent-workspace` tree had five worker manifests. The
+structure module had no image runner yet. See [research, measurements and
+payloads](docs/STRUCTURE.md) and [worker switches](docs/RUST.md).
+
+- [x] Read the existing graph, operating constraints and 73-operation inventory.
+  Review MapSynth and MPL-2.0. Implement independently without importing code.
+- [x] Compare 98 Office parts with standard exports and check native Office
+  renders. Keep the package trial opt-in. See [Office](docs/STRUCTURE_OFFICE.md).
+- [x] Match PDF.js pixels and extracted text on 54 pages including high-colour
+  controls. Preserve shared resources and masks. See [PDF](docs/STRUCTURE_PDF.md).
+- [x] Check journal replay, branches, 200 edits, restoration and original file
+  access after eviction. See [history](docs/STRUCTURE_HISTORY.md).
+- [x] Compare real optimized PNG output in the image trial and check decoded
+  pixels. Fix hidden RGB loss, repeated gradients and redundant zero residuals.
+  Keep SVG and residuals in benchmarks. Charge the decoder to each packet.
+- [x] Bound CSV parsing, fixing quoted TSV records and header-only conversion.
+  Compare 100,000 records and preserve global duplicate checks. See `5e8895f`.
+- [x] Bound preview work and cancel stale paints. Verify 60-page scrolling at
+  desktop and phone widths and check generated downloads and history.
+- [x] Recheck live playback after keeping the last two placement thumbnails.
+  The first run dropped a changed page after scrolling past it. The same
+  playback test now passes, including follow-ups and byte-exact undo.
+- [x] Save local implementation checkpoints `5e8895f` (CSV) and `a0e5ece`
+  (workers, previews, history and measurements). See [verification](TOOL_STATUS.md).
+  30 native tests, 1,020 unit tests, 41 distinct targeted Chromium tests,
+  both MCP transports, typecheck, lint and the 83-page production build passed.
+
+### Remaining work
+
+- [ ] Test continuous-tone scan layers and high zoom region decoding separately.
+  Keep exact text, OCR and graphics. Never synthesize missing content.
+- [ ] Measure more real documents across devices before promoting image or
+  package trials. Test additional readers and all worksheets.
+- [ ] Evaluate persisted journal replay in Rust. The current journal is in memory
+  and replays in TypeScript. Retain exact result files for non-repeatable jobs.
+
+## 29 December · resumed at 4c7e218
+
+- [x] Read the graph and the 73-operation inventory. The working tree already
+  contains Office reader integration, CSV string chunking, worker retirement,
+  target checks and image changes. Keep those changes. The worker already
+  scatters alpha in Rust. All three distributed WASM modules pass ABI checks.
+- [ ] A · Recover the active two-worker browser run (189/240 observed,
+  no final summary yet). Check the stale ZIP binary assertion and the
+  nested Form timeout in isolation. Compare the archived 5ea69ecd ZIP
+  module with 74a347de in alternating order, checking every extracted byte.
+- [ ] B–C · Keep page plans, private annotations and owned output bytes.
+  Profile parsing, copying and serialization separately, then reduce peak
+  overlap for immutable encoded streams. Use the existing 200-page,
+  eight-output split with all 200 chart hashes and repeated logo checks.
+  Verify independently rendered PDF pages, cancellation and input ownership.
+- [ ] D–I · Check cutout and image fusion, archive and package handling,
+  byte-oriented CSV, lazy payloads, worker retention and language scoring.
+  Opt-in paths stay opt-in unless parity and timings support a change.
+- [ ] J · Run native, WASM, unit, production browser, transport and file
+  tests. Record actual scope and unresolved cases. Keep benchmark output
+  under ignored directories. Roll back an isolated change by reverting
+  its checkpoint, preserving inputs, other stages and all unrelated work.
+
+## 29 December 2026 · local continuation
+
+- [x] Recovered 0664cc3 plus the uncommitted Data, Reliability, Language,
+  image, mask, ZIP, Office and PDF changes. The interrupted log had 46/46
+  focused tests. The first build failed on PDF stream overloads, the second
+  built 83 routes. Fresh `npm run typecheck` and `npm run test:word` passed
+  (text and photos in both directions). Preserve the XML and media checks.
+- [x] First fresh production build passed all 83 pages with permission for
+  Windows junctions. Stdio and HTTP passed outside the sandbox temp folder.
+  Five DOCX packages opened in python-docx and Word, 11 rendered pages
+  checked, including live PAGE and NUMPAGES fields. See 2730233.
+- [x] A gray mask drawn directly or shared after deduplication escaped the
+  original two-parent guard. Count all incoming object references. Two
+  regressions reproduced, all 18 optimized page renders now match exactly.
+- [x] ZIP stored entries now borrow the checked input until the next call.
+  Same six-file archive, 12,979,152 fewer scratch bytes copied per pass.
+  Fresh WASM contracts passed 5/5. Previous module failed the pointer check.
+- [x] Rust now writes alpha into the inference frame and Canvas consumes it
+  synchronously. Cargo fmt, 19 tests, native + wasm32 Clippy and the second
+  83-page build passed. Fresh Chromium suite running with installed browser.
+- [x] 200-page splits opened and matched all image hashes at 10/50/100/250 MB.
+  20-part PPTX produced one encode and 19 removals. 100k-row CSV and JSON
+  exports matched exact digests. Language holdout 1072/1376, 0 incorrect ready.
+- [ ] Active Office package opening through the existing ZIP trial. Reuse
+  checked stored bytes for immutable parts, isolate transferable downloads.
+  Verify XML, formulas, placements, retries, CRC and independent readers.
+  Recheck nested Form timeout (repeated
+  under load), worker retirement,
+  cancellation, mixed exports, language holdout and real file benchmarks.
+- [ ] Preserve registry IDs and downloadable formats. The mask pass will
+  reuse ONNX input and alpha storage with a serial worker, checked against
+  exact JS pixels and transparent PNG downloads. Keep Canvas and JPEG defaults.
+  Check each module separately and keep the existing trial selection for rollback.
+
+## Resumed work from 0664cc3
+
+- [x] Recover the existing working tree. Rebuild image, compression and mask
+  with 1.88.0. Run native checks and compare the two mask kernels over 100 frames.
+- [ ] Verify cutout exports, exclusive transform buffers, ZIP checks and worker retirement
+  through the production assistant. Keep original documents available to retry and undo.
+- [ ] Recheck Office and PDF resource identity and independent language decisions.
+  See [current evidence](docs/RUST_BENCHMARKS.md#resumed-measurements).
+
+## Phase 4 checkpoint · 28 December 2026
+
+This is a partial migration. Keep both trials off by default. Start from
+the [worker guide](docs/RUST.md), [timings](docs/RUST_BENCHMARKS.md) and
+[memory results](docs/RUST_MEMORY.md). Use the current branch and check
+the latest local commits before continuing. Do not deploy this checkpoint.
+
+- [x] A. Inventory all 73 registry operations at ef819f3. Record unknown
+  metrics explicitly. See [engine inventory](docs/ENGINE_INVENTORY.md).
+- [x] B. Locked workspace, native tests, worker contracts, two versioned
+  WASM modules, asset verification and a CI definition.
+- [x] C trial. Implement Lanczos resize and direct crop/turn/flip. Repeat
+  the 100-image comparison with 900 checked exports. Measure retained
+  capacity and verify all 12 turn and flip combinations in the module.
+- [ ] C acceptance. **Resume here.** Profile the JPEG encoder with an
+  idle host, alternating the three modes on `resize50` and `resize100`.
+  Recheck high-resolution readback and memory after worker release.
+  Measure a mixed-size batch of 20, perceptual quality and a matched
+  codec comparison. Do not change the resize default on present evidence.
+- [ ] D. One PNG resize and JPEG/WebP export can fuse. Verify more
+  sequences, alias recovery, cancellation, target-size quality and actual
+  byte limits. The sampled target search still runs in TypeScript.
+- [ ] E. Raw Deflate, zlib and GZIP are implemented. Only GZIP extraction
+  has an assistant trial. TAR.GZ downloads passed with both decoders and
+  a blocked module. Test larger archives and memory during cancellation. Evaluate ZIP
+  and large CSV/JSON using real exports. Keep current defaults.
+- [ ] F–H. PDF resources and mutations, fused PDF compression, Office
+  parsing, layout and PDF-to-Word fidelity comparisons have no Rust results.
+  Start from [current document evidence](docs/PROFILE_DOCUMENTS.md).
+- [ ] I–J. Assess allocator, scheduling and feature-detected SIMD and
+  threads. Stress 50–100 consecutive mixed jobs including deletion,
+  object URLs, undo/redo, cancellation, uploads and PDF compression.
+- [ ] K–L. Finish matched workload matrix, sustained parser fuzzing, full
+  browser suite on the final build, WebKit and real mobile verification,
+  dependency remediation and remote CI. Require functional, quality,
+  memory and latency evidence together before changing any default.
+  [Verification record](TOOL_STATUS.md) lists checks already run.
+
+## 2026-12-27 · Processing and language checkpoint
+
+- [x] Profile the existing workspace, document and media fixtures. Repeat
+  on the same device. [Timings and caveats](docs/PERFORMANCE.md).
+- [x] Bind typed mentions to stable workspace identities, handle missing
+  copies and relative page positions, and verify real export signatures.
+- [x] Bound concurrent assistant jobs, reuse small image workers, detach
+  abort handlers, share document reads and cache encoded layers per command.
+- [x] Compare native, JS and Rust/WASM PNG encoding. Evaluate lexical
+  retrieval separately from the saved local model evidence.
+- [ ] Resume with the 16 incorrect ready decisions on the frozen evaluation.
+  Develop independent minimal reproductions. If the actual prompts are
+  inspected, retire that matrix and freeze a fresh set before tuning.
+- [ ] Repeat 50-file resize on an idle laptop. Profile the 20 MB scan's
+  627 MiB RSS and the large JPEG's CPU cost. Collect a natural 10 MB photo
+  and physical mobile measurements. Test additional WASM kernels and learned
+  embeddings only against measured costs and output quality.
+- [ ] Verify decode fusion across consecutive image operations and a
+  single-document edit and compression path with intermediate undo. The
+  current layer cache still serializes each committed version.
+- [ ] Compare editable resume line reconstruction in Word against the
+  [rendered baseline](docs/PROFILE_DOCUMENTS.md) before changing layout.
+
 ## 2026-12-22 · Premium product brief
 
 Resume here. Phases follow the order in the brief.

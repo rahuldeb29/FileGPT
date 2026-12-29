@@ -9,6 +9,7 @@ import {
 } from "pdf-lib";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { regions } from "@/lib/pdfRegions";
+import { resourceIndex, resourceOwners } from "./pdfResources";
 
 const sources = new WeakMap<Uint8Array, Promise<PDFDocument>>();
 export function pdfSource(bytes: Uint8Array) {
@@ -17,6 +18,23 @@ export function pdfSource(bytes: Uint8Array) {
   return sources.get(bytes)!;
 }
 const key = PDFName.of;
+
+// Count the same literal markers without allocating a Latin-1 string and
+// substrings for the entire document, which can include binary image data.
+const xref = new TextEncoder().encode("startxref");
+function revisionCount(bytes: Uint8Array) {
+  let count = 0;
+  for (let pos = 0; pos <= bytes.length - xref.length; ) {
+    const at = bytes.indexOf(xref[0]!, pos);
+    if (at === -1 || at > bytes.length - xref.length) break;
+    let i = 1;
+    while (i < xref.length && bytes[at + i] === xref[i]) i++;
+    if (i === xref.length) count++;
+    pos = at + (i === xref.length ? i : 1);
+  }
+  return count;
+}
+
 export function inventory(doc: PDFDocument, bytes: Uint8Array) {
   const objects = doc.context.enumerateIndirectObjects();
   let signed = false;
@@ -65,13 +83,15 @@ export function inventory(doc: PDFDocument, bytes: Uint8Array) {
       if (/^\/[A-Z]{6}\+/.test(String(o.get(key("BaseFont"))))) subsets++;
       if (o.has(key("ToUnicode"))) maps++;
     }
-  const duplicates = new Map<PDFRef, PDFRef>(),
-    seen = new Map<string, [PDFRef, PDFRawStream]>();
+  const owners = resourceOwners(doc, objects);
+  const { duplicates, consider } = resourceIndex(owners);
+  const scanRefs = new Set<PDFRef>();
   for (const [ref, o] of objects) {
     if (!reachable.has(ref)) {
       sizes.unreachable += o.sizeInBytes();
       continue;
     }
+    if (o instanceof PDFDict) consider(ref, o);
     if (!(o instanceof PDFRawStream)) continue;
     streams++;
     const d = o.dict,
@@ -89,19 +109,12 @@ export function inventory(doc: PDFDocument, bytes: Uint8Array) {
               ? "attachments"
               : "otherStreams";
     sizes[group] += o.contents.length;
+    if (group === "images" && owners.get(ref) === key("XObject") &&
+        d.get(key("ColorSpace")) === key("DeviceRGB"))
+      scanRefs.add(ref);
     const filter = String(d.get(key("Filter")) ?? "raw");
     filters[filter] = (filters[filter] ?? 0) + 1;
-    if (
-      (group === "images" || group === "fonts") &&
-      !d.has(key("StructParent")) &&
-      !d.has(key("Metadata"))
-    ) {
-      const id = d.toString() + ":" + o.contents.length;
-      const prev = seen.get(id);
-      if (prev && o.contents.every((v, i) => v === prev[1].contents[i]))
-        duplicates.set(ref, prev[0]);
-      else seen.set(id, [ref, o]);
-    }
+    consider(ref, o, group);
   }
   const catalog = doc.catalog;
   return {
@@ -112,6 +125,7 @@ export function inventory(doc: PDFDocument, bytes: Uint8Array) {
     maps,
     signed,
     duplicates,
+    scanRefs,
     pages: doc.getPageCount(),
     forms: catalog.has(key("AcroForm")),
     links: doc
@@ -121,10 +135,7 @@ export function inventory(doc: PDFDocument, bytes: Uint8Array) {
       !!sizes.attachments ||
       catalog.has(key("AF")) ||
       !!catalog.lookupMaybe(key("Names"), PDFDict)?.has(key("EmbeddedFiles")),
-    revisions:
-      bytes.length < 16000000
-        ? new TextDecoder("latin1").decode(bytes).split("startxref").length - 1
-        : undefined,
+    revisions: bytes.length < 16000000 ? revisionCount(bytes) : undefined,
   };
 }
 export type Run = {

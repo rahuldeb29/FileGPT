@@ -1,5 +1,54 @@
 # Language evaluation
 
+## December 2026 processing pass
+
+The [independent matrix](HOLDOUT.md) scored 1040/1376 both before and after
+this pass. The [registry diagnostics](REGISTRY_AUDIT.md) matched 71 typed
+operations in all ten variants, including attachment selection with a
+distractor. Sheet organization and direct PDF text editing require the manual
+tools. Diagnostic variants deliberately share grammar with the product.
+
+Run `node --import tsx scripts/profile-retrieval.ts` for the offline retrieval
+experiment. Character trigram cosine matching over operation IDs and examples
+with an input-kind filter got 320/419 single-operation development requests
+right. It retrieved the expected operation for 24/33 cases the final parser
+did not execute, but also proposed a tool on 49/60 requests labeled ambiguous
+or unsupported. Median ranking time was 0.082 ms. It cannot validate arguments
+or source identity. It is excluded from automatic execution. This is lexical
+retrieval, not a learned embedding benchmark.
+
+The [saved quantized model trials](LOCAL_MODEL_EVALUATION.md) increased
+incorrect ready plans from one to 22 in the hybrid comparison. No new model,
+GPU runtime, remote API or model download was introduced. A fresh comparison
+of learned embeddings and a smaller local runtime remains open.
+
+### Previously exposed attachment requests
+
+Run `node --import tsx scripts/blind-eval.ts`. Despite the original script
+name, the 559 examples are now development data. Changes to conversion verbs,
+polite endings, attachment scope and width requests were informed by misses.
+The first column comes from the previous local run with the same digest.
+
+| Check | Before | After |
+|---|---:|---:|
+| Exact decisions | 407/559 | 503/559 |
+| Correct supported plans | 362/499 | 458/499 |
+| Incorrect ready decisions | 0/559 | 0/559 |
+| Unnecessary clarifications | 136/499 | 40/499 |
+| Explicit mentions | 150/200 | 187/200 |
+| Two files | 189/250 | 230/250 |
+| Parameters | 77/100 | 92/100 |
+| Multi-step | 64/80 | 72/80 |
+| Required clarification | 30/30 | 30/30 |
+| Unsupported response | 15/30 | 15/30 |
+| Actual execution among eligible requests | 260/359 | 324/359 |
+| Actual execution among eligible exact plans | 260/260 | 324/324 |
+
+The executor checks the source and uses real local engines. It excludes
+operations depending on external runtimes, and never executes an incorrect
+plan. Unsupported requests which received clarification still count as misses.
+See [browser results](REGISTRY_EXPORTS.md) for a different export test.
+
 How often a typed request becomes exactly the right plan. These scores cover plans, not exported files. Run them with `npx tsx --tsconfig tsconfig.json scripts/language-eval.ts [set]`.
 
 A set counts as unseen only on its first run. After that it is used for fixing, so later scores show regressions and say nothing about new wording.

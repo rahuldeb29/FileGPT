@@ -111,12 +111,19 @@ test("blank and repeated pages are named, removed and brought back", async ({
   await expect(
     page.getByText(/Removed 2 blank pages from notes\.pdf: pages 2 and 6/),
   ).toBeVisible();
-  expect(await widths(await save(page, "live-download"))).toEqual([1, 3, 4, 3]);
+  // A single PDF exports from JobCard. Live composition requires an image too.
+  expect(await widths(await save(page, "assistant-download"))).toEqual([
+    1, 3, 4, 3,
+  ]);
   await say(page, "remove duplicate pages");
   await expect(page.getByText(/Removed 1 duplicate page/)).toBeVisible();
-  expect(await widths(await save(page, "live-download"))).toEqual([1, 3, 4]);
+  expect(await widths(await save(page, "assistant-download"))).toEqual([
+    1, 3, 4,
+  ]);
   await say(page, "undo");
-  expect(await widths(await save(page, "live-download"))).toEqual([1, 3, 4, 3]);
+  expect(await widths(await save(page, "assistant-download"))).toEqual([
+    1, 3, 4, 3,
+  ]);
   await say(page, "remove blank pages");
   await expect(page.getByText(/No blank pages were found/)).toBeVisible();
 });
